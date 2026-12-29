@@ -278,6 +278,8 @@ public sealed partial class ReferenceMigrationTests
         if (attest is not null)
         {
             Assert.Equal(database.Id, inspection.ID);
+            Assert.NotNull(inspection.Config);
+            Assert.NotNull(inspection.Config.Labels);
             Assert.Equal(PodmanEndpoint().Run, inspection.Config.Labels["org.craftos.test.postgresql-run"]);
             Assert.Equal(Image, inspection.Config.Image);
         }

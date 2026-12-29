@@ -1,7 +1,7 @@
-name: First admin owned QA 411 7d9051ea run1
+name: First admin owned QA 411 7d9051ea run2
 on:
   push:
-    branches: [qa/first-admin-owned-411-7d9051ea-run1]
+    branches: [qa/first-admin-owned-411-7d9051ea-run2]
 permissions:
   contents: read
 defaults:
@@ -13,7 +13,7 @@ jobs:
       github.repository == 'rygos/CraftOS' &&
       github.event.repository.visibility == 'public' &&
       toJSON(github.event.repository.private) == 'false' &&
-      github.event_name == 'push' && github.ref == 'refs/heads/qa/first-admin-owned-411-7d9051ea-run1' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/qa/first-admin-owned-411-7d9051ea-run2' &&
       toJSON(github.event.created) == 'true' && toJSON(github.event.deleted) == 'false' &&
       toJSON(github.event.forced) == 'false' &&
       github.event.before == '0000000000000000000000000000000000000000' &&
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 6
+          fetch-depth: 7
       - name: Require the reviewed checkpoint, overlay and single activation file
         env:
           HOST_KIND: ${{ runner.environment }}
@@ -38,22 +38,27 @@ jobs:
           parent='@INERT_PARENT@'
           tree='@INERT_TREE@'
           base=7d9051ea15a6a9bf5e3af474b1ebba53f941f12e
-          workflow=.github/workflows/qa-first-admin-owned-411-7d9051ea-run1.yml
+          workflow=.github/workflows/qa-first-admin-owned-411-7d9051ea-run2.yml
           draft=$SUITE/first-admin-owned-411.yml.in
           [[ $(git rev-list -1 --parents HEAD) == "$GITHUB_SHA $parent" ]]
           [[ $(git rev-parse 'HEAD^{commit}') == "$GITHUB_SHA" && $(git rev-parse 'HEAD^1^{tree}') == "$tree" ]]
-          overlay=$(git rev-parse HEAD^^)
-          [[ $(git rev-list -1 --parents HEAD^) == "$parent $overlay" ]]
-          previous=$(git rev-parse HEAD~3)
-          original=$(git rev-parse HEAD~4)
-          [[ $(git rev-list -1 --parents HEAD^^) == "$overlay $previous" ]]
-          [[ $(git rev-list -1 --parents HEAD~3) == "$previous $original" ]]
-          [[ $(git rev-list -1 --parents HEAD~4) == "$original $base" ]]
+          prior=69b54440ba15a77b107c1a209451d02bbf613418
+          overlay=eb092ff95ad3c44c6b17f783a455c17d567e947d
+          previous=00356936cf7b1d83ecbcf0503eee799367b2c63b
+          original=1b4b34309d2ef5e100dad2e928478226a362569c
+          [[ $(git rev-list -1 --parents HEAD^) == "$parent $prior" ]]
+          [[ $(git rev-list -1 --parents HEAD^^) == "$prior $overlay" ]]
+          [[ $(git rev-list -1 --parents HEAD~3) == "$overlay $previous" ]]
+          [[ $(git rev-list -1 --parents HEAD~4) == "$previous $original" ]]
+          [[ $(git rev-list -1 --parents HEAD~5) == "$original $base" ]]
           [[ $(git rev-parse "$base^{tree}") == 692eb22a9282c7983c2af102c1331a57ae14dac5 ]]
           [[ $(git rev-parse "$original^{tree}") == 8c39376478026c84972f499d22ce8a90232c84e4 ]]
           [[ $(git rev-parse "$previous^{tree}") == 6b2dde7fd98c75b2063122f7479c520e65efda1e ]]
           [[ $(git rev-parse "$overlay^{tree}") == 4b3b3ee6b7f684f42ee41f7f7f63f8227e5f1a8c ]]
-          [[ $(git diff --name-status HEAD^^ HEAD^) == $'M\t'"$draft" ]]
+          [[ $(git rev-parse "$prior^{tree}") == e69261d57ebcb8a0ef769c48342eb3b6abb61827 ]]
+          [[ $(git diff --name-status "$overlay" "$prior") == $'M\t'"$draft" ]]
+          expected=$(printf 'M\t%s\n' "$SUITE/FirstAdminOperatorChecks.cs" "$SUITE/ReferenceMigrationTests.cs" "$draft")
+          [[ $(git diff --name-status HEAD^^ HEAD^) == "$expected" ]]
           [[ $(git diff --name-status HEAD^ HEAD) == $'A\t'"$workflow" ]]
           [[ $(git ls-tree HEAD -- "$workflow") == "100644 blob "* ]]
           [[ -f $workflow && ! -L $workflow && -f $draft && ! -L $draft ]]
@@ -62,8 +67,8 @@ jobs:
           [[ -z $status ]]
           cd "$SUITE"
           sha256sum --check --strict <<'PINS'
-          52cefe29ef331f32bbdb7ab9181a75712776862d703ba70dd08d85a9710cc6c2  FirstAdminOperatorChecks.cs
-          3e3c35cd59f2d97c1e148f7ff7fbf038b9298844a1154d9acaaca553a8fe8217  ReferenceMigrationTests.cs
+          9ffa418bbe26f1d979d9380289f4cc5348458f6e6efba9f6547cb34e6f8a381d  FirstAdminOperatorChecks.cs
+          f10c89128a53fce03ca695812049e542144c49efa222a55195f0d968bfc27f33  ReferenceMigrationTests.cs
           9256313e93152141634663f99f4fbd6f11aec2f475fede7c3125782f431bb675  first_admin_runner.py
           2408bb235099451bbdf52321a60780847014c1663a526a6dfdd332f50548d960  test_first_admin_runner.py
           5e54745d08abbfadcf3fbcd18e73aac0f2a50c4c7ff1221fe543fd2eb941ad76  run-podman.sh
