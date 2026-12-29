@@ -94,7 +94,7 @@ def finish(p):
 
 
 @contextlib.contextmanager
-def child(*args, **options):
+def child(*args, trace=None, cleanup=None, **options):
     if sys.platform == 'linux':
         # Adopt orphaned grandchildren inside this QA process only.
         require(ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) == 0)  # PR_SET_CHILD_SUBREAPER
@@ -103,8 +103,16 @@ def child(*args, **options):
     p = sp.Popen(args, start_new_session=True, stderr=sp.DEVNULL, **options)
     try:
         yield p
+    except Exception as error:
+        if trace:
+            trace.failure(error)
+        raise
     finally:
+        if trace:
+            trace.mark(cleanup)
         finish(p)
+        if trace:
+            trace.mark('CLIENT_CLEAN' if cleanup == 'CLIENT_CLEANUP' else 'SERVER_CLEAN')
 
 
 # Single-threaded Android probe only. Never raise asynchronously inside
@@ -137,12 +145,14 @@ def deferred_stops():
         _pending = None
 
 
-def call(*args, cwd=None, limit=45, data=b''):
+def call(*args, cwd=None, limit=45, data=b'', trace=None):
     checkpoint()
     with tempfile.TemporaryFile() as src, tempfile.TemporaryFile() as out:
         src.write(data)
         src.seek(0)
-        with child(*args, cwd=cwd, stdin=src, stdout=out) as p:
+        with child(*args, cwd=cwd, stdin=src, stdout=out, trace=trace, cleanup='CLIENT_CLEANUP') as p:
+            if trace:
+                trace.mark('CLIENT_WAIT')
             deadline = time.monotonic() + limit
             while True:
                 checkpoint()
@@ -153,7 +163,11 @@ def call(*args, cwd=None, limit=45, data=b''):
                 if time.monotonic() >= deadline:
                     raise sp.TimeoutExpired(args[0], limit)
                 time.sleep(.5 if limit >= 120 else .1)
+        if trace:
+            trace.mark('CLIENT_SIGNAL' if p.returncode < 0 else 'CLIENT_EXIT')
         require(p.returncode == 0)
+        if trace:
+            trace.mark('CLIENT_OUTPUT')
         checkpoint()
         out.seek(0)
         return out.read().decode().strip()

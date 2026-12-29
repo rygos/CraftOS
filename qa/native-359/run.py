@@ -1,6 +1,6 @@
 """One disposable hosted job. No entry point for a user-selected device."""
 import contextlib, hashlib, json, os, platform, re, shutil, signal, socket
-from session import baseline, call, child, quiet, deferred_stops
+from session import baseline, call, child, quiet, deferred_stops, checkpoint
 import sys, tempfile, time, uuid
 from pathlib import Path
 
@@ -120,8 +120,16 @@ def apk(tmp, ref):
     return mobile/'build/app/outputs/flutter-apk/app-debug.apk'
 
 
-def descriptors(p):
-    require(os.getpgid(p.pid) == os.getsid(p.pid) == p.pid)
+def descriptors(p, trace=None):
+    if trace:
+        trace.running(p)
+        trace.mark('PGID')
+    require(os.getpgid(p.pid) == p.pid)
+    if trace:
+        trace.mark('SID')
+    require(os.getsid(p.pid) == p.pid)
+    if trace:
+        trace.mark('FD')
     result = set()
     for fd in Path(f'/proc/{p.pid}/fd').iterdir():
         with contextlib.suppress(FileNotFoundError):
@@ -129,24 +137,35 @@ def descriptors(p):
     return result
 
 
-def listeners(port):
+def listeners(port, trace=None):
     for table, loopback in [('tcp', '0100007F'), ('tcp6', '00000000000000000000000001000000')]:
         for row in Path('/proc/net', table).read_text().splitlines()[1:]:
             fields = row.split()
             address, number = fields[1].split(':')
             if fields[3] == '0A' and int(number, 16) == port:
-                require(address == loopback and int(fields[9]) > 0)
+                if trace:
+                    trace.mark('LOOPBACK')
+                require(address == loopback)
+                if trace:
+                    trace.mark('INODE')
+                require(int(fields[9]) > 0)
                 yield 'socket:[' + fields[9] + ']'
 
 
-def listens(fds, port):
-    sockets = set(listeners(port))
+def listens(fds, port, trace=None):
+    if trace:
+        trace.mark('LISTENERS')
+    sockets = set(listeners(port, trace))
+    if trace:
+        trace.mark('NO_LISTENER' if not sockets else 'OWNED' if sockets <= fds else 'UNOWNED')
     return bool(sockets) and sockets <= fds
 
 
-def free_ports():
-    for port in (5037, 5554, 5555):
+def free_ports(trace):
+    for port, role in ((5037, 'ADB'), (5554, 'CONSOLE'), (5555, 'TRANSPORT')):
+        trace.mark('FREE_'+role)
         require(not list(listeners(port)))
+        trace.mark('BIND_'+role)
         with socket.socket() as sock:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sock.bind(('127.0.0.1', port))
@@ -154,11 +173,29 @@ def free_ports():
 
 @deferred_stops()
 def android(tmp, expected):
-    free_ports()
+    from adb359 import Trace
+    trace = Trace()
+    trace.mark('PORTS_BEFORE')
     try:
-        android_probe(tmp, expected)
+        free_ports(trace)
+    except Exception as error:
+        trace.failure(error)
+        raise
+    trace.mark('ENTRY')
+    try:
+        android_probe(tmp, expected, trace)
+    except Exception as error:
+        trace.failure(error)
+        raise
     finally:
-        free_ports()
+        trace.mark('PORTS_AFTER')
+        try:
+            free_ports(trace)
+            trace.mark('PORTS_CLEAN')
+        except Exception as error:
+            trace.failure(error)
+            raise
+    require(trace.first is None)
 
 
 @contextlib.contextmanager
@@ -169,7 +206,17 @@ def accelerated(expected):
         yield
 
 
-def android_probe(tmp, expected):
+def await_adb(server, trace):
+    for _ in range(50):
+        checkpoint()
+        if listens(descriptors(server, trace), 5037, trace):
+            return
+        time.sleep(.2)
+    # Retain the original mandatory final check in adb() even at the boundary.
+    trace.mark('WINDOW_END')
+
+
+def android_probe(tmp, expected, trace):
     avd = android_sdk(tmp)
     name = 'craftos359_' + uuid.uuid4().hex
     folder = avd/(name+'.avd')
@@ -178,18 +225,23 @@ def android_probe(tmp, expected):
     require((folder/'config.ini').is_file() and ('path='+str(folder)) in (avd/(name+'.ini')).read_text().splitlines())
     require(call('emulator', '-list-avds') == name)
     stage('Setup: exclusive ADB and KVM')
-    free_ports()
-    with child('adb', '-L', 'tcp:127.0.0.1:5037', 'nodaemon', 'server') as server:
-        for _ in range(50):
-            if listens(descriptors(server), 5037):
-                break
-            time.sleep(.2)
+    trace.mark('PORTS_START')
+    free_ports(trace)
+    trace.mark('SERVER_START')
+    with child('adb', '-L', 'tcp:127.0.0.1:5037', 'nodaemon', 'server',
+               trace=trace, cleanup='SERVER_CLEANUP') as server:
+        await_adb(server, trace)
 
-        def adb(*args, limit=30):
-            require(listens(descriptors(server), 5037))
-            return call('adb', '-H', '127.0.0.1', '-P', '5037', '-s', SERIAL, *args, limit=limit)
+        def adb(*args, limit=30, observe=None):
+            require(listens(descriptors(server, observe), 5037, observe))
+            if observe:
+                observe.mark('CLIENT_START')
+            return call('adb', '-H', '127.0.0.1', '-P', '5037', '-s', SERIAL, *args, limit=limit, trace=observe)
 
-        require(adb('devices') == 'List of devices attached')
+        trace.mark('RECHECK')
+        trace.empty(adb('devices', observe=trace))
+        trace.mark('POST_HANDSHAKE')
+        require(trace.first is None)
         old = apk(tmp, BASE)
         app = apk(tmp, PRODUCT)
         stage('Build: Android instrumentation')
@@ -331,8 +383,8 @@ def main():
     require(sys.flags.optimize == 0 and sys.version_info >= (3, 11))
     require(ENV['GITHUB_ACTIONS'] == 'true' and ENV['RUNNER_ENVIRONMENT'] == 'github-hosted')
     require(ENV['GITHUB_REPOSITORY'] == 'rygos/CraftOS' and ENV['GITHUB_EVENT_NAME'] == 'push')
-    require(ENV['GITHUB_WORKFLOW_REF'] == 'rygos/CraftOS/.github/workflows/native-profile-359-f236d80-android-run2.yml@' + ENV['GITHUB_REF'])
-    require(ENV['GITHUB_REF'] == 'refs/heads/test/native-profile-359-f236d80-android-run2')
+    require(ENV['GITHUB_WORKFLOW_REF'] == 'rygos/CraftOS/.github/workflows/native-profile-359-f236d80-android-run3.yml@' + ENV['GITHUB_REF'])
+    require(ENV['GITHUB_REF'] == 'refs/heads/test/native-profile-359-f236d80-android-run3')
     check_event(json.loads(Path(ENV['GITHUB_EVENT_PATH']).read_text()))
     require(ENV['GITHUB_RUN_ATTEMPT'] == ENV['GITHUB_RUN_NUMBER'] == '1')
     require(call('git', 'rev-parse', 'HEAD') == ENV['GITHUB_SHA'])

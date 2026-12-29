@@ -131,7 +131,7 @@ class Lease(unittest.TestCase):
                 self.hooks[signal.SIGTERM]()
                 events.append(name)
 
-        def probe(tmp, expected):
+        def probe(tmp, expected, trace):
             with owned('adb'), run.accelerated(expected), owned('emulator'):
                 if tmp:
                     raise RuntimeError('first')
