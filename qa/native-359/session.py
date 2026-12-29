@@ -5,6 +5,15 @@ from typing import NamedTuple
 from evidence import require
 
 
+# Enabled only by the isolated iOS diagnostic. Never record observed values.
+diagnose = None
+
+
+def mark(code):
+    if diagnose is not None:
+        diagnose(code)
+
+
 class Row(NamedTuple):
     parent: int
     group: int
@@ -15,45 +24,70 @@ class Row(NamedTuple):
 
 def snapshot():
     # Fixed numeric observer. No process arguments or environment.
+    mark('PS_START')
     ps = sp.Popen(['/bin/ps', '-axo', 'pid=,ppid=,pgid=,uid=,stat='],
                   start_new_session=True, stdout=sp.PIPE, stderr=sp.DEVNULL)
     try:
+        mark('PS_WAIT')
         data = ps.communicate(timeout=5)[0]
     except BaseException:
         ps.kill()
         ps.wait(3)
         raise
+    mark('PS_EXIT')
     require(ps.returncode == 0)
     rows = {}
     for line in data.splitlines():
+        mark('PS_FIELDS')
         pid, parent, group, uid, state = line.split()
+        mark('PS_PID')
         pid = int(pid)
         if pid != ps.pid:
             zombie = state.startswith(b'Z')
             try:
+                mark('PS_GETSID')
                 sid = os.getsid(pid)
             except ProcessLookupError:
                 if not zombie:
                     continue
                 sid = None  # Darwin may hide a zombie. Never authorize signals from it.
-            rows[pid] = Row(int(parent), int(group), int(uid), sid, zombie)
+            mark('PS_PARENT')
+            parent = int(parent)
+            mark('PS_GROUP')
+            group = int(group)
+            mark('PS_UID')
+            rows[pid] = Row(parent, group, int(uid), sid, zombie)
+    mark('PS_SELF')
     require(os.getpid() in rows)
     return rows
 
 
 def baseline():
-    return {pid for pid, row in snapshot().items() if row.uid == os.getuid()}
+    rows = snapshot()
+    mark('BASELINE_UID')
+    return {pid for pid, row in rows.items() if row.uid == os.getuid()}
 
 
 def members(rows, leader):
     uid = os.getuid()
+    mark('LEADER_PRESENT')
     anchor = rows[leader]
-    require(leader > 1 and leader != os.getpgrp() and anchor.parent == os.getpid())
-    require(anchor.group == leader and anchor.uid == uid == os.geteuid())
+    mark('LEADER_ID')
+    require(leader > 1 and leader != os.getpgrp())
+    mark('LEADER_PARENT')
+    require(anchor.parent == os.getpid())
+    mark('LEADER_GROUP')
+    require(anchor.group == leader)
+    mark('LEADER_UID')
+    require(anchor.uid == uid == os.geteuid())
     family = {pid for pid, row in rows.items() if leader in (row.group, row.sid)}
     for pid, row in rows.items():
         if pid in family or row.parent in family:
-            require(row.group == leader and row.uid == uid)
+            mark('MEMBER_GROUP')
+            require(row.group == leader)
+            mark('MEMBER_UID')
+            require(row.uid == uid)
+            mark('MEMBER_SESSION')
             require(row.sid == leader or (row.zombie and row.sid is None))
     return family
 
@@ -73,23 +107,31 @@ def finish(p):
         rows = snapshot()
         family = members(rows, p.pid)
         if any(not rows[i].zombie for i in family):
+            mark('SIGNAL_SESSION')
             require(rows[p.pid].sid == p.pid)
+            mark('SIGNAL_GROUP')
             require(os.getpgid(p.pid) == os.getsid(p.pid) == p.pid)
+            mark('SIGNAL_SEND')
             os.killpg(p.pid, sig)
         until = time.monotonic() + seconds
         while True:
             rows = snapshot()
             family = members(rows, p.pid)
             if family == {p.pid} and rows[p.pid].zombie:
+                mark('LEADER_WAIT')
                 p.wait(2)
-                require(all(p.pid not in (r.group, r.sid) for r in snapshot().values()))
+                remaining = snapshot()
+                mark('SESSION_EMPTY')
+                require(all(p.pid not in (r.group, r.sid) for r in remaining.values()))
                 return
             for pid in family - {p.pid}:
                 if rows[pid].zombie and rows[pid].parent == os.getpid():
+                    mark('WORKER_WAIT')
                     os.waitpid(pid, os.WNOHANG)
             if time.monotonic() >= until:
                 break
             time.sleep(.05)
+    mark('CLEANUP_LIMIT')
     raise RuntimeError('session cleanup incomplete')
 
 
@@ -100,14 +142,21 @@ def child(*args, **options):
         require(ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) == 0)  # PR_SET_CHILD_SUBREAPER
     options.setdefault('stdin', sp.DEVNULL)
     options.setdefault('stdout', sp.DEVNULL)
+    mark('COMMAND_START')
     p = sp.Popen(args, start_new_session=True, stderr=sp.DEVNULL, **options)
     try:
         yield p
+    except Exception as error:
+        if diagnose is not None:
+            diagnose(None, error)  # Preserve the failing check across finish().
+        raise
     finally:
+        mark('COMMAND_CLEANUP')
         finish(p)
 
 
 def call(*args, cwd=None, limit=45, data=b''):
+    mark('COMMAND_FILES')
     with tempfile.TemporaryFile() as src, tempfile.TemporaryFile() as out:
         src.write(data)
         src.seek(0)
@@ -116,11 +165,15 @@ def call(*args, cwd=None, limit=45, data=b''):
             while True:
                 rows = snapshot()
                 members(rows, p.pid)
+                mark('COMMAND_STATE')
                 if rows[p.pid].zombie:
                     break
                 if time.monotonic() >= deadline:
+                    mark('COMMAND_LIMIT')
                     raise sp.TimeoutExpired(args[0], limit)
                 time.sleep(.5 if limit >= 120 else .1)
+        mark('COMMAND_EXIT')
         require(p.returncode == 0)
+        mark('COMMAND_OUTPUT')
         out.seek(0)
         return out.read().decode().strip()
