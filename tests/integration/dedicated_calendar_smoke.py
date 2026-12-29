@@ -124,6 +124,11 @@ def verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports,
         def get(p):
             return next(c for c in shop.call('a', path) if c['provider'] == p.name)
 
+        def abandon(p):
+            sql(f"""UPDATE scheduling.calendar_link SET state = state || jsonb_build_object(
+                'Lease', '{uuid4()}'::text, 'Until', '2000-01-01T00:00:00Z'::text)
+                WHERE connection_id='{p.profile["connection"]}'""")
+
         def shipments():
             return sql("SELECT delivery::text FROM scheduling.calendar_outbox ORDER BY ticket").stdout
 
@@ -192,7 +197,11 @@ def verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports,
                 require(saved == shipments(), 'No Google record or two matching Graph transactions cannot confirm an uncertain send')
                 for p in providers:
                     item = tickets[p.name]
-                    row = find(send(p, item), first)
+                    assert poll(p)['checkedUtc']
+                    abandon(p)
+                    recovered = send(p, item)
+                    assert recovered.get('checkedUtc') is None and recovered.get('from') is None and not recovered['busy']
+                    row = find(recovered, first)
                     require(row['status'] == 'delivered' and row['externalId'] in p.events and row['version']
                             and find(send(p, item), first) == row and p.posts == 1,
                             f'{p.name} recovered the same receipt after a process restart without a second create')
@@ -219,6 +228,28 @@ def verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports,
                     p.mode = ''
                     assert find(poll(p), first) == changed
                     release(p, pending)
+                saved = shipments()
+                previous = {p.name: get(p) for p in providers}
+            # Older workers could leave a fresh-looking window next to an abandoned lease.
+            # Reproduce that persisted state while the Host is stopped, without waiting 40 seconds.
+            for p in providers:
+                assert previous[p.name]['busy'] and previous[p.name]['checkedUtc']
+                abandon(p)
+            with start():
+                for p, other in ((google, outlook), (outlook, google)):
+                    prior = previous[p.name]
+                    calls, other_calls = p.calls, other.calls
+                    interrupted_view, untouched = get(p), get(other)
+                    require(interrupted_view['status'] == 'unavailable' and not interrupted_view['busy']
+                            and interrupted_view.get('checkedUtc') is None and interrupted_view.get('from') is None
+                            and interrupted_view['deliveries'] == prior['deliveries'] and p.calls == calls,
+                            f'{p.name} hides an abandoned window after restart without losing tickets')
+                    restored = poll(p)
+                    require(restored['status'] == 'connected' and restored['from'] == DAY
+                            and restored['busy'] == prior['busy'] and restored['deliveries'] == prior['deliveries']
+                            and p.calls > calls and p.posts == 1 and get(other) == untouched and other.calls == other_calls
+                            and shipments() == saved and local() == before,
+                            f'{p.name} restores only its own window by explicit lookup without another create')
                 # Let the real HttpClient time out on page two. Its caller must outlive the four-second limit.
                 google.mode = 'stall'
                 try:
@@ -226,6 +257,10 @@ def verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports,
                         client.request('POST', '/api/v1/tenants' + path + '/google/poll',
                                        body=json.dumps({'from': DAY}), headers={'Content-Type': 'application/json',
                                            'Authorization': 'Bearer ' + (accounts / 'a').read_text().strip()})
+                        assert google.stalled.wait(5)
+                        assert sql(f"""SELECT state->>'Lease' IS NOT NULL AND state->>'Busy' IS NULL
+                            AND state->>'From' IS NULL AND state->>'CheckedUtc' IS NULL
+                            FROM scheduling.calendar_link WHERE connection_id='{google.profile["connection"]}'""").stdout.strip() == 't'
                         response = client.getresponse()
                         timed_out = json.loads(response.read())
                         require(response.status == 200 and response.getheader('Cache-Control') == 'no-store'
@@ -360,6 +395,31 @@ def verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports,
                 google.mode = ''
                 if browser:
                     prior = [p.posts for p in providers]
+                    consent(google)
+                    for p in providers:
+                        assert poll(p)['busy'] and find(get(p), first)['status'] == 'conflict'
+                    abandon(google)
+                    saved = shipments()
+                    # Interrupt one real paginated read, allow one, then revoke while page two is in flight.
+                    steps = iter(('cycle', 'complete', 'revoke'))
+
+                    def second_page():
+                        step = next(steps)
+                        google.mode = 'cycle' if step == 'cycle' else ''
+                        if step == 'revoke':
+                            post(google, 'revoke')
+
+                    google.before_second_page = second_page
+                    try:
+                        verify_ui(accounts, api, web, keys, port, browser_process, require, recovery=True)
+                    finally:
+                        google.before_second_page = None
+                        google.mode = ''
+                    require(next(steps, None) is None and get(google)['status'] == 'disconnected'
+                            and get(outlook)['status'] == 'connected' and not get(outlook)['busy']
+                            and get(outlook)['from'] == '2031-07-07' and shipments() == saved and local() == edited
+                            and [p.posts for p in providers] == prior,
+                            'Calendar UI recovery preserves receipts, conflicts, appointments and provider create counts')
                     for p in providers:
                         post(p, 'revoke')
                     verify_ui(accounts, api, web, keys, port, browser_process, require)
@@ -466,7 +526,7 @@ def verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports,
                 'Host log and durable scheduling records contain no plaintext credentials or local appointment titles')
 
 
-def verify_ui(accounts, api, web, keys, port, browser_process, require):
+def verify_ui(accounts, api, web, keys, port, browser_process, require, *, recovery=False):
     import hashlib
     import os
     from cryptography import x509
@@ -498,9 +558,14 @@ def verify_ui(accounts, api, web, keys, port, browser_process, require):
             raise RuntimeError('Test calendar preview unavailable')
         payload = {'address': f'http://127.0.0.1:{web}', 'provider': f'https://127.0.0.1:{port}',
                    'owner': (accounts / 'a').read_text().strip(), 'certificate': b64(fingerprint)}
+        if recovery:
+            payload['member'] = (accounts / 'b').read_text().strip()
         result = subprocess.run(['node', 'dedicated-calendar.ts'], env=browser_env, cwd=checkout / 'tests/e2e',
                                 input=json.dumps(payload), text=True, timeout=100,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if result.returncode:
             raise RuntimeError(f'Test calendar browser failed at stage {result.returncode}')
+        if recovery:
+            require(True, 'Chromium distinguishes missing, partial and empty windows, aborts safely and clears stale scope')
+            return
         require(True, 'Both calendar consents, keyboard access, neutral release, conflict review and mobile accessibility')

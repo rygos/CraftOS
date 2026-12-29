@@ -59,6 +59,7 @@ class Provider:
         self.mode = ''
         self.started, self.resume = Event(), Event()
         self.stalled, self.finish = Event(), Event()
+        self.before_second_page = None
 
     def authorize(self, url, ca):
         address = urlsplit(url)
@@ -168,6 +169,8 @@ class Provider:
             if self.mode == 'target':
                 next_page = next_page.replace(quote(self.calendar, safe=''), 'different')
         assert start.endswith('Z') and end.endswith('Z') and start < end
+        if cursor and self.before_second_page:
+            self.before_second_page()
         # The first page may be empty. Only the complete view is meaningful.
         if not cursor or self.mode == 'cycle':
             return 200, {items: [], prop: next_page}

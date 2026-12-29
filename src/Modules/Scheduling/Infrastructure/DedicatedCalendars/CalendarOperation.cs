@@ -29,7 +29,12 @@ internal sealed class CalendarOperation
         this.delivery = delivery;
         this.transfer = transfer;
         snapshot = session.Deliveries.Values.ToArray();
-        session.Link = session.Link with { Lease = lease, Until = DateTime.UtcNow.AddSeconds(40) };
+        // Invalidate the window in the poll lease transaction, before any provider I/O.
+        // A delivery taking over an abandoned lease must not revive its predecessor's window either.
+        var link = session.Link;
+        if (link.Lease.HasValue || (code is null && delivery is null))
+            link = link with { CheckedUtc = null, From = null, Busy = null };
+        session.Link = link with { Lease = lease, Until = DateTime.UtcNow.AddSeconds(40) };
         if (code is not null)
         {
             // Consume state and verifier before the first token exchange, including when the response is lost.

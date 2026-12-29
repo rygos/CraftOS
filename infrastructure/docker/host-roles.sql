@@ -336,6 +336,11 @@ BEGIN
             RAISE EXCEPTION 'Existing CRM grants differ from the module contract';
         END IF;
     END IF;
+    IF to_regprocedure('catalog.assembly_number_ledger_ok()') IS NOT NULL THEN
+        IF catalog.assembly_number_ledger_ok() IS NOT TRUE THEN
+            RAISE EXCEPTION 'Existing assembly number ledger differs from the module contract';
+        END IF;
+    END IF;
     IF to_regprocedure('catalog.assemblies_grants_ok()') IS NOT NULL THEN
         IF catalog.assemblies_grants_ok() IS NOT TRUE THEN
             RAISE EXCEPTION 'Existing assembly grants differ from the module contract';
