@@ -138,6 +138,68 @@ class TenantM36(unittest.TestCase):
             self.assertIs(self.stage(historic, info)['inspectionOnly'], True)
             self.stage(historic | {EDITIONS: fixture()[EDITIONS]}, info, denied=True)
 
+    def test_legacy_edition_stripping_and_document_references(self):
+        stripped = fixture()
+        stripped[EDITIONS] = encode([{k: v for k, v in row.items() if k not in
+                                      ('mode', 'separator', 'digits', 'change_reason')}
+                                     for row in json.loads(stripped[EDITIONS])])
+        for tables in (tenant.PRE_CRM_TABLES, tenant.POST_CRM_TABLES, tenant.TABLES):
+            info = (INFO | {'profile': tenant.OLD_PROFILE} if tables == tenant.TABLES else
+                    dict(format='tenant-1', site=SITE, tenant=TENANT, snapshot=123))
+            files = {t + '.json': stripped[t + '.json'] for t in tables}
+            with self.subTest(files=len(files)):
+                self.stage(files, info, denied=True)
+                self.stage(change(files, DOCS, lambda r: r[1]['snapshot'].update(Number='PROBE-0100')),
+                           info, denied=True)
+                # A consistent D6 projection cannot establish its producer or recover removed settings.
+                valid = change(files, DOCS, lambda r: r[1]['snapshot'].update(Number='PROBE-000100'))
+                self.stage(valid, info)
+                wide = change(valid, HEAD, lambda r: r[0].update(next_number=1_000_001))
+                wide = change(wide, EDITIONS, lambda r: r[1].update(next_number=1_000_000))
+                wide = change(wide, DOCS, lambda r: r[1].update(sequence_number=1_000_000))
+                wide = change(wide, DOCS, lambda r: r[1]['snapshot'].update(Sequence=1_000_000, Number='PROBE-1000000'))
+                self.stage(wide | {AUDIT: b'[]'}, info)
+                self.stage(valid | {HEAD: b'[]', EDITIONS: b'[]', DOCS: b'[]', AUDIT: b'[]'}, info)
+                for table, alter in [
+                        (EDITIONS, lambda r: r.pop()),
+                        (EDITIONS, lambda r: r[1].update(company_id=uid(99))),
+                        (EDITIONS, lambda r: r.append(r[1] | {'next_number': 101})),
+                        (EDITIONS, lambda r: r[1].update(next_number=101)),
+                        (HEAD, lambda r: r[0].update(next_number=100)),
+                        (DOCS, lambda r: r.pop()),
+                        (DOCS, lambda r: r[1].update(series_id=uid(99))),
+                        (DOCS, lambda r: r[1]['snapshot'].pop('Edition')),
+                        (DOCS, lambda r: r[1]['snapshot'].update(Id=uid(10))),
+                        (DOCS, lambda r: r[1]['snapshot'].update(Sequence='100')),
+                        (DOCS, lambda r: r.append(r[1] | {'request_id': uid(99)})),
+                        (DOCS, lambda r: r.append(r[1] | {'id': uid(98), 'request_id': uid(99),
+                                                         'snapshot': r[1]['snapshot'] | {'Id': uid(98)}}))]:
+                    self.stage(change(valid, table, alter), info, denied=True)
+
+    def test_company_creation_and_optional_group(self):
+        companies, groups = 'tenancy.company.json', 'tenancy.company_group.json'
+        files = fixture()
+        self.stage(change(files, companies, lambda r: r.append(r[0] | {'id': uid(99)})), denied=True)
+        files = change(files, companies, lambda r: r[0].update(group_id=uid(99)))
+        self.stage(files, denied=True)
+        group = dict(tenant_id=TENANT, id=uid(99), name='Gruppe')
+        self.stage(files | {groups: encode([group])})
+        self.stage(files | {groups: encode([group | {'tenant_id': uid(98)}])}, denied=True)
+        self.stage(files | {groups: encode([group, group | {'name': 'Andere'}])}, denied=True)
+
+    def test_invalid_document_tokens_fail_before_output(self):
+        files = fixture()
+        for token in (b'1e9999', b'1e-999999999999999999999999', b'NaN', b'Infinity', b'-Infinity',
+                      br'"\ud800"', br'"\udfff"'):
+            with self.subTest(token=token):
+                self.stage(files | {DOCS: files[DOCS].replace(b'0.5,', token + b',', 1)}, denied=True)
+
+        cents = change(files, DOCS, lambda r: r[0].update(net_amount=0.01, tax_amount=0.0, gross_amount=0.01))
+        cents = change(cents, DOCS, lambda r: r[0]['snapshot'].update(NetCents=1, TaxCents=0, GrossCents=1))
+        self.stage(cents)
+        for token in (b'0e9999', b'0e-9999'):
+            self.stage(cents | {DOCS: cents[DOCS].replace(b'0.0,', token + b',', 1)}, denied=True)
+
     def test_forward_jump_and_exhaustion_no_phantom_claims(self):
         self.stage(fixture(107))
         self.stage(fixture(999_999_999))

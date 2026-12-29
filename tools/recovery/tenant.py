@@ -5,7 +5,7 @@ from uuid import UUID
 
 from . import tenant_m36
 from .source import sql
-from .vault import Vault, check, digest, encode, pack, private_directory, strict_json, unpack, write_file
+from .vault import RecoveryError, Vault, check, digest, encode, pack, private_directory, strict_json, unpack, write_file
 from .tenant_numbers import (ASSEMBLY, CRM, assembly_history, assembly_structure, crm_history,
                              crm_structure, identifier, keyed, natural)
 
@@ -79,23 +79,24 @@ def validate(manifest, files, transfer):
           'Unvollständige oder fremde Mandantendaten.')
     data = {}
     for table in tables:
-        rows = strict_json(files[table + '.json'])
-        check(isinstance(rows, list) and all(isinstance(row, dict) and row[field(table)] == tenant for row in rows),
-              'Fremder Mandant in den Fachdaten.')
-        check(len({encode(row) for row in rows}) == len(rows), 'Doppelte Fachdaten.')
-        if history == PROFILE and table == 'tenancy.company_document':
-            # Duplicate keys/constants were rejected above. Compare the original
-            # numeric tokens to integer cents without a binary float round trip.
-            rows = json.loads(files[table + '.json'], parse_float=Decimal)
+        internal = history == PROFILE and table == 'tenancy.company_document'
+        try:
+            rows = strict_json(files[table + '.json'])
+            check(isinstance(rows, list) and all(isinstance(row, dict) and row[field(table)] == tenant for row in rows),
+                  'Fremder Mandant in den Fachdaten.')
+            check(len({encode(row) for row in rows}) == len(rows), 'Doppelte Fachdaten.')
+            if internal:
+                # Strict keys, Unicode and finite values above. Preserve original decimal tokens for cents.
+                rows = json.loads(files[table + '.json'], parse_float=Decimal)
+        except (ValueError, ArithmeticError, RecursionError, KeyError) as error:
+            if not internal:
+                raise
+            raise RecoveryError('Ungültige Rechenbeleg-Daten im Mandantenexport.') from error
         data[table] = rows
     check(len(data['tenancy.tenant']) == 1, 'Mandantenstamm fehlt.')
     check(not any(row['private_member_id'] for row in data['scheduling.appointment']),
           'Privattermin im Mandantenexport.')
-    if history == PROFILE:
-        tenant_m36.history(data)
-    else:
-        check(all(row.keys() == tenant_m36.OLD_EDITION for row in data['tenancy.number_edition']),
-              'Fremde Rechenbeleg-Edition im historischen Profil.')
+    tenant_m36.history(data, legacy=history != PROFILE)
     crm = crm_structure(data)
     assembly = assembly_structure(data)
     if tables != PRE_CRM_TABLES:
