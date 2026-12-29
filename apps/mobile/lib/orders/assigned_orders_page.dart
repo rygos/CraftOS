@@ -4,8 +4,8 @@ import 'package:craftos_mobile/design_system.dart';
 import 'package:craftos_mobile/orders/assigned_orders.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Online-only isolated view. The containing app owns personal login and scope
-/// transitions; this widget is intentionally not wired into the start screen.
+/// Online-only view. The containing app owns personal login and scope
+/// transitions; the displayed labels are only observations from the read.
 class AssignedOrdersPage extends StatefulWidget {
   const AssignedOrdersPage({required this.session, super.key});
   final AssignedOrderSession? session;
@@ -20,9 +20,11 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
   StreamSubscription<void>? _sessionSubscription;
   OrderRequest? _request;
   AssignedOrderPage? _page;
-  AssignedOrderDetail? _detail;
+  AssignedOrderLabels? _labels;
+  bool _loadingDetail = false;
   OrderFailure? _failure;
   int _pageNumber = 1;
+  int _generation = 0;
 
   @override
   void initState() {
@@ -79,10 +81,12 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
   }
 
   void _discard() {
+    _generation++;
     _request?.cancel();
     _request = null;
     _page = null;
-    _detail = null;
+    _labels = null;
+    _loadingDetail = false;
     _failure = null;
     _pageNumber = 1;
   }
@@ -98,14 +102,16 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
   Future<void> _read<T>(
     Uri Function(AssignedOrderSession) path,
     T Function(OrderHttpReply) parse,
-    void Function(T) accept,
-  ) async {
+    void Function(T) accept, {
+    bool loadingDetail = false,
+  }) async {
     final session = widget.session;
     if (!_foreground || session == null || !session.isValid) return;
     final request = OrderRequest();
     setState(() {
       _discard();
       _request = request;
+      _loadingDetail = loadingDetail;
     });
     try {
       // Observe authentication failures on the captured session BEFORE
@@ -129,6 +135,7 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
       if (!_current(session, request)) return;
       setState(() {
         _request = null;
+        _loadingDetail = false;
         accept(data);
       });
     } catch (error) {
@@ -167,15 +174,23 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
   void _loadDetail(AssignedOrder selected) {
     unawaited(
       _read(
-        (session) => session.detail(selected.assignmentId),
-        (reply) => AssignedOrderDetail.fromReply(reply, selected),
-        (detail) => _detail = detail,
+        (session) => session.labels(selected.assignmentId),
+        (reply) => AssignedOrderLabels.fromReply(reply, selected),
+        (labels) => _labels = labels,
+        loadingDetail: true,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    // A retained button from a previous page or login must never send
+    // its assignment or cursor through the newly selected session.
+    final generation = _generation;
+    VoidCallback current(VoidCallback action) => () {
+      if (mounted && _foreground && generation == _generation) action();
+    };
+
     final widgets = <Widget>[
       Semantics(
         header: true,
@@ -194,6 +209,14 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
       message('Sitzung nicht mehr gültig. Bitte persönlich neu anmelden.');
     } else if (_request != null) {
       message('Aufträge werden geladen.');
+      if (_loadingDetail) {
+        widgets.add(
+          OutlinedButton(
+            onPressed: current(_loadList),
+            child: const Text('Zur Auftragsliste'),
+          ),
+        );
+      }
     } else if (_failure case final failure?) {
       message(switch (failure) {
         OrderFailure.unauthorized =>
@@ -206,11 +229,12 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
       widgets.add(const SizedBox(height: CraftDesign.space4));
       widgets.add(
         OutlinedButton(
-          onPressed: _loadList,
+          onPressed: current(_loadList),
           child: const Text('Liste neu laden'),
         ),
       );
-    } else if (_detail case final detail?) {
+    } else if (_labels case final labels?) {
+      final detail = labels.detail;
       widgets.add(
         Semantics(
           header: true,
@@ -221,12 +245,29 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
         ),
       );
       widgets.addAll([
+        const Text('Online-Stand beim Laden, keine Offline-Freigabe.'),
+        Semantics(
+          label: 'Kunde: ${labels.customer.name}',
+          excludeSemantics: true,
+          child: Text('Kunde: ${labels.customer.name}'),
+        ),
+        Semantics(
+          label: 'Baustelle: ${labels.site.name}',
+          excludeSemantics: true,
+          child: Text('Baustelle: ${labels.site.name}'),
+        ),
         Text('Zuordnungsstand: ${detail.assignment.assignmentRevision}'),
         Text('Projektstand: ${detail.projectRevision}'),
         Text('Besetzungsstand: ${detail.allocationRevision}'),
+        const SizedBox(height: CraftDesign.space2),
+        // The same order may have other assignments beyond this page.
+        const Text(
+          'Bitte Kunde und Baustelle prüfen. Die Besuchszeit wird hier '
+          'nicht angezeigt. Bleibt der Termin unklar, bitte die Disposition fragen.',
+        ),
         const SizedBox(height: CraftDesign.space4),
         OutlinedButton(
-          onPressed: _loadList,
+          onPressed: current(_loadList),
           child: const Text('Zur Auftragsliste'),
         ),
       ]);
@@ -235,17 +276,24 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
       if (page.items.isEmpty) {
         message('Keine zugewiesenen Aufträge.');
       }
+      final numbers = page.items.map((item) => item.orderNumber).toSet();
+      if (numbers.length < page.items.length) {
+        message(
+          'Mehrere Zuordnungen zur selben Auftragsnummer. '
+          'Die Reihenfolge sagt nichts über die Besuchszeit aus.',
+        );
+      }
       for (final (index, item) in page.items.indexed) {
         widgets.add(const SizedBox(height: CraftDesign.space2));
         widgets.add(
           OutlinedButton(
-            onPressed: () => _loadDetail(item),
+            onPressed: current(() => _loadDetail(item)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Auftrag ${item.orderNumber}'),
                 Text(
-                  'Zuordnung ${index + 1} · Stand ${item.assignmentRevision}',
+                  'Zeile ${index + 1} · Stand ${item.assignmentRevision}',
                 ),
               ],
             ),
@@ -256,22 +304,23 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
       if (page.next case final next?) {
         widgets.add(
           OutlinedButton(
-            onPressed: () =>
-                _loadList(after: next, pageNumber: _pageNumber + 1),
+            onPressed: current(
+              () => _loadList(after: next, pageNumber: _pageNumber + 1),
+            ),
             child: const Text('Nächste Seite'),
           ),
         );
       }
       widgets.add(
         OutlinedButton(
-          onPressed: _loadList,
+          onPressed: current(_loadList),
           child: const Text('Liste neu laden'),
         ),
       );
     } else {
       widgets.add(
         OutlinedButton(
-          onPressed: _loadList,
+          onPressed: current(_loadList),
           child: const Text('Liste neu laden'),
         ),
       );

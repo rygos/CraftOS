@@ -198,6 +198,31 @@ class Fixture {
             'selected': null,
           }),
         );
+      } else if (path ==
+              '/api/v1/tenants/${id(4)}/scheduling/companies/${id(6)}/mobile-orders/${id(9)}' ||
+          path ==
+              '/api/v1/tenants/${id(4)}/scheduling/companies/${id(6)}/mobile-orders/${id(9)}/labels-v1') {
+        expect(request.method, 'GET');
+        expect(request.uri.hasQuery, isFalse);
+        final labels = path.endsWith('/labels-v1');
+        response.write(
+          jsonEncode({
+            if (labels) 'schemaVersion': 1,
+            'projectRevision': 7,
+            'assignment': {
+              'assignmentId': id(9),
+              'assignmentRevision': 1,
+              'allocationRevision': 2,
+              'taskId': id(10),
+              'packageId': id(11),
+              'orderId': id(12),
+              'orderNumber': 'A-01',
+              'siteId': id(13),
+            },
+            if (labels) 'customer': {'name': 'Nordhafen GmbH', 'revision': 8},
+            if (labels) 'site': {'name': 'Heizraum West', 'revision': 9},
+          }),
+        );
       } else if (path.contains('/mobile-orders')) {
         arrived?.complete();
         await release?.future;
@@ -279,6 +304,83 @@ void main() {
         expect(session.isValid, isFalse);
         expect(second.isValid, isFalse);
         expect(fixture.paths.last, '/api/v1/sessions/${id(8)}');
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test('HTTPS exact labels GET stays within selected company and prior route grammar', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        final session = await fixture.login();
+        await session.tenants();
+        await session.companies(id(4));
+        final orders = session.selectCompany(id(6));
+        fixture.orderNumber = 'A-01';
+        final selected = AssignedOrderPage.fromReply(
+          await orders.transport.get(orders.list(), OrderRequest()),
+        ).items.single;
+        final base = '/api/v1/tenants/${id(4)}/scheduling/companies/${id(6)}/mobile-orders';
+        final detailUri = orders.detail(selected.assignmentId);
+        final labelsUri = orders.labels(selected.assignmentId);
+        expect(labelsUri.toString(), '$base/${id(9)}/labels-v1');
+        expect(
+          AssignedOrderDetail.fromReply(
+            await orders.transport.get(detailUri, OrderRequest()),
+            selected,
+          ).allocationRevision,
+          2,
+        );
+        final labels = AssignedOrderLabels.fromReply(
+          await orders.transport.get(labelsUri, OrderRequest()),
+          selected,
+        );
+        expect(labels.customer.name, 'Nordhafen GmbH');
+        expect(labels.site.name, 'Heizraum West');
+        expect(labels.detail.assignment.assignmentId, selected.assignmentId);
+        expect(fixture.paths.last, labelsUri.path);
+        final before = fixture.paths.length;
+        final denied = throwsA(isA<PersonalSessionException>());
+        for (final uri in [
+          Uri(path: '$base/${id(9)}/labels-v1/extra'),
+          Uri(path: '$base/${id(9)}/labels-v2'),
+          Uri(path: '$base/${id(9)}/LABELS-v1'),
+          Uri(path: '$base/${id(9)}/edit'),
+          Uri(path: '$base//${id(9)}/labels-v1'),
+          Uri(path: '$base/${id(9)}/labels-v1/'),
+          Uri.parse('$base/${id(9)}%2Flabels-v1'),
+          Uri.parse('$base/${id(9)}/labels-v1%2Fextra'),
+          Uri(path: '$base/invalid/labels-v1'),
+          labelsUri.replace(queryParameters: const <String, String>{}),
+          labelsUri.replace(queryParameters: {'after': id(9)}),
+          labelsUri.replace(fragment: 'other'),
+          fixture.origin.resolveUri(labelsUri),
+          Uri(path: labelsUri.path.replaceFirst('/companies/${id(6)}/', '/companies/${id(7)}/')),
+          Uri(path: labelsUri.path.replaceFirst('/tenants/${id(4)}/', '/tenants/${id(2)}/')),
+        ]) {
+          await expectLater(
+            orders.transport.get(uri, OrderRequest()),
+            denied,
+          );
+          expect(fixture.paths, hasLength(before));
+        }
+        final next = session.selectCompany(id(7));
+        expect(orders.isValid, isFalse);
+        await expectLater(
+          orders.transport.get(labelsUri, OrderRequest()),
+          denied,
+        );
+        expect(fixture.paths, hasLength(before));
+        fixture.unauthorized = true;
+        await expectLater(
+          next.transport.get(next.labels(id(9)), OrderRequest()),
+          denied,
+        );
+        expect(session.isValid, isFalse);
+        expect(next.isValid, isFalse);
+        expect(fixture.paths, hasLength(before + 1));
       });
     } finally {
       await fixture.close();

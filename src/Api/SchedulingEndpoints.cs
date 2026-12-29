@@ -46,6 +46,8 @@ public static class SchedulingEndpoints
             service.List(tenantId, companyId, after, ct));
         mobile.MapGet("/{assignmentId:guid}", (Guid tenantId, Guid companyId, Guid assignmentId,
             IMobileOrders service, CancellationToken ct) => service.Detail(tenantId, companyId, assignmentId, ct));
+        mobile.MapGet("/{assignmentId:guid}/labels-v1", (Guid tenantId, Guid companyId, Guid assignmentId,
+            IMobileOrders service, CancellationToken ct) => service.Labels(tenantId, companyId, assignmentId, ct));
         mobile.MapPost("/appointments/{appointmentId:guid}/employees/{employeeId:guid}", (Guid tenantId, Guid companyId,
             Guid appointmentId, Guid employeeId, ChangeMobileOrder input, IMobileOrders service, CancellationToken ct) =>
             service.Change(tenantId, companyId, appointmentId, employeeId, input, ct));

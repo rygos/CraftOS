@@ -16,8 +16,15 @@ public sealed record PropertyReference(Guid TenantId, Guid CustomerId, Guid Prop
 
 public delegate Task<Guid[]> ActiveSiteSet(Guid[] siteIds);
 
+// Internal read projection for one exact selected active customer/site. Names
+// and revisions are observations, not access tokens or current-write authority.
+public sealed record ActiveSiteLabels(Guid CustomerId, Guid SiteId, string CustomerName, long CustomerRevision,
+    string SiteName, long SiteRevision);
+
 public interface IPropertyReferenceReader
 {
+    Task<T> WithActiveSiteLabels<T>(Guid tenantId, Guid customerId, Guid siteId,
+        Func<CustomerScope, Func<Task<bool>>, Func<Task<ActiveSiteLabels?>>, Task<T>> read, CancellationToken ct);
     Task<T> WithActiveSiteSets<T>(Guid tenantId, Guid[] customers,
         Func<CustomerScope, IReadOnlyDictionary<Guid, ActiveSiteSet>, Task<T>> read, CancellationToken ct);
     Task<T> WithActiveSites<T>(Guid tenantId, Guid customerId, Func<CustomerScope,

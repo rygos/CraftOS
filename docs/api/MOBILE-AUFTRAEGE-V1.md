@@ -102,6 +102,34 @@ Die Seitengröße ist 25. Bei weiteren Treffern mit `?after={next}` fortfahren. 
 
 Eine Seite enthält bis zu 25 Zuordnungen, aufsteigend nach der zufälligen `assignmentId` der jeweiligen Fassung. Verschiedene Einsätze zum selben Auftrag bleiben unterscheidbar. Bei weiteren Treffern enthält `next` die letzte zurückgegebene Kennung. Sie muss bei der Folgeanfrage noch sichtbar sein. Nach einem Wechsel mit ungültigem Zeiger die Liste neu laden. Eine leere Seite ist `{"projectRevision":null,"items":[],"next":null}`. Personal-, Kontakt-, Adress-, Termin- und Verlaufsdaten werden nicht ausgegeben.
 
+## Separat versionierte Online-Bezeichnungen (labels-v1)
+
+`GET /{assignmentId}/labels-v1` verwendet dieselbe persönliche, aktuelle
+Zuordnung und sämtliche bisherigen Rechteprüfungen wie das bestehende Detail.
+Der alte Listen- und Detailvertrag enthält weiterhin **keine** zusätzlichen
+Felder. Die neue Antwort enthält genau:
+
+- `schemaVersion`: 1
+- `projectRevision` und `assignment`: unverändert die acht Felder des bisherigen Details
+- `customer`: ausschließlich `name` und positive `revision`
+- `site`: ausschließlich `name` und positive `revision`
+
+Die Namen sind nicht leer, höchstens 160 UTF-16-Codeeinheiten lang und enthalten
+keine Steuerzeichen oder ungültigen Unicode-Sequenzen. Sie werden unverändert
+angezeigt; keine Kennung ersetzt eine fehlende Bezeichnung. Name und Revision
+werden zusammen aus dem jeweiligen aktiven CRM-Datensatz beobachtet.
+Die bestehenden CRM-/Projekt-/Zuordnungsprüfungen und Sperren bleiben erhalten;
+eine Bezeichnung ist keine Aussage über eine spätere Umbenennung und keine
+Autorität für einen Schreibvorgang. Bei nicht mehr gültiger Zuordnung oder
+fehlender sicherer Projektion wird keine Bezeichnung ausgegeben.
+
+Nur Online-Leseumfang für den exakt ausgewählten Auftrag. Keine neuen Rollen,
+Adressen, Kontakte, Verzeichnisdaten, Historie, Dokumente, Provider oder
+Offline-Paketveröffentlichung. Keine Speicherung auf dem Gerät. Der noch
+ausstehende Client muss die Beobachtung bei Auswahl-/Sitzungswechsel oder
+ungültiger Antwort verwerfen. [#425](https://github.com/rygos/CraftOS/issues/425)
+bleibt bis zur tatsächlichen Prüfung und Integration offen.
+
 ## Fehler und spätere Synchronisation
 
 | HTTP | Bedeutung |

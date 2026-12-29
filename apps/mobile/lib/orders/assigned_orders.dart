@@ -73,6 +73,11 @@ final class AssignedOrderSession {
   Uri list({String? after}) => _uri(after: after);
   Uri detail(String assignmentId) => _uri(assignmentId: assignmentId);
 
+  Uri labels(String assignmentId) {
+    final selected = detail(assignmentId);
+    return selected.replace(path: '${selected.path}/labels-v1');
+  }
+
   Uri _uri({String? after, String? assignmentId}) {
     if (!isValid) throw const OrderReadException(OrderFailure.unauthorized);
     final path =
@@ -157,7 +162,15 @@ final class AssignedOrderDetail {
     AssignedOrder expected,
   ) {
     final map = _object(_body(reply), {'projectRevision', 'assignment'});
-    final item = _object(map['assignment'], {
+    return _parse(map['projectRevision'], map['assignment'], expected);
+  }
+
+  static AssignedOrderDetail _parse(
+    Object? projectRevision,
+    Object? rawAssignment,
+    AssignedOrder expected,
+  ) {
+    final item = _object(rawAssignment, {
       'assignmentId',
       'assignmentRevision',
       'allocationRevision',
@@ -175,7 +188,7 @@ final class AssignedOrderDetail {
     }
     return AssignedOrderDetail._(
       assignment: assignment,
-      projectRevision: _revision(map['projectRevision']),
+      projectRevision: _revision(projectRevision),
       allocationRevision: _revision(item['allocationRevision']),
       taskId: _uuid(item['taskId']),
       packageId: _uuid(item['packageId']),
@@ -184,6 +197,91 @@ final class AssignedOrderDetail {
     );
   }
 }
+
+/// A display-only observation from the exact selected online assignment.
+final class OrderDisplayLabel {
+  const OrderDisplayLabel._(this.name, this.revision);
+  final String name;
+  final int revision;
+
+  factory OrderDisplayLabel._fromJson(Object? raw) {
+    final map = _object(raw, {'name', 'revision'});
+    return OrderDisplayLabel._(
+      _displayName(map['name']),
+      _revision(map['revision']),
+    );
+  }
+}
+
+/// The additive labels-v1 response includes the unchanged exact detail, plus
+/// the two authorized names. This is not a cache, offline permission or
+/// evidence of any authority after the online read.
+final class AssignedOrderLabels {
+  const AssignedOrderLabels._(this.detail, this.customer, this.site);
+  final AssignedOrderDetail detail;
+  final OrderDisplayLabel customer;
+  final OrderDisplayLabel site;
+
+  factory AssignedOrderLabels.fromReply(
+    OrderHttpReply reply,
+    AssignedOrder expected,
+  ) {
+    final map = _object(_body(reply), {
+      'schemaVersion',
+      'projectRevision',
+      'assignment',
+      'customer',
+      'site',
+    });
+    if (map['schemaVersion'] is! int || map['schemaVersion'] != 1) {
+      _invalid();
+    }
+    return AssignedOrderLabels._(
+      AssignedOrderDetail._parse(
+        map['projectRevision'],
+        map['assignment'],
+        expected,
+      ),
+      OrderDisplayLabel._fromJson(map['customer']),
+      OrderDisplayLabel._fromJson(map['site']),
+    );
+  }
+}
+
+// Match the server's UTF-16 bound, Unicode WhiteSpace and C0/C1 control
+// restriction without trimming, normalizing or otherwise changing a name.
+String _displayName(Object? value) {
+  if (value is! String || value.isEmpty || value.length > 160) _invalid();
+  final units = value.codeUnits;
+  if (units.every(_labelWhitespace)) _invalid();
+  for (var index = 0; index < units.length; index++) {
+    final unit = units[index];
+    if (unit <= 0x1f || (unit >= 0x7f && unit <= 0x9f)) _invalid();
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      if (++index >= units.length ||
+          units[index] < 0xdc00 ||
+          units[index] > 0xdfff) {
+        _invalid();
+      }
+    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
+      _invalid();
+    }
+  }
+  return value;
+}
+
+bool _labelWhitespace(int unit) =>
+    (unit >= 0x09 && unit <= 0x0d) ||
+    unit == 0x20 ||
+    unit == 0x85 ||
+    unit == 0xa0 ||
+    unit == 0x1680 ||
+    (unit >= 0x2000 && unit <= 0x200a) ||
+    unit == 0x2028 ||
+    unit == 0x2029 ||
+    unit == 0x202f ||
+    unit == 0x205f ||
+    unit == 0x3000;
 
 enum OrderFailure { unauthorized, forbidden, notFound, unavailable, invalid }
 

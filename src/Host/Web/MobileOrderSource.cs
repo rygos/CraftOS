@@ -19,9 +19,19 @@ internal sealed class MobileOrderSource(RequestActor actor, IActiveSession sessi
         Func<MobileTaskRelease[], Task<T>> read, CancellationToken ct) =>
         projects.WithSelectedTasks(tenant, company,
             keys.Select(k => new DispatchLookup(k.Customer, k.Project, k.Task, k.Site)).ToArray(),
-            rows => read(rows.Select(r => new MobileTaskRelease(r.Tenant, r.Company, r.User, r.Membership,
-                r.Customer, r.Project, r.Revision, new(r.Match.Task.TaskId, r.Match.Task.PackageId,
-                    r.Match.Task.OrderId, r.Match.Task.OrderNumber, r.Match.Task.SiteId, r.Match.Direct))).ToArray()), ct);
+            rows => read(rows.Select(Release).ToArray()), ct);
+
+    public Task<T> WithLabelSelection<T>(Guid tenant, Guid company, MobileTaskKey key,
+        Func<MobileTaskRelease[], Task<T>> read, CancellationToken ct) =>
+        projects.WithSelectedTaskLabels(tenant, company, new(key.Customer, key.Project, key.Task, key.Site),
+            rows => read(rows.Select(Release).ToArray()), ct);
+
+    private static MobileTaskRelease Release(DispatchRelease row) =>
+        new(row.Tenant, row.Company, row.User, row.Membership, row.Customer, row.Project, row.Revision,
+            new(row.Match.Task.TaskId, row.Match.Task.PackageId, row.Match.Task.OrderId, row.Match.Task.OrderNumber,
+                row.Match.Task.SiteId, row.Match.Direct),
+            row.Labels is { } labels ? new(labels.CustomerId, labels.SiteId, labels.CustomerName,
+                labels.CustomerRevision, labels.SiteName, labels.SiteRevision) : null);
 
     public Task<T> WithProject<T>(Guid tenant, Guid company, Guid customer, Guid project, bool assigning,
         Func<long, MobileTasks, Task<T>> action, CancellationToken ct) =>

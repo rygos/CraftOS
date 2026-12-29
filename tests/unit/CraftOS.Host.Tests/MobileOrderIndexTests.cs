@@ -93,6 +93,54 @@ public sealed class MobileOrderIndexTests
     }
 
     [Fact]
+    public void LabelsAreAnExactSeparateWireProjectionAndNeverAlterV1Detail()
+    {
+        var index = Open();
+        var row = Create();
+        var capture = index.Capture(row.Grant.Id, row);
+        var labels = new MobileSiteLabels(capture.CustomerId, capture.SiteId, "Kunde Ä\uD83D\uDE00", 4, "Objekt Süd", 7);
+        var detail = OrderIndex.PublicLabels(capture, labels);
+        Assert.Equal(1, detail.SchemaVersion);
+        Assert.Equal(capture.ProjectRevision, detail.ProjectRevision);
+        Assert.Equal(index.Detail(row.Grant.Id, row).Assignment, detail.Assignment);
+        Assert.Equal(new MobileOrderLabel(labels.CustomerName, 4), detail.Customer);
+        Assert.Equal(new MobileOrderLabel(labels.SiteName, 7), detail.Site);
+        static void Fields(object value, params string[] names) =>
+            Assert.Equal(names.Order(), JsonSerializer.SerializeToElement(value, JsonSerializerOptions.Web)
+                .EnumerateObject().Select(p => p.Name).Order());
+        Fields(detail, "schemaVersion", "projectRevision", "assignment", "customer", "site");
+        Fields(detail.Customer, "name", "revision");
+        Fields(detail.Site, "name", "revision");
+        Fields(detail.Assignment, "assignmentId", "assignmentRevision", "allocationRevision",
+            "taskId", "packageId", "orderId", "orderNumber", "siteId");
+        Fields(index.Detail(row.Grant.Id, row), "projectRevision", "assignment");
+    }
+
+    [Fact]
+    public void LabelsFailClosedForMismatchedOrInvalidProjection()
+    {
+        var index = Open();
+        var row = Create();
+        var capture = index.Capture(row.Grant.Id, row);
+        var labels = new MobileSiteLabels(capture.CustomerId, capture.SiteId, "Kunde", 1, "Objekt", 1);
+        Fails(Failure.NotFound, () => OrderIndex.PublicLabels(capture, null));
+        foreach (var invalid in new[]
+        {
+            labels with { CustomerId = Guid.NewGuid() }, labels with { SiteId = Guid.NewGuid() },
+            labels with { CustomerRevision = 0 }, labels with { SiteRevision = -1 }
+        })
+            Fails(Failure.NotFound, () => OrderIndex.PublicLabels(capture, invalid));
+        foreach (var name in new[] { "", "  ", "Kunde\u0000", "Objekt\u0085", "\uD800", "\uDC00", new string('x', 161) })
+        {
+            Fails(Failure.NotFound, () => OrderIndex.PublicLabels(capture, labels with { CustomerName = name }));
+            Fails(Failure.NotFound, () => OrderIndex.PublicLabels(capture, labels with { SiteName = name }));
+        }
+        var max = new string('x', 158) + "\uD83D\uDE00";
+        Assert.Equal(max, OrderIndex.PublicLabels(capture, labels with { SiteName = max }).Site.Name);
+        Assert.Equal(" Name ", OrderIndex.PublicLabels(capture, labels with { CustomerName = " Name " }).Customer.Name);
+    }
+
+    [Fact]
     public void ExactCaptureIncludesEveryPinnedScopeNotAReconstructedPublicDetail()
     {
         var index = Open();

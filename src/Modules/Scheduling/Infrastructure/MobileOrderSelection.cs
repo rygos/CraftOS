@@ -63,20 +63,32 @@ public sealed partial class MobileOrders
         WithExactOwnAssignment(tenant, company, assignmentId,
             (capture, _) => Task.FromResult(OrderIndex.PublicDetail(capture)), ct);
 
+    public Task<MobileOrderLabelsDetail> Labels(Guid tenant, Guid company, Guid assignmentId, CancellationToken ct) =>
+        WithExactOwnAssignment(tenant, company, assignmentId,
+            (capture, release, _) => Task.FromResult(OrderIndex.PublicLabels(capture, release?.Labels)), true, ct);
+
     Task<T> IMobileOrderCapture.WithExactOwnAssignment<T>(Guid tenant, Guid company, Guid assignmentId,
         Func<OwnMobileOrderCapture, CancellationToken, Task<T>> read, CancellationToken ct) =>
         WithExactOwnAssignment(tenant, company, assignmentId, read, ct);
 
     private Task<T> WithExactOwnAssignment<T>(Guid tenant, Guid company, Guid assignmentId,
         Func<OwnMobileOrderCapture, CancellationToken, Task<T>> read, CancellationToken ct) =>
+        WithExactOwnAssignment(tenant, company, assignmentId, (capture, _, token) => read(capture, token), false, ct);
+
+    private Task<T> WithExactOwnAssignment<T>(Guid tenant, Guid company, Guid assignmentId,
+        Func<OwnMobileOrderCapture, MobileTaskRelease?, CancellationToken, Task<T>> read, bool labels, CancellationToken ct) =>
         gate.WithActor(tenant, async actor =>
         {
             if (!source.IsSession || !Allowed(actor, company, false)) throw Forbidden();
             if (assignmentId == Guid.Empty) throw Invalid();
             var keys = await Discover(tenant, company, null, null, assignmentId, 1, ct);
             if (keys.Length != 1) throw Missing();
-            return await Resolve(tenant, company, keys, (index, rows) => index.WithCapture(assignmentId,
-                rows.SingleOrDefault(), read, source.CheckSession, clock, ct), ct);
+            return await Resolve(tenant, company, keys, (index, rows) =>
+            {
+                var row = rows.SingleOrDefault();
+                return index.WithCapture(assignmentId, row, (capture, token) => read(capture, row?.Release, token),
+                    source.CheckSession, clock, ct);
+            }, ct, labels);
         }, ct);
 
     private async Task<MobileWorker> PersonalScope(ModuleActor actor, Guid company, CancellationToken ct)
@@ -113,8 +125,9 @@ public sealed partial class MobileOrders
 
     // The CRM and Projects transactions keep their shared locks through this final personal read.
     private Task<T> Resolve<T>(Guid tenant, Guid company, Pointer[] pending,
-        Func<OrderIndex, IndexCandidate[], Task<T>> project, CancellationToken ct) =>
-        source.WithSelection(tenant, company, pending.Select(p => p.Key).Distinct().ToArray(), releases =>
+        Func<OrderIndex, IndexCandidate[], Task<T>> project, CancellationToken ct, bool labels = false)
+    {
+        Task<T> Read(MobileTaskRelease[] releases) =>
             Scope(tenant, company, false, async actor =>
             {
                 var person = await PersonalScope(actor, company, ct);
@@ -150,5 +163,13 @@ public sealed partial class MobileOrders
                     var key = new MobileTaskKey(link.CustomerId, link.ProjectId, link.TaskId, link.SiteId);
                     return new IndexCandidate(r.Grant, r.Current, r.Booking, tasks.GetValueOrDefault(key), blocks);
                 }).ToArray());
-            }, ct), ct);
+            }, ct);
+
+        if (labels)
+        {
+            if (pending.Length != 1) throw Invalid();
+            return source.WithLabelSelection(tenant, company, pending[0].Key, Read, ct);
+        }
+        return source.WithSelection(tenant, company, pending.Select(p => p.Key).Distinct().ToArray(), Read, ct);
+    }
 }
