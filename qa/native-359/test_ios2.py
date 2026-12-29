@@ -1,5 +1,6 @@
 """Synthetic preflight only. Never invoke an SDK or a real simulator."""
-import io, json, os, unittest
+import io, json, os, subprocess, unittest
+from pathlib import Path
 from contextlib import redirect_stdout
 from unittest.mock import Mock, patch
 
@@ -151,6 +152,73 @@ class Probe(unittest.TestCase):
         p.wait.assert_called_once_with(2)
         p.poll.assert_not_called()
         send.assert_not_called()
+
+    def test_bounded_labels(self):
+        report, output = ios2.Report(), io.StringIO()
+        with redirect_stdout(output):
+            for _ in range(1000):
+                report.at('CLONE')
+                report('PS_START')
+            report.at('private/path')
+            report('private detail')
+        self.assertEqual(output.getvalue().splitlines(), ['CHECK CLONE.CHECK', 'CHECK CLONE.PS_START'])
+        self.assertEqual(report.first, 'FAIL ENTRY UNKNOWN_PHASE')
+        for error, kind in [(UnicodeError('private'), 'UNICODE'), (Exception('private'), 'OTHER'),
+                            (subprocess.CalledProcessError(1, 'private'), 'EXIT')]:
+            self.assertEqual(ios2.category(error), kind)
+
+    @patch('ios2.run.call')
+    @patch('ios2.Path.read_text', return_value=ios2.run.ENGINE)
+    def test_setup_first_error(self, read, call):
+        for failure, expected in [(subprocess.TimeoutExpired('private', 1), 'CLONE.CHECK TIMEOUT'),
+                                  ('private', 'VERSION_JSON.CHECK JSON')]:
+            report, output = ios2.Report(), io.StringIO()
+            call.side_effect = [failure] if isinstance(failure, Exception) else ['', ios2.run.SDK, failure]
+            with patch.dict(os.environ), patch('session.diagnose', report), redirect_stdout(output):
+                try:
+                    ios2.run.setup(Path('private'), False)
+                except Exception as error:
+                    report(None, error)
+                report.at('REMOVE')
+                report(None, RuntimeError())
+            self.assertEqual(report.first, 'FAIL '+expected)
+            self.assertNotIn('private', output.getvalue())
+
+    @patch('run.socket.socket')
+    @patch('run.source')
+    def test_logging_failure_does_not_skip_owned_cleanup(self, source, sock):
+        report, devices, actions = ios2.Report(), [], []
+        uid = '00000000-0000-4000-8000-000000000359'
+
+        def fake(*args, **kw):
+            if args[0] == 'flutter':
+                return ''
+            action = args[2]
+            if action == 'list':
+                return json.dumps({'devices': {'com.apple.CoreSimulator.SimRuntime.iOS-18-5': devices}})
+            if action == 'create':
+                devices.append(dict(udid=uid, name=args[3], deviceTypeIdentifier=args[4], state='Shutdown'))
+                return uid
+            self.assertEqual(args[3], uid)
+            actions.append(action)
+            if action == 'bootstatus':
+                devices[0]['state'] = 'Booted'
+                raise RuntimeError('private detail')
+            if action == 'shutdown':
+                devices[0]['state'] = 'Shutdown'
+            if action == 'delete':
+                devices.clear()
+
+        def log(*args, **kw):
+            if args[-1] == 'STOP_OWNER.CHECK':
+                raise BrokenPipeError()
+
+        with patch('session.diagnose', report), patch('run.call', side_effect=fake), patch('builtins.print', side_effect=log):
+            with self.assertRaises(RuntimeError):
+                ios2.run.ios(Path('private'))
+        self.assertEqual(report.first, 'FAIL BOOT.CHECK STATE')
+        self.assertEqual(actions, ['bootstatus', 'shutdown', 'delete'])
+        self.assertEqual(devices, [])
 
 
 if __name__ == '__main__':

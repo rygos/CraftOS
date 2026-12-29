@@ -6,9 +6,44 @@ import run
 import session
 from evidence import require
 
-NAME = 'native-profile-359-f236d80-ios-run3'
+NAME = 'native-profile-359-f236d80-ios-run4'
 REF = 'refs/heads/test/' + NAME
 REPO = 'rygos/CraftOS'
+
+
+PHASES = frozenset("""
+AFTER APPS APPS_JSON ARCH ARCHIVE ATTEMPT BASELINE BEFORE BOOT BOOT_OWNER BUILD CLEANUP CLONE
+CREATE DART DELETE DELETE_OWNER DELTA DOWNLOAD ENGINE ENTRY EVENT_CREATED EVENT_DELETED
+EVENT_FORCED EVENT_PARSE EVENT_READ EXTRACT FLUTTER_ENV FRAMEWORK FRESH GITHUB_ACTIONS
+GITHUB_EVENT_NAME GITHUB_REF GITHUB_REPOSITORY GITHUB_WORKFLOW_REF HEAD HEAD_MATCH INT
+INVENTORY_AFTER INVENTORY_BEFORE IOS LOCK LOCK_MATCH MAC_VERSION NEW_OWNER NEW_UUID NONZERO_SHA
+NUMBER OPTIMIZE OVERRIDE_0 OVERRIDE_1 OVERRIDE_2 OVERRIDE_3 OVERRIDE_4 OVERRIDE_5 OVERRIDE_6
+PLIST PORT PRECACHE PUB PUBLIC PYTHON QUIET REF REMOVE REPOSITORY RESULT_CHECK RESULT_OWNER
+REVISION REVISION_MATCH RUNNER_ENVIRONMENT RUNNER_OS SCRATCH SDK SDK_MATCH SETUP SHA_AND_EVENT
+SHUTDOWN SOURCE STOP_OWNER SUMMARY SUMMARY_JSON SYSTEM TERM TESTS TESTS_JSON TEST_OWNER
+UNCONFIRMED VERSION VERSION_JSON VISIBILITY WORKERS WORKERS_AFTER WORKERS_BEFORE XCODE
+XCODE_DIR XCODE_MATCH XCTEST
+""".split())
+DETAILS = frozenset("""
+BASELINE_UID CHECK CLEANUP_LIMIT COMMAND_CLEANUP COMMAND_EXIT COMMAND_FILES COMMAND_LIMIT
+COMMAND_OUTPUT COMMAND_START COMMAND_STATE IDENTITY INVENTORY LEADER_GAP LEADER_GROUP LEADER_ID
+LEADER_PARENT LEADER_PRESENT LEADER_RECHECK LEADER_UID LEADER_WAIT LEADER_WINDOW MEMBER_GROUP
+MEMBER_SESSION MEMBER_UID PS_EXIT PS_FIELDS PS_GETSID PS_GROUP PS_PARENT PS_PID PS_SELF
+PS_START PS_UID PS_WAIT SESSION_EMPTY SIGNAL_GROUP SIGNAL_SEND SIGNAL_SESSION WORKER_WAIT
+""".split())
+
+
+def category(error):
+    for cls, label in ((json.JSONDecodeError, 'JSON'), (UnicodeError, 'UNICODE'),
+                       (subprocess.TimeoutExpired, 'TIMEOUT'), (subprocess.CalledProcessError, 'EXIT'),
+                       (subprocess.SubprocessError, 'PROCESS'), (InterruptedError, 'STOP'),
+                       (PermissionError, 'DENIED'), (FileNotFoundError, 'ABSENT'),
+                       (ProcessLookupError, 'GONE'), (TimeoutError, 'TIMEOUT'), (OSError, 'OS'),
+                       (KeyError, 'MISSING'), (IndexError, 'INDEX'), (TypeError, 'TYPE'),
+                       (AttributeError, 'API'), (ValueError, 'INVALID'), (RuntimeError, 'STATE')):
+        if isinstance(error, cls):
+            return label
+    return 'OTHER'
 
 
 class Report:
@@ -18,25 +53,29 @@ class Report:
         self.seen = set()
 
     def at(self, phase):
+        if phase not in PHASES:
+            self.first = self.first or 'FAIL ENTRY UNKNOWN_PHASE'
+            return
         self.phase = phase
         self('CHECK')
 
     def __call__(self, code, error=None):
         if error is not None:
             if self.first is None:
-                kind = {KeyError: 'MISSING', ValueError: 'INVALID', FileNotFoundError: 'ABSENT',
-                        PermissionError: 'DENIED', ProcessLookupError: 'GONE', AttributeError: 'API',
-                        subprocess.TimeoutExpired: 'TIMEOUT', RuntimeError: 'STATE',
-                        InterruptedError: 'STOP', OSError: 'OS'}.get(type(error), 'OTHER')
-                self.first = 'FAIL ' + self.current + ' ' + kind
+                self.first = 'FAIL ' + self.current + ' ' + category(error)
+            return
+        if code not in DETAILS:
+            self.first = self.first or 'FAIL ENTRY UNKNOWN_CHECK'
             return
         self.current = self.phase + '.' + code
-        # Bound output independently of process count and polling duration.
-        if self.current not in self.seen:
-            self.seen.add(self.current)
+        # Print each phase once. After preflight, deduplicate repeated observer
+        # checks across commands while retaining the exact failing pair.
+        key = self.current if code == 'CHECK' or self.phase in ('BASELINE', 'HEAD', 'XCODE', 'SDK') else code
+        if key not in self.seen:
+            self.seen.add(key)
             try:
                 print('CHECK', self.current, flush=True)
-            except (OSError, ValueError) as error:
+            except Exception as error:
                 # Broken logging must not interrupt command cleanup or yield PASS.
                 self(None, error)
 
@@ -117,22 +156,28 @@ def main(report):
         sdk = session.call('xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version')
         report.at('SDK_MATCH')
         require(sdk == '18.5')
+        require(report.first is None)
+        report.at('SCRATCH')
+        os.umask(0o077)
+        with tempfile.TemporaryDirectory(prefix='native359-', dir=os.environ['RUNNER_TEMP']) as scratch:
+            try:
+                tmp = Path(scratch)
+                report.at('SETUP')
+                run.setup(tmp, False)
+                require(report.first is None)
+                report.at('IOS')
+                run.ios(tmp)
+            except Exception as error:
+                report(None, error)
+                raise
+            finally:
+                report.at('REMOVE')
+        require(not tmp.exists())
+        report.at('QUIET')
+        session.quiet(original)
+        require(report.first is None)
     finally:
         session.diagnose = None
-    require(report.first is None)
-    report.at('SCRATCH')
-    os.umask(0o077)
-    with tempfile.TemporaryDirectory(prefix='native359-', dir=os.environ['RUNNER_TEMP']) as scratch:
-        tmp = Path(scratch)
-        report.at('SETUP')
-        run.setup(tmp, False)
-        report.at('IOS')
-        run.ios(tmp)
-        report.at('REMOVE')
-    require(not tmp.exists())
-    report.at('QUIET')
-    session.quiet(original)
-    require(report.first is None)
     run.stage('PASS: native fixture, teardown and scratch verified')
 
 

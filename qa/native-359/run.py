@@ -1,5 +1,6 @@
 """One disposable hosted job. No entry point for a user-selected device."""
 import contextlib, hashlib, json, os, platform, re, shutil, signal, socket
+import session
 from session import baseline, call, child, quiet
 import sys, tempfile, time, uuid
 from pathlib import Path
@@ -16,7 +17,18 @@ ENV = os.environ
 
 
 def stage(name):
-    print(name, flush=True)
+    if session.diagnose is None:
+        print(name, flush=True)
+
+
+def phase(code):
+    if session.diagnose is not None:
+        session.diagnose.at(code)
+
+
+def remember(error):
+    if session.diagnose is not None:
+        session.diagnose(None, error)
 
 
 def digest(path, algorithm='sha256'):
@@ -25,6 +37,7 @@ def digest(path, algorithm='sha256'):
 
 
 def download(url, file):
+    phase('DOWNLOAD')
     call('curl', '-q', '-fsSL', '--proto', '=https', '--proto-redir', '=https',
          '--connect-timeout', '20', '--max-time', '300', '-o', file, url, limit=310)
 
@@ -40,14 +53,25 @@ def setup(tmp, linux):
         call('tar', '-xJf', archive, '-C', tmp, limit=200)
         archive.unlink()
     else:
+        phase('CLONE')
         call('git', 'clone', '--depth=1', '--single-branch', '--branch', '3.50.3',
              'https://github.com/flutter/flutter.git', flutter, limit=180)
-    require(call('git', 'rev-parse', 'HEAD', cwd=flutter) == SDK)
+    phase('REVISION')
+    revision = call('git', 'rev-parse', 'HEAD', cwd=flutter)
+    phase('REVISION_MATCH')
+    require(revision == SDK)
+    phase('ENGINE')
     require((flutter/'bin/internal/engine.version').read_text().strip() == ENGINE)
+    phase('FLUTTER_ENV')
     ENV.update(PATH=f"{flutter}/bin:{ENV['PATH']}", PUB_CACHE=str(tmp/'pub'),
                FLUTTER_SUPPRESS_ANALYTICS='true')
-    version = json.loads(call('flutter', '--version', '--machine', limit=360))
+    phase('VERSION')
+    raw = call('flutter', '--version', '--machine', limit=360)
+    phase('VERSION_JSON')
+    version = json.loads(raw)
+    phase('FRAMEWORK')
     require(version['frameworkVersion'] == '3.50.3' and version['frameworkRevision'] == SDK)
+    phase('DART')
     require(version['dartSdkVersion'].split()[0] == '3.14.3')
 
 
@@ -94,14 +118,20 @@ def android_sdk(tmp):
 
 
 def source(tmp, ref):
+    phase('SOURCE')
     dst = tmp/ref
     dst.mkdir()
     archive = tmp/(ref+'.tar')
+    phase('ARCHIVE')
     call('git', 'archive', '-o', archive, ref, 'apps/mobile')
+    phase('EXTRACT')
     call('tar', '-xf', archive, '-C', dst)
     mobile = dst/'apps/mobile'
+    phase('LOCK')
     lock = digest(mobile/'pubspec.lock')
+    phase('PUB')
     call('flutter', 'pub', 'get', '--enforce-lockfile', cwd=mobile, limit=180)
+    phase('LOCK_MATCH')
     require(digest(mobile/'pubspec.lock') == lock)
     return mobile
 
@@ -230,9 +260,11 @@ def android_probe(tmp):
 
 
 def ios(tmp):
+    phase('PRECACHE')
     call('flutter', 'precache', '--ios', limit=420)
     mobile = source(tmp, PRODUCT)
     stage('Build: simulator ' + PRODUCT)
+    phase('BUILD')
     call('flutter', 'build', 'ios', '--simulator', '--debug', '--no-codesign', '--no-pub',
          cwd=mobile, limit=600)
     runtime = 'com.apple.CoreSimulator.SimRuntime.iOS-18-5'
@@ -244,7 +276,9 @@ def ios(tmp):
     def devices():
         inventory = {}
         seen = set()
-        for r, group in json.loads(sim('list', 'devices', '-j'))['devices'].items():
+        raw = sim('list', 'devices', '-j')
+        session.mark('INVENTORY')
+        for r, group in json.loads(raw)['devices'].items():
             for d in group:
                 uid = uuid.UUID(d['udid'])
                 require(uid not in seen)
@@ -252,60 +286,102 @@ def ios(tmp):
                 inventory[d['udid']] = (r, d)
         return inventory
 
+    phase('PORT')
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 5180))
     stage('Setup: create exclusive simulator')
+    phase('INVENTORY_BEFORE')
     before = devices()
     require(all(d['name'] != SIM for _, d in before.values()))
     device = None
     workers = None
 
     def owned(uid):
-        r, d = devices()[uid]
+        inventory = devices()
+        session.mark('IDENTITY')
+        r, d = inventory[uid]
         require(r == runtime and d['name'] == SIM and d['deviceTypeIdentifier'] == model)
         return d['state']
 
     try:
+        phase('CREATE')
         created = sim('create', SIM, model, runtime)
+        phase('NEW_UUID')
         require(str(uuid.UUID(created)).upper() == created and created not in before)
+        phase('DELTA')
         require(set(devices()) == set(before) | {created})
+        phase('NEW_OWNER')
         require(owned(created) == 'Shutdown')
         device = created
+        phase('BOOT')
         sim('bootstatus', device, '-b', limit=600)
+        phase('BOOT_OWNER')
         require(owned(device) == 'Booted')
-        apps = json.loads(call('plutil', '-convert', 'json', '-o', '-', '-',
-                              data=sim('listapps', device).encode()))
+        phase('APPS')
+        listing = sim('listapps', device).encode()
+        phase('PLIST')
+        raw = call('plutil', '-convert', 'json', '-o', '-', '-', data=listing)
+        phase('APPS_JSON')
+        apps = json.loads(raw)
+        phase('FRESH')
         require(not any(n.startswith('de.craftos.') for n in apps))
         result = tmp/'359.xcresult'
         stage('Test: ProfileFiles359.noCreationOrRepair with real simulator attributes')
+        phase('TEST_OWNER')
         require(owned(device) == 'Booted')
+        phase('WORKERS')
         workers = baseline()
+        phase('XCTEST')
         call('xcodebuild', 'test', '-workspace', 'Runner.xcworkspace', '-scheme', 'Runner',
              '-configuration', 'Debug', '-destination', 'platform=iOS Simulator,id='+device,
              '-only-testing:RunnerTests/ProfileFiles359', '-parallel-testing-enabled', 'NO',
              '-derivedDataPath', tmp/'DerivedData', '-resultBundlePath', result, 'CODE_SIGNING_ALLOWED=NO', cwd=mobile/'ios', limit=840)
         stage('Evidence: xcresult identity, execution and counts')
+        phase('RESULT_OWNER')
         require(owned(device) == 'Booted')
-        xcresult(*(json.loads(call('xcrun', 'xcresulttool', 'get', 'test-results', kind,
-                                   '--path', result)) for kind in ('summary', 'tests')), device)
+        results = []
+        for kind, command, parse in (('summary', 'SUMMARY', 'SUMMARY_JSON'), ('tests', 'TESTS', 'TESTS_JSON')):
+            phase(command)
+            raw = call('xcrun', 'xcresulttool', 'get', 'test-results', kind, '--path', result)
+            phase(parse)
+            results.append(json.loads(raw))
+        phase('RESULT_CHECK')
+        xcresult(*results, device)
+    except Exception as error:
+        remember(error)
+        raise
     finally:
         if device is None:
+            phase('UNCONFIRMED')
             # Lost stdout or an unverified identity cannot authorize deletion.
             require(set(devices()) == set(before))
             raise RuntimeError('simulator creation unconfirmed')
         # Keep failures chained. Worker uncertainty fails QA but cannot skip teardown.
         try:
             if workers is not None:
+                phase('WORKERS_BEFORE')
                 quiet(workers)
+        except Exception as error:
+            remember(error)
+            raise
         finally:
             try:
+                phase('STOP_OWNER')
                 if owned(device) != 'Shutdown':
+                    phase('SHUTDOWN')
                     sim('shutdown', device)
+                phase('DELETE_OWNER')
                 require(owned(device) == 'Shutdown')
+                phase('DELETE')
                 sim('delete', device)
+            except Exception as error:
+                remember(error)
+                raise
             finally:
                 if workers is not None:
+                    phase('WORKERS_AFTER')
                     quiet(workers)
+                phase('INVENTORY_AFTER')
                 require(set(devices()) == set(before))
 
 
