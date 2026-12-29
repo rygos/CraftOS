@@ -93,31 +93,47 @@ def android_sdk(tmp):
     return avd
 
 
-def source(tmp, ref):
+def source(tmp, ref, step=lambda _: None):
+    step('DIR')
     dst = tmp/ref
     dst.mkdir()
     archive = tmp/(ref+'.tar')
-    call('git', 'archive', '-o', archive, ref, 'apps/mobile')
-    call('tar', '-xf', archive, '-C', dst)
+    call('git', 'archive', '-o', archive, ref, 'apps/mobile', trace=step('ARCHIVE'))
+    call('tar', '-xf', archive, '-C', dst, trace=step('EXTRACT'))
     mobile = dst/'apps/mobile'
+    step('LOCK_READ')
     lock = digest(mobile/'pubspec.lock')
-    call('flutter', 'pub', 'get', '--enforce-lockfile', cwd=mobile, limit=180)
+    call('flutter', 'pub', 'get', '--enforce-lockfile', cwd=mobile, limit=180, trace=step('PUB'))
+    step('LOCK_MATCH')
     require(digest(mobile/'pubspec.lock') == lock)
     return mobile
 
 
-def apk(tmp, ref):
+def apk(tmp, ref, trace):
+    from adb359 import BuildSteps
+    step = BuildSteps(trace, {BASE: 'BASE_', PRODUCT: 'PRODUCT_'}[ref]).step
     stage('Build: ' + ref)
-    mobile = source(tmp, ref)
+    mobile = source(tmp, ref, step)
     wrapper = mobile/'android/gradle/wrapper'
+    step('PIN_READ')
     pin = digest(wrapper/'gradle-wrapper.properties')
+    step('WRAPPER_ABSENT')
     require(not (mobile/'android/gradlew').exists())
-    call('flutter', 'build', 'apk', '--debug', '--no-pub', cwd=mobile, limit=1000)
+    call('flutter', 'build', 'apk', '--debug', '--no-pub', cwd=mobile, limit=1000, trace=step('APK'))
+    step('PIN_MATCH')
     require(digest(wrapper/'gradle-wrapper.properties') == pin)
     for file in ['gradlew', 'gradle/wrapper/gradle-wrapper.jar']:
-        require(digest(mobile/'android'/file) ==
-                digest(tmp/'flutter/bin/cache/artifacts/gradle_wrapper'/file))
-    return mobile/'build/app/outputs/flutter-apk/app-debug.apk'
+        label = 'SCRIPT' if file == 'gradlew' else 'JAR'
+        step(label)
+        generated = digest(mobile/'android'/file)
+        step(label+'_CACHE')
+        cached = digest(tmp/'flutter/bin/cache/artifacts/gradle_wrapper'/file)
+        step(label+'_MATCH')
+        require(generated == cached)
+    step('APK_FILE')
+    result = mobile/'build/app/outputs/flutter-apk/app-debug.apk'
+    require(result.is_file() and result.stat().st_size > 0 and trace.first is None)
+    return result
 
 
 def descriptors(p, trace=None):
@@ -263,17 +279,25 @@ def android_probe(tmp, expected, trace):
         trace.empty(adb('devices', observe=trace))
         trace.mark('POST_HANDSHAKE')
         require(trace.first is None)
-        old = apk(tmp, BASE)
-        app = apk(tmp, PRODUCT)
+        from adb359 import BuildSteps
+        old = apk(tmp, BASE, trace)
+        app = apk(tmp, PRODUCT, trace)
+        step = BuildSteps(trace).step
         stage('Build: Android instrumentation')
         call('./gradlew', '--no-daemon', ':app:assembleDebugAndroidTest',
-             cwd=tmp/PRODUCT/'apps/mobile/android', limit=540)
+             cwd=tmp/PRODUCT/'apps/mobile/android', limit=540, trace=step('TEST_ASSEMBLE'))
+        step('TEST_FILE')
         test = tmp/PRODUCT/'apps/mobile/build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk'
+        require(test.is_file() and test.stat().st_size > 0)
+        step('MANIFESTS')
         stage('Evidence: APK packages, permissions, instrumentation and DEX')
         analyzer = tmp/'sdk/cmdline-tools/24.0/bin/apkanalyzer'
         manifests(*(call(analyzer, 'manifest', 'print', f) for f in (old, app, test)))
         for apk_file, defines_probe in [(app, False), (test, True)]:
+            step('DEX_TEST' if defines_probe else 'DEX_APP')
             dex(call(analyzer, 'dex', 'packages', '--defined-only', apk_file, limit=120), defines_probe)
+        step('PRE_LEASE')
+        require(trace.first is None)
         require(adb('devices') == 'List of devices attached')
         with accelerated(expected), child('emulator', '-avd', name, '-port', '5554', '-no-audio', '-no-window', '-no-metrics',
                    '-no-snapshot', '-no-boot-anim', '-accel', 'on', '-gpu', 'swiftshader',
@@ -404,8 +428,8 @@ def main():
     require(sys.flags.optimize == 0 and sys.version_info >= (3, 11))
     require(ENV['GITHUB_ACTIONS'] == 'true' and ENV['RUNNER_ENVIRONMENT'] == 'github-hosted')
     require(ENV['GITHUB_REPOSITORY'] == 'rygos/CraftOS' and ENV['GITHUB_EVENT_NAME'] == 'push')
-    require(ENV['GITHUB_WORKFLOW_REF'] == 'rygos/CraftOS/.github/workflows/native-profile-359-f236d80-android-run4.yml@' + ENV['GITHUB_REF'])
-    require(ENV['GITHUB_REF'] == 'refs/heads/test/native-profile-359-f236d80-android-run4')
+    require(ENV['GITHUB_WORKFLOW_REF'] == 'rygos/CraftOS/.github/workflows/native-profile-359-f236d80-android-run5.yml@' + ENV['GITHUB_REF'])
+    require(ENV['GITHUB_REF'] == 'refs/heads/test/native-profile-359-f236d80-android-run5')
     check_event(json.loads(Path(ENV['GITHUB_EVENT_PATH']).read_text()))
     require(ENV['GITHUB_RUN_ATTEMPT'] == ENV['GITHUB_RUN_NUMBER'] == '1')
     require(call('git', 'rev-parse', 'HEAD') == ENV['GITHUB_SHA'])

@@ -165,6 +165,8 @@ class Lease(unittest.TestCase):
               patch('run.descriptors'), patch('run.listens', return_value=True),
               patch('run.manifests'), patch('run.dex') as dex, patch('run.Path') as tmp):
             uuid.return_value.hex = 'fixture'
+            test_dir = tmp/run.PRODUCT/'apps/mobile/build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk'
+            test_dir.stat.return_value.st_size = 1
             avd = sdk.return_value
             (avd/'fixture').read_text.return_value = 'path='+str(avd/'fixture')
             self.accel.side_effect = ['', 'craftos359_fixture', 'List of devices attached',

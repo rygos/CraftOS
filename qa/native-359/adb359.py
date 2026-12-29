@@ -1,9 +1,13 @@
-"""Bounded, fixed diagnostics for the initial private ADB handshake only."""
+"""Bounded, fixed diagnostics for the private ADB handshake and Android builds."""
 import os, signal, subprocess
 from evidence import require
 
 SIGNALS = {s: s.name for s in (signal.SIGABRT, signal.SIGSEGV, signal.SIGILL, signal.SIGBUS,
                                 signal.SIGSYS, signal.SIGKILL, signal.SIGTERM)}
+BUILD = {prefix+'_'+step for prefix in ('BASE', 'PRODUCT') for step in (
+    'DIR', 'ARCHIVE', 'EXTRACT', 'LOCK_READ', 'PUB', 'LOCK_MATCH', 'PIN_READ',
+    'WRAPPER_ABSENT', 'APK', 'PIN_MATCH', 'SCRIPT', 'JAR', 'SCRIPT_CACHE', 'JAR_CACHE', 'SCRIPT_MATCH', 'JAR_MATCH', 'APK_FILE')}
+BUILD.update(('TEST_ASSEMBLE', 'TEST_FILE', 'MANIFESTS', 'DEX_APP', 'DEX_TEST', 'PRE_LEASE'))
 LABELS = frozenset("""
 ADB_PATH ADB_ABI ADB_HELP ADB_VERSION ADB_CLI
 SERVER_KILLED SERVER_DUMPED SERVER_UNKNOWN SIGOTHER
@@ -13,7 +17,27 @@ SERVER_SIGNAL PGID SID FD LISTENERS LOOPBACK INODE NO_LISTENER UNOWNED OWNED
 WINDOW_END RECHECK CLIENT_START CLIENT_WAIT CLIENT_CLEANUP CLIENT_CLEAN CLIENT_EXIT
 CLIENT_SIGNAL CLIENT_OUTPUT EMPTY BAD_HEADER ONE_ROW MANY_ROWS EXACT_EMPTY
 POST_HANDSHAKE SERVER_CLEANUP SERVER_CLEAN PORTS_CLEAN
-""".split()).union(SIGNALS.values())
+""".split()).union(SIGNALS.values(), BUILD, (
+    step+'_'+suffix for step in BUILD for suffix in ('WAIT', 'CLEANUP', 'CLEAN', 'SIGNAL', 'EXIT', 'OUTPUT')))
+
+
+class BuildSteps:
+    """Scope session.call's fixed child events to the current build operation."""
+    def __init__(self, trace, prefix=''):
+        self.trace = trace
+        self.prefix = prefix
+
+    def step(self, label):
+        self.name = self.prefix+label
+        require(self.name in BUILD)
+        self.trace.mark(self.name)
+        return self
+
+    def mark(self, label):
+        self.trace.mark(self.name+'_'+label.removeprefix('CLIENT_'))
+
+    def failure(self, error):
+        self.trace.failure(error)
 
 
 class Trace:

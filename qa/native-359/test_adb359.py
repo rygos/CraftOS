@@ -5,7 +5,7 @@ from types import SimpleNamespace as NS
 from unittest.mock import mock_open, patch
 
 import run, session
-from adb359 import Trace
+from adb359 import BuildSteps, Trace
 
 
 class Handshake(unittest.TestCase):
@@ -63,6 +63,51 @@ class Handshake(unittest.TestCase):
                 self.assertEqual(trace.first, 'FAIL '+getattr(sig, 'name', 'SIGOTHER')+' STATE')
                 self.wait.assert_called_with(os.P_PID, 359, os.WEXITED | os.WNOHANG | os.WNOWAIT)
         self.assertNotIn('98765', self.log.getvalue())
+
+    def test_build_evidence(self):
+        with (patch('run.Path.mkdir'), patch('run.Path.exists', return_value=False) as exists,
+              patch('run.Path.is_file', return_value=True), patch('run.Path.stat', return_value=NS(st_size=1)),
+              patch('run.digest') as digest, patch('run.call') as call):
+            tmp = run.Path('/private')
+            for ref, prefix in [(run.BASE, 'BASE_'), (run.PRODUCT, 'PRODUCT_')]:
+                call.reset_mock()
+                digest.side_effect = ['lock', 'lock', 'pin', 'pin', 'script', 'script', 'jar', 'jar']
+                run.apk(tmp, ref, self.trace)
+                self.assertEqual(self.trace.current, prefix+'APK_FILE')
+                self.assertEqual(call.call_args_list[2].args, ('flutter', 'pub', 'get', '--enforce-lockfile'))
+                self.assertEqual(call.call_args_list[3].args, ('flutter', 'build', 'apk', '--debug', '--no-pub'))
+                for label in ('ARCHIVE', 'EXTRACT', 'LOCK_READ', 'PUB', 'PIN_READ', 'APK', 'JAR_CACHE'):
+                    self.assertIn('CHECK '+prefix+label, self.trace.seen)
+            for index, label in [(1, 'LOCK_MATCH'), (3, 'PIN_MATCH'), (5, 'SCRIPT_MATCH'), (7, 'JAR_MATCH')]:
+                digest.side_effect = ['same']*index + ['private']
+                with self.assertRaises(ValueError):
+                    run.apk(tmp, run.BASE, self.trace)
+                self.assertEqual(self.trace.current, 'BASE_'+label)
+            exists.return_value = True
+            digest.side_effect = ['lock', 'lock', 'pin']
+            with self.assertRaises(ValueError):
+                run.apk(tmp, run.PRODUCT, self.trace)
+            self.assertEqual(self.trace.current, 'PRODUCT_WRAPPER_ABSENT')
+        self.assertNotIn('private', self.log.getvalue())
+
+    def test_command_outcomes(self):
+        with (patch('session.ctypes.CDLL') as lib, patch('session.sp.Popen') as spawn,
+              patch('session.snapshot', return_value={359: NS(zombie=True)}),
+              patch('session.members') as members, patch('session.finish') as finish):
+            lib.return_value.prctl.return_value = 0
+            for code, label in [(1, 'EXIT CHECK'), (-9, 'SIGNAL CHECK'), (0, 'WAIT TIMEOUT')]:
+                trace = Trace()
+                spawn.return_value = NS(pid=359, returncode=code)
+                members.side_effect = None if code else session.sp.TimeoutExpired('private', 1)
+                finish.side_effect = None if code else OSError('private')
+                with self.assertRaises(ValueError if code else OSError) as caught:
+                    session.call('private', trace=BuildSteps(trace, 'BASE_').step('PUB'))
+                trace.failure(caught.exception)
+                self.assertEqual(trace.first, 'FAIL BASE_PUB_'+label)
+                if not code:
+                    self.assertIn('ALSO FAIL BASE_PUB_CLEANUP OS', trace.seen)
+            self.assertEqual(finish.call_count, 3)
+        self.assertNotIn('private', self.log.getvalue())
 
     def test_window(self):
         run.await_adb(self.server, self.trace)
