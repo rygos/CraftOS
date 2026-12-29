@@ -30,6 +30,20 @@ void expectNoTotals() {
   }
 }
 
+void expectFootprint() {
+  for (final text in [
+    '2 × (4 m + 3 m) =',
+    '14 m',
+    '4 m × 3 m =',
+    '12 m²',
+    'Ohne Höhe kein Volumenergebnis.',
+  ]) {
+    expect(find.text(text), findsOneWidget);
+  }
+  expect(find.text('Volumen'), findsNothing);
+  expect(find.text('30 m³'), findsNothing);
+}
+
 void expectExample() {
   for (final text in [
     '2 × (4 m + 3 m) =',
@@ -124,8 +138,7 @@ void main() {
       await tap(tester, button('cm'));
       await fill(tester, ['400', '300']);
       await tap(tester, find.text('Kontur schließen'));
-      expect(find.textContaining('gültige Höhe'), findsOneWidget);
-      expectNoTotals();
+      expectFootprint();
       await tester.enterText(field(2), '250');
       pending.complete(const SystemConnection.ready());
       await tester.pumpAndSettle();
@@ -318,6 +331,96 @@ void main() {
       await tap(tester, button('Zurücksetzen'));
       expectNoTotals();
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'optional rectangle height keeps exact footprint and accessible transitions',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 480));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          MainApp(connection: () async => const SystemConnection.unreachable()),
+        );
+        await tester.pumpAndSettle();
+        await tap(tester, button('Manuelles Aufmaß'));
+        await tap(tester, button('m'));
+        await fill(tester, ['4', '3']);
+        expectNoTotals();
+        await tap(tester, find.text('Kontur schließen'));
+        expectFootprint();
+        final area = find.text('12 m²');
+        await Scrollable.ensureVisible(tester.element(area), alignment: 0.5);
+        await tester.pumpAndSettle();
+        expect(area.hitTestable(), findsOneWidget);
+        final result = find.bySemanticsLabel(
+          RegExp(r'4 Meter mal 3 Meter ergibt\s+12 Quadratmeter'),
+        );
+        expect(tester.getSemantics(result), isSemantics(isLiveRegion: true));
+
+        final height = find.bySemanticsIdentifier('craftos.measurement.height');
+        await Scrollable.ensureVisible(tester.element(field(2)), alignment: 0.5);
+        await tester.pumpAndSettle();
+        expect(field(2).hitTestable(), findsOneWidget);
+        expect(height, findsOneWidget);
+        expect(find.bySemanticsLabel('Höhe, Meter'), findsOneWidget);
+        await tester.enterText(field(2), '2,5');
+        await tester.pumpAndSettle();
+        expectExample();
+        expect(
+          tester.getSemantics(height),
+          isSemantics(
+            identifier: 'craftos.measurement.height',
+            isTextField: true,
+            isFocused: true,
+            hasSetTextAction: true,
+            label: 'Höhe, Meter',
+            value: '2,5',
+          ),
+        );
+        await tester.enterText(field(2), '');
+        await tester.pumpAndSettle();
+        expectFootprint();
+        expect(tester.getSemantics(height), isSemantics(value: ''));
+        for (final (unit, values) in [
+          ('cm', ['400', '300', '']),
+          ('mm', ['4000', '3000', '']),
+          ('m', ['4', '3', '']),
+        ]) {
+          await tap(tester, button(unit));
+          expect(
+            tester
+                .widgetList<TextField>(find.byType(TextField))
+                .map((f) => f.controller!.text),
+            values,
+          );
+          expectFootprint();
+        }
+        await Scrollable.ensureVisible(tester.element(field(2)), alignment: 0.5);
+        await tester.pumpAndSettle();
+        expect(field(2).hitTestable(), findsOneWidget);
+        await tester.enterText(field(2), '0');
+        await tester.pumpAndSettle();
+        expectNoTotals();
+        expect(find.text('Die eingetragene Höhe ist ungültig.'), findsOneWidget);
+        expect(tester.widget<OutlinedButton>(button('mm')).onPressed, isNull);
+        await tester.enterText(field(2), '');
+        await tester.pumpAndSettle();
+        expectFootprint();
+        await tap(tester, find.text('Kontur schließen'));
+        expectNoTotals();
+        await tap(tester, find.text('Kontur schließen'));
+        expectFootprint();
+        await tap(tester, button('Zurücksetzen'));
+        expectNoTotals();
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
     },
   );
 }
