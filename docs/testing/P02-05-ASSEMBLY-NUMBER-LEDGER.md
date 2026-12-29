@@ -1,4 +1,26 @@
-# P02-05 · Geschütztes Baugruppen-Nummernjournal (isolierte Quellstufe)
+# P02-05 · Geschütztes Baugruppen-Nummernjournal
+
+## Einbindung und Prüfstand in [PR #413](https://github.com/rygos/CraftOS/pull/413)
+
+Der Host registriert `IAssemblyNumberSeries` und die Routen für Lesen, Vorschau und
+Speichern. Die Datenbankprüfung umfasst `catalog.assembly_number_ledger_ok()`.
+Der reguläre Host-Test bindet Migration, Vergabe, Konfiguration, Rückmigration,
+Browser und Wiederherstellung ein.
+
+Im [Lauf 51647603858 für `2560ebb5`](https://github.com/rygos/CraftOS/actions/runs/51647603858/job/159645678586)
+bestanden die PostgreSQL-, Chromium- und Restore-Prüfungen. Nach der Wiederherstellung
+stimmten die vier gefüllten Journaltabellen einschließlich der privaten Quittungen
+überein. Der [Mandantenexport](../operations/RECOVERY.md) bleibt davon getrennt.
+Der Lauf scheiterte anschließend bei der Sicherheitsprüfung.
+
+Für den mit `main` synchronisierten Stand stehen die vollständige reguläre CI und
+die erneute Prüfung von Datenbank, RLS, Restore und Browser am exakten Commit aus.
+Es gibt keine Produktivfreigabe und keinen vollständigen Nachweis für Vollbackup-Format 2.
+
+## Historischer Zwischenstand der isolierten Quellstufe
+
+Die folgenden Abschnitte dokumentieren den [Stand `5aab9051`](https://github.com/rygos/CraftOS/blob/5aab905128b53cdc97721b817c0dab8086115e68/docs/testing/P02-05-ASSEMBLY-NUMBER-LEDGER.md).
+Aussagen über fehlende Einbindung und ausstehende Tests beziehen sich auf diese frühere Stufe.
 
 [Auftrag #368](https://github.com/rygos/CraftOS/issues/368), aufbauend auf der Fachprobe #393.
 **Nicht zur Anwendung freigegeben.** Die gepaarte modul-lokale Quellstufe enthält den geschützten Create-Pfad,
@@ -12,7 +34,7 @@ Mitglieder-/Rechteverwaltung ausdrücklich keine getrennten Mitgliedsrechte
 zugeteilt werden. Keine zusätzliche Rolle, registrierte API-Route oder geänderte
 Standardrechte, keine Tests ausgeführt.
 
-## Unveränderliche Geschäftsobjekte und technische Quittierung
+### Unveränderliche Geschäftsobjekte und technische Quittierung
 
 - Mandant ist der bestehende gemeinsame Nummernraum von Service, Kit und Paket.
   Alte Köpfe bleiben ohne neue Marker und weiterhin durch ihre unveränderliche
@@ -34,7 +56,7 @@ Standardrechte, keine Tests ausgeführt.
   oder Herstellercodes. Die bestehende Fachprobe und die SQL-Funktionen
   müssen dieselbe katalogeigene kanonische Formatierung verwenden.
 
-## Atomarer Floor unter RepeatableRead
+### Atomarer Floor unter RepeatableRead
 
 Jede neue Vergabe einschließlich nicht passender manueller Nummer und jede
 neue Einstellungsedition enthält die exakte erwartete alte Floor-/Fence-
@@ -66,7 +88,7 @@ kompromittierten Datenbankeigentümer.
   nach aktueller exakter Subtypberechtigung und Belegabgleich, noch vor
   Vergabe neuer Nummern; unverändert ursprüngliche Edition, nicht neueste.
 
-## Isolierung und Wiederanlauf
+### Isolierung und Wiederanlauf
 
 Vier neue Tabellen haben FORCE RLS und eigene enge Operationen im vorhandenen
 Runtime-SQL-Rollenmodell (keine neue Rolle, kein Sicherheitsdefiner). Die
@@ -97,7 +119,7 @@ gegen FORCE-RLS-Unsichtbarkeit, sonst Abbruch vor jeder Entfernung. Keine
 Löschung vorhandener Daten und keine destruktive Rückmigration belegter
 Historie. Normale Altbestandsköpfe bleiben unverändert.
 
-## Offene echte Prüfungen vor jeder Produktintegration
+### Offene echte Prüfungen vor jeder Produktintegration
 
 Das isolierte `assembly_number_ledger_smoke.py` beschreibt reproduzierbare
 synthetische Schritte: Altbestand vor Migration, unverändert danach,
@@ -117,7 +139,7 @@ inklusive Fingerprint und unveränderlicher Daten. Erst danach
 Writer-/HTTP-/Browser-Integration und vollständige reguläre CI.
 
 
-## Gepaarter Create-Quellpfad und Quittierungsregeln
+### Gepaarter Create-Quellpfad und Quittierungsregeln
 
 Der vorhandene Create-Weg verwendet nach der unveränderten exakten
 Subtypberechtigung die Mandanten-/Nummernkreissperre sowie ein kanonisches,
@@ -163,7 +185,7 @@ neu wiederhergestellten Testdatenbank. Keine dieser Prüfungen ist in dieser
 Quellstufe bereits ausgeführt.
 
 
-## Creator-Konfiguration und unverbindliche Vorschau
+### Creator-Konfiguration und unverbindliche Vorschau
 
 Die separate Modul-Schnittstelle für den späteren zentralen Nummernkreis
 `IAssemblyNumberSeries` und der isolierte `AssemblyNumberEndpoints`-Mapper

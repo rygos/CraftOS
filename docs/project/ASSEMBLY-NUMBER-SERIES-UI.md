@@ -1,4 +1,22 @@
-# P02-05 · Baugruppennummernkreis – isolierter Web-Baustein
+# P02-05 · Baugruppennummernkreis
+
+## Einbindung und Prüfstand in [PR #413](https://github.com/rygos/CraftOS/pull/413)
+
+Die Nummernkreisübersicht öffnet `AssemblySeriesSettings` bei vorhandenem
+Katalogzugriff. Der Host registriert die zugehörigen Routen. Die Web-Tests und
+`assembly-number-series.spec.ts` sind in die regulären Prüfungen eingebunden.
+
+Im [Lauf 51647603858 für `2560ebb5`](https://github.com/rygos/CraftOS/actions/runs/51647603858)
+bestanden Web-, PostgreSQL-, Chromium- und Restore-Prüfungen. Der Lauf scheiterte
+anschließend bei der Sicherheitsprüfung. Für den mit `main` synchronisierten Stand
+stehen die vollständige reguläre CI und die erneuten Datenbank-, Restore- und
+Browserprüfungen am exakten Commit aus. Der [Journalnachweis](../testing/P02-05-ASSEMBLY-NUMBER-LEDGER.md)
+belegt weder eine Produktivfreigabe noch das vollständige Vollbackup-Format 2.
+
+## Historischer Zwischenstand des isolierten Web-Bausteins
+
+Die folgenden Angaben zur fehlenden Einbindung und Testausführung beziehen sich
+auf den [Stand `681566c7`](https://github.com/rygos/CraftOS/blob/681566c702afe8ce39471ce938a324c277897b11/docs/project/ASSEMBLY-NUMBER-SERIES-UI.md).
 
 Teil von [#368](https://github.com/rygos/CraftOS/issues/368), noch nicht
 in Navigation, Host, Migration oder Wiederherstellung eingebunden.

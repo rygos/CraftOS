@@ -17,12 +17,12 @@ public sealed class AssemblyNumberLedger : Migration
             AND p COLLATE "C" ~ '^[A-Z0-9_./{}-]+$'
             AND strpos(p,'{NR}') > 0 AND strpos(substr(p,strpos(p,'{NR}')+4),'{NR}') = 0
             AND replace(p,'{NR}','999999999999') COLLATE "C" ~ '^[A-Z0-9][A-Z0-9_./-]{0,47}$';
-        
+
         CREATE FUNCTION catalog.assembly_number_format(p text, digits integer, n bigint) RETURNS text
         LANGUAGE sql IMMUTABLE STRICT SECURITY INVOKER SET search_path = pg_catalog
         RETURN CASE WHEN catalog.assembly_number_pattern_ok(p,digits) AND n BETWEEN 1 AND 999999999999
             THEN replace(p,'{NR}',lpad(n::text,greatest(digits,length(n::text)),'0')) END;
-        
+
         CREATE FUNCTION catalog.assembly_number_exact(p text, digits integer, number text) RETURNS bigint
         LANGUAGE plpgsql IMMUTABLE STRICT SECURITY INVOKER SET search_path = pg_catalog
         AS $function$
@@ -39,7 +39,7 @@ public sealed class AssemblyNumberLedger : Migration
             RETURN n;
         END
         $function$;
-        
+
         ALTER TABLE catalog.assembly_head ADD COLUMN number_claim_id uuid;
         ALTER TABLE catalog.assembly_head ADD CONSTRAINT assembly_number_head_marker
             CHECK (number_claim_id IS NULL OR number_claim_id <> '00000000-0000-0000-0000-000000000000');
@@ -47,7 +47,7 @@ public sealed class AssemblyNumberLedger : Migration
             UNIQUE (tenant_id,id,number,kind,actor_id,number_claim_id);
         ALTER TABLE catalog.assembly_version ADD CONSTRAINT assembly_number_version_pin
             UNIQUE (tenant_id,id,assembly_id,revision,actor_id);
-        
+
         CREATE TABLE catalog.assembly_number_edition (
             tenant_id uuid NOT NULL, revision bigint NOT NULL, previous_revision bigint,
             mode text NOT NULL, pattern text NOT NULL, digits integer NOT NULL,
@@ -75,7 +75,7 @@ public sealed class AssemblyNumberLedger : Migration
                 AND actor_id<>'00000000-0000-0000-0000-000000000000'
                 AND membership_id<>'00000000-0000-0000-0000-000000000000' AND isfinite(occurred_at))
         );
-        
+
         CREATE TABLE catalog.assembly_number_floor (
             tenant_id uuid NOT NULL, settings_revision bigint, fence_revision bigint NOT NULL, next_value bigint NOT NULL,
             CONSTRAINT assembly_number_floor_pk PRIMARY KEY (tenant_id),
@@ -84,7 +84,7 @@ public sealed class AssemblyNumberLedger : Migration
             CONSTRAINT assembly_number_floor_range CHECK (fence_revision>=1 AND next_value BETWEEN 1 AND 1000000000000
                 AND (settings_revision IS NOT NULL OR next_value=1))
         );
-        
+
         CREATE TABLE catalog.assembly_number_claim (
             tenant_id uuid NOT NULL, id uuid NOT NULL, head_id uuid NOT NULL, number varchar(48) NOT NULL,
             kind varchar(8) NOT NULL, actor_id uuid NOT NULL, membership_id uuid NOT NULL,
@@ -125,7 +125,7 @@ public sealed class AssemblyNumberLedger : Migration
             FOREIGN KEY (tenant_id,number_claim_id,id,number,kind,actor_id)
             REFERENCES catalog.assembly_number_claim(tenant_id,id,head_id,number,kind,actor_id)
             DEFERRABLE INITIALLY DEFERRED;
-        
+
         CREATE TABLE catalog.assembly_create_receipt (
             tenant_id uuid NOT NULL, actor_id uuid NOT NULL, membership_id uuid NOT NULL, request_id uuid NOT NULL,
             claim_id uuid NOT NULL, head_id uuid NOT NULL, first_version_id uuid NOT NULL, kind varchar(8) NOT NULL,
@@ -140,7 +140,7 @@ public sealed class AssemblyNumberLedger : Migration
             FOREIGN KEY (tenant_id,id,actor_id,membership_id,request_id,head_id,first_version_id,kind)
             REFERENCES catalog.assembly_create_receipt(tenant_id,claim_id,actor_id,membership_id,request_id,head_id,first_version_id,kind)
             DEFERRABLE INITIALLY DEFERRED;
-        
+
         -- Do not infer a new assignment for a historical root. Every post-migration
         -- root, including the legacy-shaped manual request, must have a new claim.
         CREATE FUNCTION catalog.require_assembly_number_claim() RETURNS trigger
@@ -152,7 +152,7 @@ public sealed class AssemblyNumberLedger : Migration
         $function$;
         CREATE TRIGGER assembly_number_head_claim BEFORE INSERT ON catalog.assembly_head
             FOR EACH ROW EXECUTE FUNCTION catalog.require_assembly_number_claim();
-        
+
         -- Only the nested transition from an immutable claim/edition can change
         -- the floor. Even a direct runtime UPDATE with a fabricated scope is denied.
         -- The exact old/new fence, revision and value must match the source row.
@@ -192,7 +192,7 @@ public sealed class AssemblyNumberLedger : Migration
         $function$;
         CREATE TRIGGER assembly_number_floor_guard BEFORE INSERT OR UPDATE ON catalog.assembly_number_floor
             FOR EACH ROW EXECUTE FUNCTION catalog.guard_assembly_number_floor();
-        
+
         -- The final transition is a mandatory write fence, including manual numbers
         -- unrelated to the pattern. With RepeatableRead, a stale waiter may conflict
         -- instead of obtaining a new snapshot; it must never commit stale authority.
@@ -289,7 +289,7 @@ public sealed class AssemblyNumberLedger : Migration
             AND current_setting('craftos.assembly_numbers',true)='config'
             AND current_setting('craftos.assembly_scope',true)='read' AND actor_id=nullif(current_setting('craftos.actor_id',true),'')::uuid
             AND membership_id=nullif(current_setting('craftos.membership_id',true),'')::uuid);
-        
+
         ALTER TABLE catalog.assembly_number_floor ENABLE ROW LEVEL SECURITY;
         ALTER TABLE catalog.assembly_number_floor FORCE ROW LEVEL SECURITY;
         REVOKE ALL ON catalog.assembly_number_floor FROM PUBLIC, craftos_host_runtime;
@@ -310,7 +310,7 @@ public sealed class AssemblyNumberLedger : Migration
             AND current_setting('craftos.assembly_scope',true)='read') OR (current_setting('craftos.operation',true)='catalog.edit'
             AND current_setting('craftos.assembly_numbers',true)='allocate'
             AND (current_setting('craftos.assembly_scope',true)='compose' OR current_setting('craftos.assembly_scope',true)='measure'))));
-        
+
         ALTER TABLE catalog.assembly_number_claim ENABLE ROW LEVEL SECURITY;
         ALTER TABLE catalog.assembly_number_claim FORCE ROW LEVEL SECURITY;
         REVOKE ALL ON catalog.assembly_number_claim FROM PUBLIC, craftos_host_runtime;
@@ -324,7 +324,7 @@ public sealed class AssemblyNumberLedger : Migration
             AND membership_id=nullif(current_setting('craftos.membership_id',true),'')::uuid AND current_setting('craftos.assembly_scope',true)=CASE WHEN kind='service' THEN 'measure' ELSE 'compose' END);
         CREATE POLICY assembly_number_read ON catalog.assembly_number_claim FOR SELECT TO craftos_host_runtime USING (true);
         CREATE POLICY assembly_number_add ON catalog.assembly_number_claim FOR INSERT TO craftos_host_runtime WITH CHECK (true);
-        
+
         ALTER TABLE catalog.assembly_create_receipt ENABLE ROW LEVEL SECURITY;
         ALTER TABLE catalog.assembly_create_receipt FORCE ROW LEVEL SECURITY;
         REVOKE ALL ON catalog.assembly_create_receipt FROM PUBLIC, craftos_host_runtime;
@@ -349,8 +349,8 @@ public sealed class AssemblyNumberLedger : Migration
             AND current_setting('craftos.assembly_scope',true)='read') OR (current_setting('craftos.operation',true)='catalog.edit'
             AND current_setting('craftos.assembly_numbers',true)='allocate'
             AND (current_setting('craftos.assembly_scope',true)='compose' OR current_setting('craftos.assembly_scope',true)='measure')));
-        
-        
+
+
         REVOKE ALL ON FUNCTION catalog.assembly_number_pattern_ok(text,integer),
             catalog.assembly_number_format(text,integer,bigint),catalog.assembly_number_exact(text,integer,text),
             catalog.require_assembly_number_claim(),catalog.guard_assembly_number_floor(),
@@ -358,7 +358,7 @@ public sealed class AssemblyNumberLedger : Migration
         GRANT EXECUTE ON FUNCTION catalog.assembly_number_pattern_ok(text,integer),
             catalog.assembly_number_format(text,integer,bigint),catalog.assembly_number_exact(text,integer,text)
             TO craftos_host_runtime;
-        
+
         -- Canonical catalog-only metadata fingerprint. No product rows or private
         -- request digests are exposed by this diagnostic.
         CREATE FUNCTION catalog.assembly_number_ledger_digest() RETURNS text
@@ -423,7 +423,7 @@ public sealed class AssemblyNumberLedger : Migration
         );
         REVOKE ALL ON FUNCTION catalog.assembly_number_ledger_digest() FROM PUBLIC, craftos_host_runtime;
         GRANT EXECUTE ON FUNCTION catalog.assembly_number_ledger_digest() TO craftos_host_runtime;
-        
+
         DO $guard$
         DECLARE expected text := catalog.assembly_number_ledger_digest();
         BEGIN
