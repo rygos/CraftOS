@@ -32,6 +32,13 @@ Aufruf: ./install.sh verify-pair --engine podman|docker --revision COMMIT
         --backup ABSOLUT --snapshot-unix SEKUNDEN --media-dir ABSOLUT
         --card ABSOLUT --expected-card-sha256 SHA256
 
+Aufruf: ./install.sh verify-release --engine podman|docker --revision COMMIT
+        --state-dir ABSOLUT --https-port PORT --installation UUIDV4
+        --expected-index-sha256 SHA256 --installer-revision COMMIT
+        --media-dir ABSOLUT --proof-dir ABSOLUT --trust-dir ABSOLUT
+        --checkpoint-dir ABSOLUT --expected-checkpoint-sha256 SHA256
+        --expected-anchor-sha256 SHA256 --verifier-sha256 SHA256
+
 check und plan lesen nur. plan zeigt die vorgesehene Zuordnung.
 Nur stage schreibt die geprüfte Kandidatenkopie in einen leeren privaten
 Ordner. Die Platzreserve muss auch nach dem Kopieren verfügbar bleiben.
@@ -40,6 +47,9 @@ Sollwerte, ohne Port- oder Engineabfrage und ohne die ursprünglichen Dateien.
 
 verify-pair vergleicht zusätzlich ein synthetisches externes Inventar.
 Es prüft keine Signaturen und stellt keine Sicherung wieder her.
+verify-release prüft ausschließlich synthetische Signaturen in einem
+separat bereitgestellten, unabhängig gepinnten lokalen Prüfcontainer.
+Nie Prüfprogramm, Anker oder aktuelle Sollwerte aus dem Paket übernehmen.
 Revision und Index-Digest unabhängig beziehen. Nur check erlaubt die
 einfache Konsistenzprüfung ohne Index. Kein Laden, kein Dienststart,
 keine Produktionsfreigabe. Linux x86_64, normaler Benutzer.
@@ -49,7 +59,7 @@ if [[ $# == 1 && ( $1 == -h || $1 == --help ) ]]; then usage; exit 0; fi
 mode=${1:-}
 case "$mode" in
     check|plan|stage) offline=false ;;
-    verify-stage|verify-pair) offline=true ;;
+    verify-stage|verify-pair|verify-release) offline=true ;;
     *) usage >&2; exit 2 ;;
 esac
 shift
@@ -60,8 +70,12 @@ while (( $# )); do
         --engine|--revision|--state-dir|--https-port|--expected-index-sha256) ;;
         --backend-dir|--web-dir|--min-free-mib|--index)
             ! $offline || fail 'Offline-Prüfung erwartet nur den eigenen Zustand und seine Sollwerte.' ;;
-        --card|--expected-card-sha256|--installer-revision|--backup|--snapshot-unix|--media-dir)
+        --card|--expected-card-sha256|--backup|--snapshot-unix)
             [[ $mode == verify-pair ]] || fail 'Nur für verify-pair zulässig.' ;;
+        --installer-revision|--media-dir)
+            [[ $mode == verify-pair || $mode == verify-release ]] || fail 'Unbekannte Option.' ;;
+        --proof-dir|--trust-dir|--checkpoint-dir|--expected-checkpoint-sha256|--expected-anchor-sha256|--verifier-sha256)
+            [[ $mode == verify-release ]] || fail 'Nur für verify-release zulässig.' ;;
         --installation) [[ $mode != check ]] || fail 'Unbekannte Option.' ;;
         *) fail 'Unbekannte Option.' ;;
     esac
@@ -73,6 +87,9 @@ required=(--engine --revision --state-dir --https-port)
 if ! $offline; then required+=(--backend-dir --web-dir --min-free-mib); fi
 if [[ $mode == verify-pair ]]; then
     required+=(--card --expected-card-sha256 --installer-revision --backup --snapshot-unix --media-dir)
+elif [[ $mode == verify-release ]]; then
+    required+=(--installer-revision --media-dir --proof-dir --trust-dir --checkpoint-dir
+               --expected-checkpoint-sha256 --expected-anchor-sha256 --verifier-sha256)
 fi
 for key in "${required[@]}"; do
     [[ -v args[$key] ]] || fail "Erforderliche Option fehlt: $key."
@@ -118,6 +135,7 @@ required_tools=(realpath stat cmp sha256sum)
 if ! $offline; then required_tools+=(df awk mktemp timeout env mkdir rm); fi
 if [[ $mode == stage ]] || $offline; then required_tools+=(flock); fi
 if [[ $mode == stage ]]; then required_tools+=(dd sync mv); fi
+if [[ $mode == verify-release ]]; then required_tools+=(dd find head mktemp timeout env mkdir rm); fi
 for tool in "${required_tools[@]}"; do
     command -v "$tool" >/dev/null || fail "Benötigtes Systemwerkzeug fehlt: $tool."
 done
@@ -138,8 +156,15 @@ check_file() {
         [[ $(stat -c '%h' -- "$file" 2>/dev/null) == 1 ]]
 }
 digest() {
-    local line
-    line=$(sha256sum < "$1") || return 1
+    local line size
+    if [[ $mode == verify-release ]]; then
+        size=$(stat -c '%s' -- "$1") || return 1
+        [[ $size =~ ^[1-9][0-9]{0,9}$ ]] && (( size <= 8589934592 )) || return 1
+        line=$(dd if="$1" bs=1M count="$size" iflag=count_bytes,nonblock,nofollow status=none |
+               sha256sum) || return 1
+    else
+        line=$(sha256sum < "$1") || return 1
+    fi
     [[ $line =~ ^([0-9a-f]{64})[[:space:]][[:space:]]-$ ]] || return 1
     printf '%s' "${BASH_REMATCH[1]}"
 }
@@ -442,8 +467,193 @@ verify_inventory() {
     [[ $after == "$verified_snapshot" ]] || fail 'Kandidatenablage während der Prüfung verändert.'
 }
 
+prepare_engine() {
+    # Select a local engine using read-only queries and a private empty profile.
+    # Never use an inherited remote endpoint or registry credentials.
+    [[ -n ${HOME:-} && -d $HOME ]] || fail 'Benutzerverzeichnis fehlt.'
+    scratch=$(mktemp -d /tmp/craftos-install-check.XXXXXXXXXX) || fail 'Privates Prüfverzeichnis konnte nicht erstellt werden.'
+    verifier_name=
+    cleanup() {
+        if [[ $mode == verify-release ]] && ! remove_verifier; then
+            printf '%s\n' 'Eigener Prüfcontainer nicht sicher bereinigt. Privaten Prüfstand kontrollieren.' >&2
+            return 1
+        fi
+        rm -rf -- "$scratch"
+    }
+    trap cleanup EXIT
+    trap 'exit 1' INT TERM HUP
+    mkdir -- "$scratch/docker"
+    printf '{}\n' > "$scratch/auth.json"
+    profile=(env -i "PATH=$PATH" "HOME=$HOME" "XDG_RUNTIME_DIR=/run/user/$EUID"
+             "DOCKER_CONFIG=$scratch/docker" "REGISTRY_AUTH_FILE=$scratch/auth.json" LC_ALL=C)
+    cli() { timeout --kill-after=2s 15s "${profile[@]}" "${engine[@]}" "$@" 2>/dev/null; }
+
+    if [[ $engine_choice == podman ]]; then
+        command -v podman >/dev/null || fail 'Podman fehlt.'
+        engine=(podman --remote=false)
+        product=$(cli --version) || fail 'Lokales Podman nicht erreichbar.'
+        [[ $product =~ ^podman\ version\ [0-9]+\.[0-9]+\.[0-9]+([+.-][a-zA-Z0-9.-]+)?$ ]] ||
+            fail 'Podman-Version nicht eindeutig.'
+        info=$(cli info --format '{{.Host.Security.Rootless}} {{.Host.OS}} {{.Host.Arch}} {{.Host.ServiceIsRemote}}') ||
+            fail 'Lokale Podman-Informationen nicht verfügbar.'
+        [[ $info == 'true linux amd64 false' ]] || fail 'Rootless-Podman auf Linux/amd64 erforderlich.'
+        printf '%s\n' 'Lokales Rootless-Podman/amd64: geprüft.'
+    else
+        command -v docker >/dev/null || fail 'Docker fehlt.'
+        selected=false
+        # Same local endpoints as the lab; never use Docker contexts or DOCKER_HOST.
+        for socket in "/run/user/$EUID/docker.sock" /var/run/docker.sock; do
+            # Only the synthetic verifier also accepts a system-managed socket
+            # under /run/<vendor> through the standard /run/docker.sock link.
+            if [[ $mode == verify-release && $socket == /var/run/docker.sock && -L $socket ]]; then
+                socket=$(realpath -e -- "$socket" 2>/dev/null) || continue
+                [[ $socket =~ ^/run/[a-zA-Z0-9._-]+/docker[.]sock$ && ! -w /run && ! -w ${socket%/*} &&
+                   $(stat -c '%u' -- "${socket%/*}") == "$(stat -c '%u' -- /run)" &&
+                   $(stat -c '%u' -- "$socket") == "$(stat -c '%u' -- /run)" ]] || continue
+            fi
+            [[ -S $socket && ! -L $socket ]] || continue
+            engine=(docker --host "unix://$socket")
+            product=$(cli --version) || continue
+            [[ $product == 'Docker version '* ]] || continue
+            version=$(cli version --format '{{.Server.Version}}') || continue
+            [[ $version =~ ^([0-9]{1,4})\.[0-9]{1,4}\.[0-9]{1,4}(\+[a-zA-Z0-9.-]+)?$ ]] || continue
+            major=${BASH_REMATCH[1]}
+            (( 10#$major >= 28 )) || continue
+            info=$(cli version --format '{{.Server.Os}} {{.Server.Arch}}') || continue
+            [[ $info == 'linux amd64' ]] || continue
+            selected=true
+            break
+        done
+        $selected || fail 'Echte lokale Docker Engine >=28 auf Linux/amd64 mit zugänglichem Unix-Socket erforderlich.'
+        printf '%s\n' 'Lokale Docker Engine >=28/amd64: geprüft.'
+    fi
+}
+
+# Fixed, disjoint private inputs. Bound the number of entries observed before
+# the existing stage check expands a glob. Never use a package-supplied path.
+release_snapshot() {
+    local dir entries file meta i j
+    local -a counts=(1 4 3 3 5 5 3 1)
+    for i in "${!release_dirs[@]}"; do
+        dir=${release_dirs[i]}
+        [[ ${#dir} -le 4096 && ! $dir =~ [[:cntrl:]] ]] && private_dir "$dir" || return 1
+        for ((j=0; j<i; j++)); do
+            [[ ! $dir -ef ${release_dirs[j]} ]] || return 1
+        done
+        entries=$(find "$dir" -mindepth 1 -maxdepth 1 -printf . 2>/dev/null |
+                  head -c "$((counts[i]+1))") || return 1
+        (( ${#entries} == counts[i] )) || return 1
+    done
+    for i in "${!release_files[@]}"; do
+        file=${release_files[i]}
+        [[ -f $file && ! -L $file && -r $file && -O $file ]] || return 1
+        meta=$(stat -c '%a:%h:%s' -- "$file" 2>/dev/null) || return 1
+        [[ $meta =~ ^600:1:([1-9][0-9]{0,9})$ ]] && (( BASH_REMATCH[1] <= release_limits[i] )) || return 1
+    done
+    stamp "${release_dirs[@]}" "${release_files[@]}"
+}
+
+release_stream() {
+    local i size
+    for i in "${!release_files[@]}"; do
+        size=$(stat -c '%s' -- "${release_files[i]}") || return 1
+        [[ $size =~ ^[1-9][0-9]{0,9}$ ]] && (( size <= release_limits[i] )) || return 1
+        printf '%s\n' "$size" || return 1
+        dd if="${release_files[i]}" bs=1M count="$size" iflag=count_bytes,nonblock,nofollow status=none || return 1
+    done
+}
+
+remove_verifier() {
+    local id identity
+    [[ -n $verifier_name ]] || return 0
+    if [[ -s $scratch/cid ]]; then
+        id=$(head -c 65 -- "$scratch/cid") || return 1
+    else
+        # A failed create may have reached the engine before the cidfile
+        # was written. Reconcile by the per-call label, never by name alone.
+        id=$(cli container ls --all --quiet --no-trunc --filter "label=org.craftos.verifier=${scratch##*/}" |
+             head -c 66) || return 1
+        [[ -n $id ]] || return 0
+    fi
+    [[ $id =~ ^[a-f0-9]{64}$ ]] || return 1
+    identity=$(cli container inspect --format '{{.Name}} {{index .Config.Labels "org.craftos.verifier"}}' "$id") ||
+        return 1
+    [[ ${identity#/} == "$verifier_name ${scratch##*/}" ]] || return 1
+    cli container rm --force --volumes "$id" >/dev/null || return 1
+    verifier_name=
+}
+
+run_verifier() {
+    local id actual image="${args[--verifier-sha256]}"
+    local -a controls=()
+    if [[ $engine_choice == podman ]]; then
+        controls=(--http-proxy=false --image-volume=ignore --read-only-tmpfs=false)
+    else
+        image="sha256:$image"
+    fi
+    # Creating without starting lets us check the effective config ID even if
+    # an engine resolves an ID-shaped string as a local tag. No host mounts.
+    verifier_name="craftos-verify-${scratch##*.}"
+    cli container create --pull=never --platform=linux/amd64 --network=none --read-only --cap-drop=ALL \
+        --security-opt=no-new-privileges --pids-limit=64 --log-driver=none --no-healthcheck \
+        --user=1654:1654 --interactive --name "$verifier_name" --label "org.craftos.verifier=${scratch##*/}" \
+        --cidfile "$scratch/cid" "${controls[@]}" --entrypoint=/usr/bin/python3 "$image" \
+        -I -B /opt/craftos/verify.py "${args[--verifier-sha256]}" "${args[--expected-anchor-sha256]}" \
+        "${args[--expected-checkpoint-sha256]}" "$installation" "$revision" \
+        "${args[--installer-revision]}" "${args[--expected-index-sha256]}" >/dev/null || return 1
+    id=$(head -c 65 -- "$scratch/cid" 2>/dev/null) || return 1
+    [[ $id =~ ^[a-f0-9]{64}$ ]] || return 1
+    actual=$(cli container inspect --format '{{.Image}} {{index .Config.Labels "org.craftos.verifier"}} {{len .Mounts}}' "$id") ||
+        return 1
+    [[ ${actual#sha256:} == "${args[--verifier-sha256]} ${scratch##*/} 0" ]] || return 1
+    release_stream 2>/dev/null |
+        timeout --kill-after=2s 180s "${profile[@]}" "${engine[@]}" container start --attach --interactive "$id" 2>/dev/null |
+        cmp -s - <(printf 'craftos-synthetic-verification-v1\n') || return 1
+    [[ $(cli container inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$id") == 'exited 0' ]] || return 1
+    remove_verifier
+}
+
+verify_release() {
+    local media=${args[--media-dir]} proof=${args[--proof-dir]} trust=${args[--trust-dir]}
+    local current=${args[--checkpoint-dir]} key before after prefix
+    local -a release_dirs=("$state" "$state/candidate" "$state/candidate/backend" "$state/candidate/web"
+                           "$media" "$proof" "$trust" "$current")
+    local -a release_files=("$current/current.v1" "$trust/anchor.pub" "$trust/status.v1" "$trust/status.sig"
+                            "$proof/release.v1" "$media/release.manifest" "$media/provenance.bundle" "$media/approval.bundle"
+                            "$proof/tests.evidence" "$proof/scan.evidence" "$proof/sbom.evidence" "$proof/licences.evidence"
+                            "$media/release.bundle" "$media/installer.bundle")
+    local -a release_limits=(4096 32 4096 64 4096 4096 64 64 1048576 1048576 1048576 1048576 8388608 8589934592)
+    for key in --expected-checkpoint-sha256 --expected-anchor-sha256 --verifier-sha256; do
+        [[ ${args[$key]} =~ ^[0-9a-f]{64}$ ]] || fail 'Unabhängige vollständige Prüfsummen erforderlich.'
+    done
+    [[ ${args[--installer-revision]} =~ ^[0-9a-f]{40}$ ]] || fail 'Vollständige Installer-Revision erforderlich.'
+    before=$(release_snapshot) || fail 'Getrennte private Prüfbestände unvollständig oder ungeeignet.'
+    # Verify the independent pin and the bound helper ID *before* any execution.
+    printf -v prefix 'format=craftos-offline-checkpoint-v1\nverifier_sha256=%s\n' "${args[--verifier-sha256]}"
+    if [[ $(digest "${release_files[0]}" 2>/dev/null) != "${args[--expected-checkpoint-sha256]}" ||
+          $(digest "${release_files[1]}" 2>/dev/null) != "${args[--expected-anchor-sha256]}" ]] ||
+        ! cmp -s -n "${#prefix}" -- "${release_files[0]}" <(printf '%s' "$prefix"); then
+        fail 'Prüfstand, Prüfprogramm oder Vertrauensanker weicht vom unabhängigen Soll ab.'
+    fi
+    verify_stage candidate
+    prepare_engine >/dev/null
+    run_verifier || fail 'Offline-Prüfung gesperrt. Prüfcontainer, Signaturen, Prüfstand und Paket prüfen.'
+    if ! after=$(release_snapshot) || [[ $before != "$after" ]]; then
+        fail 'Prüfbestand während der Prüfung verändert.'
+    fi
+    if ! after=$(stage_snapshot "$state/candidate") || [[ $verified_snapshot != "$after" ]]; then
+        fail 'Kandidatenablage während der Prüfung verändert.'
+    fi
+}
+
 if $offline; then
     lock_state
+    if [[ $mode == verify-release ]]; then
+        verify_release
+        printf '%s\n' 'Synthetische Herkunfts- und Freigabesignatur sowie Paketbytes geprüft.' \
+            'Keine Installation, keine Restore-, Feldtest- oder Produktionsfreigabe.'
+        exit 0
+    fi
     if [[ $mode == verify-pair ]]; then
         verify_inventory
         printf '%s\n' 'Synthetisches Inventar und Dateiprüfsummen stimmen überein.' \
@@ -515,51 +725,7 @@ case $port_status in
     *) fail 'Lokaler TCP-Portstatus (IPv4/IPv6) konnte nicht eindeutig geprüft werden.' ;;
 esac
 
-# Read-only CLI operations with a private empty client profile.
-# Never use an inherited remote endpoint or registry credentials.
-[[ -n ${HOME:-} && -d $HOME ]] || fail 'Benutzerverzeichnis fehlt.'
-scratch=$(mktemp -d /tmp/craftos-install-check.XXXXXXXXXX) || fail 'Privates Prüfverzeichnis konnte nicht erstellt werden.'
-cleanup() { rm -rf -- "$scratch"; }
-trap cleanup EXIT
-trap 'exit 1' INT TERM HUP
-mkdir -- "$scratch/docker"
-printf '{}\n' > "$scratch/auth.json"
-profile=(env -i "PATH=$PATH" "HOME=$HOME" "XDG_RUNTIME_DIR=/run/user/$EUID"
-         "DOCKER_CONFIG=$scratch/docker" "REGISTRY_AUTH_FILE=$scratch/auth.json" LC_ALL=C)
-cli() { timeout --kill-after=2s 15s "${profile[@]}" "${engine[@]}" "$@" 2>/dev/null; }
-
-if [[ $engine_choice == podman ]]; then
-    command -v podman >/dev/null || fail 'Podman fehlt.'
-    engine=(podman --remote=false)
-    product=$(cli --version) || fail 'Lokales Podman nicht erreichbar.'
-    [[ $product =~ ^podman\ version\ [0-9]+\.[0-9]+\.[0-9]+([+.-][a-zA-Z0-9.-]+)?$ ]] ||
-        fail 'Podman-Version nicht eindeutig.'
-    info=$(cli info --format '{{.Host.Security.Rootless}} {{.Host.OS}} {{.Host.Arch}} {{.Host.ServiceIsRemote}}') ||
-        fail 'Lokale Podman-Informationen nicht verfügbar.'
-    [[ $info == 'true linux amd64 false' ]] || fail 'Rootless-Podman auf Linux/amd64 erforderlich.'
-    printf '%s\n' 'Lokales Rootless-Podman/amd64: geprüft.'
-else
-    command -v docker >/dev/null || fail 'Docker fehlt.'
-    selected=false
-    # Same local endpoints as the lab; never use Docker contexts or DOCKER_HOST.
-    for socket in "/run/user/$EUID/docker.sock" /var/run/docker.sock; do
-        [[ -S $socket && ! -L $socket ]] || continue
-        engine=(docker --host "unix://$socket")
-        product=$(cli --version) || continue
-        [[ $product == 'Docker version '* ]] || continue
-        version=$(cli version --format '{{.Server.Version}}') || continue
-        [[ $version =~ ^([0-9]{1,4})\.[0-9]{1,4}\.[0-9]{1,4}(\+[a-zA-Z0-9.-]+)?$ ]] || continue
-        major=${BASH_REMATCH[1]}
-        (( 10#$major >= 28 )) || continue
-        info=$(cli version --format '{{.Server.Os}} {{.Server.Arch}}') || continue
-        [[ $info == 'linux amd64' ]] || continue
-        selected=true
-        break
-    done
-    $selected || fail 'Echte lokale Docker Engine >=28 auf Linux/amd64 mit zugänglichem Unix-Socket erforderlich.'
-    printf '%s\n' 'Lokale Docker Engine >=28/amd64: geprüft.'
-fi
-
+prepare_engine
 if [[ $mode == stage ]]; then lock_state; fi
 if [[ $mode == plan || $mode == stage ]]; then
     if ! empty_state || [[ $(stamp "$state") != "$state_before" ]] ||

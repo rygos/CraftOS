@@ -2,10 +2,14 @@
 
 [#411](https://github.com/rygos/CraftOS/issues/411) · P19-13, P19-14, P19-17
 
-**Heute ausführbar ist nur ein lokaler Inventarvergleich mit synthetischen
+**`verify-pair` ist ein lokaler Inventarvergleich mit synthetischen
 Dateien.** Die Prüfung erkennt fehlende oder vertauschte Kopien. Sie prüft
 weder Signaturen noch den Inhalt eines Sicherungssatzes. Sie erteilt keine
 Betriebsfreigabe und startet keine Wiederherstellung.
+
+Für den getrennten Versuch mit signierten Installationsmedien gibt es
+[`verify-release`](SELF-HOSTING-RELEASE-VERIFICATION.md). Er verlangt
+unabhängige Vertrauenseingaben und authentifiziert keine Sicherung.
 
 ## Aufbewahrung vor dem Feldtest
 
