@@ -8,6 +8,7 @@ from base64 import b64encode
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import json
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
@@ -16,7 +17,7 @@ import time as clock
 from urllib.error import HTTPError
 from urllib.request import build_opener, ProxyHandler, Request
 from urllib.parse import urlsplit
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -30,8 +31,14 @@ _EPOCH = datetime(1, 1, 1, tzinfo=timezone.utc)
 
 
 def _ticks(value):
+    # Python datetime retains only six fractional digits; preserve the seventh
+    # separately to sign and verify the exact .NET 100ns UTC timestamp.
+    match = re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.([0-9]{1,7}))?(?:Z|[+-][0-9]{2}:[0-9]{2})', value)
+    if match is None:
+        raise ValueError('Noncanonical attendance instant')
+    fraction = (match.group(1) or '').ljust(7, '0')
     delta = datetime.fromisoformat(value).astimezone(timezone.utc) - _EPOCH
-    return delta.days * 864_000_000_000 + delta.seconds * 10_000_000 + delta.microseconds * 10
+    return delta.days * 864_000_000_000 + delta.seconds * 10_000_000 + delta.microseconds * 10 + int(fraction[-1])
 
 
 def _work(operation, start, end):
@@ -174,7 +181,7 @@ def verify_mobile_claims(shop, session, scope, device, grant, key, visit, delive
                                              for field in ('publicKey', 'signature')]
 
 
-def verify_mobile_attendance(base, accounts, sql, require):
+def verify_mobile_attendance(base, accounts, sql, require, hold_writes):
     shop = Staffing(base, accounts, 'Montage · Offline-Anwesenheit')
     call = shop.call
     # Staffing starts with exactly the owner and dev peer. Capture the owner
@@ -203,9 +210,9 @@ def verify_mobile_attendance(base, accounts, sql, require):
         private_values.append(session['access'])
         return session
 
-    def visit(session, suffix='', body=None, status=200, route=path):
+    def visit(session, suffix='', body=None, status=200, route=path, timeout=5):
         return call(None, route + suffix, access=session['access'], expected=status,
-                    method='POST' if body is not None else 'GET', body=body)
+                    method='POST' if body is not None else 'GET', body=body, timeout=timeout)
 
     first = signin()
     scope = visit(first)['scope']
@@ -218,8 +225,8 @@ def verify_mobile_attendance(base, accounts, sql, require):
         private_values.extend([command['publicKey'], command['signature']])
         return visit(session, issue, command)['grant']
 
-    def deliver(session, body, status):
-        return visit(session, route=route, body=body, status=status)
+    def deliver(session, body, status, *, timeout=5):
+        return visit(session, route=route, body=body, status=status, timeout=timeout)
 
     def raw(text, media):
         if isinstance(media, tuple):
@@ -340,4 +347,408 @@ def verify_mobile_attendance(base, accounts, sql, require):
     require(counts == '6|4|2' and
             sql(f"SELECT count(*) FROM time_tracking.mobile_attendance_conflict_claim WHERE tenant_id='{scope['tenantId']}' AND company_id='{scope['companyId']}'").stdout.strip() == '2',
             'Exactly four original applied receipts and two terminal claims; denied operations never create receipts')
+    private_values.extend(verify_scoped_ticks(shop, signin, visit, deliver, sql, require, person))
+    private_values.extend(verify_expiry_after_wait(person, signin, visit, deliver, next_time, sql, require, hold_writes))
+    private_values.extend(verify_role_withdrawal_order(shop, person, signin, visit, deliver, next_time, sql, require, hold_writes))
     return tuple(private_values)
+
+
+def verify_scoped_ticks(shop, signin, visit, deliver, sql, require, primary_person):
+    """Two genuine personal accounts, two fresh devices of the first account.
+    This proof is deliberately after the original fixture's exact counts and
+    workplace/revocation checks. Only ordinary synthetic API setup is used.
+    """
+    call = shop.call
+    handle = 'anwesenheit.zweit.' + uuid4().hex[:12]
+    peer = call('a', collection='users', method='POST', expected=201,
+                body={'handle': handle, 'displayName': 'Test Anwesenheit Zweit'})['id']
+    code = call('a', '/' + peer + '/activation', collection='users', method='POST')['code']
+    phrase = secrets.token_urlsafe(28)
+    login = {'password': phrase, 'device': 'Lokale Zweitprobe'}
+    activation = call(None, '/activate', collection='auth', method='POST', body=login | {'code': code})
+    private_values = [phrase, code, activation['access']]
+    revision = call('a', shop.root)['revision']
+    call('a', shop.root + '/members/' + peer + f'?revision={revision}', method='PUT')
+    member = next(m['membershipId'] for m in call('a', shop.permissions)['members'] if m['userId'] == peer)
+    call('a', shop.organization + '/members/' + peer, method='PUT',
+         body={'revision': call('a', shop.organization)['revision']})
+    call('a', shop.permissions + '/members/' + peer, method='PUT', body={
+        'membershipId': member, 'revision': call('a', shop.permissions)['revision'],
+        'roleIds': [], 'allow': [*OFFLINE_RIGHTS, *OWN_RIGHTS], 'deny': []})
+    secondary_person = shop.add('MA-329', 'Test Anwesenheit Zweit', 'Montage',
+                                changeAccount=True, membershipId=member)
+    secondary_session = call(None, '/login', collection='auth', method='POST', body=login | {'handle': handle})
+    private_values.append(secondary_session['access'])
+
+    def provision(session):
+        scope = visit(session)['scope']
+        device = str(uuid4())
+        key = ec.generate_private_key(ec.SECP256R1())
+        command = authorize(key, scope, device)
+        private_values.extend([command['publicKey'], command['signature']])
+        grant = visit(session, '/' + device + '/authorizations', command)['grant']
+        require(grant['revision'] == 1, 'Fresh synthetic device grants have original revision one')
+        return session, scope, device, grant, key
+
+    first = provision(signin())
+    second = provision(signin())
+    other = provision(secondary_session)
+    require(first[1]['userId'] == second[1]['userId'] != other[1]['userId']
+            and first[1]['membershipId'] == second[1]['membershipId'] != other[1]['membershipId']
+            and first[1]['tenantId'] == second[1]['tenantId'] == other[1]['tenantId']
+            and first[1]['companyId'] == second[1]['companyId'] == other[1]['companyId']
+            and len({row[1]['sessionId'] for row in (first, second, other)}) == 3
+            and len({row[2] for row in (first, second, other)}) == 3,
+            'Two independent permitted personal accounts and three distinct fresh device histories')
+    # Both accounts and both primary devices already have real grants. This
+    # short future window is passed by the real server clock before delivery.
+    anchor = max(datetime.fromisoformat(row[3]['recordedAt']) for row in (first, second, other))
+    anchor = max(anchor, datetime.fromisoformat(visit(first[0])['serverTime'])) + timedelta(milliseconds=1)
+    anchor = anchor.astimezone(timezone.utc)
+    prefix, offset = anchor.isoformat(timespec='microseconds').rsplit('+', 1)
+    start, middle, end = (prefix + str(tick) + '+' + offset for tick in (0, 1, 2))
+    capture = anchor + timedelta(milliseconds=1)
+    deadline = clock.monotonic() + 3
+    while datetime.fromisoformat(visit(first[0])['serverTime']) <= capture:
+        if clock.monotonic() >= deadline:
+            raise RuntimeError('Real server clock did not pass the scoped tick interval')
+        clock.sleep(.02)
+    require(_ticks(middle) - _ticks(start) == _ticks(end) - _ticks(middle) == 1,
+            'Exact canonical adjacent nonzero 100ns UTC intervals')
+
+    def body(operation, begin, finish):
+        return {'requestId': operation, 'start': begin, 'end': finish,
+                'intervals': [{'kind': 'Work', 'start': begin, 'end': finish}]}
+
+    def sign(profile, time):
+        session, scope, device, grant, key = profile
+        payload, digest = _signed(scope, device, grant, key, time, capture)
+        private_values.extend([payload['publicKey'], payload['signature']])
+        return payload, digest
+
+    shared = body(str(uuid4()), start, middle)
+    adjacent = body(str(uuid4()), middle, end)
+    original, digest = sign(first, shared)
+    receipt = deliver(first[0], original, 201)
+    require(receipt['state'] == 'applied' and receipt['digest'] == digest
+            and receipt['operationId'] == shared['requestId'] and receipt['deviceId'] == first[2]
+            and receipt['userId'] == first[1]['userId'] and receipt['membershipId'] == first[1]['membershipId']
+            and receipt['captureRevision'] == 1 and receipt['version'] == 1 and receipt['timesheetId'] is not None,
+            'First own 100ns mobile operation applies with exact account/device binding')
+
+    # A foreign transport proof cannot replay the first device's receipt.
+    deliver(second[0], original, 403)
+    deliver(other[0], original, 403)
+    same_person_collision, _ = sign(second, shared)
+    denied = deliver(second[0], same_person_collision, 409)
+    require(not isinstance(denied, dict) or not {'operationId', 'timesheetId', 'state', 'digest'}.intersection(denied),
+            'Same person second device cannot adopt or disclose the first device receipt')
+    own = shop.root + '/time-tracking/companies/' + shop.company + '/me/timesheets'
+    visit(other[0], route=own + '/' + receipt['timesheetId'], status=404)
+    require(not visit(other[0], route=own)['items'], 'Second account has no foreign own-time rows')
+
+    second_body, second_digest = sign(second, adjacent)
+    second_receipt = deliver(second[0], second_body, 201)
+    require(second_receipt['state'] == 'applied' and second_receipt['digest'] == second_digest
+            and second_receipt['deviceId'] == second[2] and second_receipt['operationId'] == adjacent['requestId']
+            and second_receipt['timesheetId'] != receipt['timesheetId'],
+            'Second device applies exactly adjacent 100ns interval without overlap')
+
+    # Operation IDs are employee-scoped, not globally reserved. A separately
+    # authorized other account may create its OWN operation under the same UUID.
+    foreign_body, foreign_digest = sign(other, shared)
+    foreign = deliver(other[0], foreign_body, 201)
+    require(foreign['state'] == 'applied' and foreign['digest'] == foreign_digest != digest
+            and foreign['operationId'] == shared['requestId'] and foreign['deviceId'] == other[2]
+            and foreign['userId'] == other[1]['userId'] and foreign['membershipId'] == other[1]['membershipId']
+            and foreign['timesheetId'] not in (receipt['timesheetId'], second_receipt['timesheetId']),
+            'Same operation UUID across two permitted employees creates independent receipts')
+    require(deliver(first[0], original, 200) == receipt
+            and deliver(second[0], second_body, 200) == second_receipt
+            and deliver(other[0], foreign_body, 200) == foreign,
+            'Exact own replay from each independent device returns only its original receipt')
+    visit(first[0], route=own + '/' + foreign['timesheetId'], status=404)
+
+    for profile, result, time in ((first, receipt, shared), (second, second_receipt, adjacent), (other, foreign, shared)):
+        sheet = visit(profile[0], route=own + '/' + result['timesheetId'])
+        require(_ticks(sheet['start']) == _ticks(time['start']) and _ticks(sheet['end']) == _ticks(time['end'])
+                and sheet['totalsTicks'] == {'work': '1', 'travel': '0', 'break': '0'}
+                and len(sheet['intervals']) == 1 and sheet['intervals'][0]['kind'] == 'Work'
+                and _ticks(sheet['intervals'][0]['start']) == _ticks(time['start'])
+                and _ticks(sheet['intervals'][0]['end']) == _ticks(time['end']),
+                'Actual own HTTP readback preserves the exact single 100ns work tick')
+    tenant, company = (str(UUID(first[1][name])) for name in ('tenantId', 'companyId'))
+    operation, next_operation = (str(UUID(row['requestId'])) for row in (shared, adjacent))
+    people = [str(UUID(row['id'])) for row in (primary_person, secondary_person)]
+    scope_filter = f"tenant_id='{tenant}' AND company_id='{company}' AND operation_id IN ('{operation}', '{next_operation}')"
+    expected = {(people[0], operation, first[2], receipt['timesheetId']),
+                (people[0], next_operation, second[2], second_receipt['timesheetId']),
+                (people[1], operation, other[2], foreign['timesheetId'])}
+    actual = sql(f"""SELECT employee_id, operation_id, device_id, timesheet_id
+        FROM time_tracking.mobile_attendance_receipt WHERE {scope_filter}""").stdout.strip()
+    require(set(tuple(line.split('|')) for line in actual.splitlines()) == expected
+            and len(actual.splitlines()) == 3
+            and sql(f"SELECT count(*) FROM time_tracking.mobile_attendance_conflict_claim WHERE {scope_filter}").stdout.strip() == '0',
+            'Exactly three independently bound persisted receipts and zero claims for these two operation IDs')
+    return private_values
+
+
+def verify_expiry_after_wait(person, signin, visit, deliver, next_time, sql, require, hold_writes):
+    """Actual ordinary session expiry after the real person-lock wait.
+
+    The synthetic database fixture shortens only the actual personal session
+    expiry exactly as the earlier ordinary-expiry test does. No revocation,
+    permission change, backdated grant or system clock change is simulated.
+    """
+    first = signin()
+    scope = visit(first)['scope']
+    device = str(uuid4())
+    key = ec.generate_private_key(ec.SECP256R1())
+    private_values = []
+
+    def authorize_device(session, current_scope, expected):
+        command = authorize(key, current_scope, device, expected)
+        private_values.extend([command['publicKey'], command['signature']])
+        return visit(session, '/' + device + '/authorizations', command)['grant']
+
+    grant = authorize_device(first, scope, 0)
+    require(grant['revision'] == 1, 'Fresh expiry-wait device has an original grant')
+    time, captured = next_time(first, grant)
+    body, digest = _signed(scope, device, grant, key, time, captured)
+    private_values.extend([body['publicKey'], body['signature']])
+    tenant, company, employee = (UUID(value) for value in (scope['tenantId'], scope['companyId'], person['id']))
+    operation = str(UUID(time['requestId']))
+    session_id = str(UUID(first['sessionId']))
+    lock_key = f'{tenant.hex}/{company.hex}/{employee.hex}'
+
+    def waiting():
+        # A waiter is counted only if the matching two-int advisory lock
+        # actually has a granted holder in this disposable database and
+        # PostgreSQL itself says that holder blocks this specific waiter.
+        return sql(f"""SELECT count(*) FROM pg_catalog.pg_locks w
+            JOIN pg_catalog.pg_locks h ON h.locktype=w.locktype AND h.database=w.database
+                AND h.classid=w.classid AND h.objid=w.objid AND h.objsubid=w.objsubid
+                AND h.granted AND h.pid=ANY(pg_catalog.pg_blocking_pids(w.pid))
+            WHERE w.locktype='advisory' AND NOT w.granted AND w.objsubid=2
+                AND w.database=(SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database())
+                AND w.classid=hashtext('craftos.time_tracking')::oid
+                AND w.objid=hashtext('{lock_key}')::oid""").stdout.strip()
+
+    def counts():
+        bound = f"tenant_id='{tenant}' AND company_id='{company}' AND employee_id='{employee}'"
+        return sql(f"""SELECT
+            (SELECT count(*) FROM time_tracking.mobile_attendance_receipt WHERE {bound} AND operation_id='{operation}'),
+            (SELECT count(*) FROM time_tracking.mobile_attendance_conflict_claim WHERE {bound} AND operation_id='{operation}'),
+            (SELECT count(*) FROM time_tracking.timesheet WHERE {bound} AND request_id='{operation}')""").stdout.strip()
+
+    # The existing helper owns a bounded independent disposable lock holder;
+    # always exit its context before waiting for the HTTP future to finish.
+    # No sleep is used as evidence: PostgreSQL reports the exact blocker.
+    with ThreadPoolExecutor(1) as pool:
+        with hold_writes(lock_key):
+            future = pool.submit(deliver, first, body, 401)
+            deadline = clock.monotonic() + 3
+            while waiting() != '1':
+                if future.done() or clock.monotonic() >= deadline:
+                    raise RuntimeError('Expected an actual blocked mobile person-lock waiter')
+                clock.sleep(.02)
+            require(not future.done() and counts() == '0|0|0',
+                    'Actual signed delivery is waiting on its own person lock before any receipt or time write')
+            sql(f"UPDATE identity.access_grant SET expires_at=clock_timestamp() WHERE id='{session_id}' AND revoked_at IS NULL AND expires_at>clock_timestamp()")
+            require(sql(f"SELECT count(*) FROM identity.access_grant WHERE id='{session_id}' AND expires_at<=clock_timestamp() AND revoked_at IS NULL").stdout.strip() == '1'
+                    and waiting() == '1' and not future.done(),
+                    'Original personal session actually expires while the signed delivery remains blocked')
+        future.result(timeout=6)  # Actual HTTP must have returned exactly 401.
+    require(counts() == '0|0|0', 'Post-wait 401 leaves no receipt, conflict claim or timesheet for the operation')
+
+    # The original capture is unchanged. Ordinary expiry does not revoke it;
+    # a real same-key fresh login and next grant must authorize delivery.
+    second = signin()
+    next_scope = visit(second)['scope']
+    require(all(next_scope[field] == scope[field] for field in ('tenantId', 'companyId', 'userId', 'membershipId'))
+            and next_scope['sessionId'] != scope['sessionId'],
+            'Fresh personal login retains exact scope without reusing the expired session')
+    renewed = authorize_device(second, next_scope, 1)
+    require(renewed['revision'] == 2, 'Same existing device and key receive a fresh second grant')
+    retry, retry_digest = _signed(next_scope, device, grant, key, time, captured,
+                                  current_revision=renewed['revision'])
+    private_values.extend([retry['publicKey'], retry['signature']])
+    require(retry_digest == digest and retry['captureRevision'] == 1 and retry['currentRevision'] == 2,
+            'Renewal changes only transport authorization; the original capture digest remains immutable')
+    receipt = deliver(second, retry, 201)
+    require(receipt['state'] == 'applied' and receipt['version'] == 1 and receipt['digest'] == digest
+            and receipt['operationId'] == operation and receipt['deviceId'] == device
+            and receipt['captureRevision'] == 1 and receipt['timesheetId'] is not None
+            and deliver(second, retry, 200) == receipt and counts() == '1|0|1',
+            'Original capture applies exactly once after fresh authorization and replays the same actual receipt')
+    return private_values
+
+
+def verify_role_withdrawal_order(shop, person, signin, visit, deliver, next_time, sql, require, hold_writes):
+    """Owner permission removal and mobile delivery serialize on one actual tenant row.
+
+    The test uses normal owner/member APIs. If delivery already holds the
+    shared tenant authority, withdrawal cannot retroactively abort that
+    authorized write. If withdrawal is queued first, delivery must see the
+    reduced permissions and reject without creating any business record.
+    """
+    call = shop.call
+    private_values = []
+    tenant = str(UUID(shop.root[1:]))
+    company = str(UUID(shop.company))
+    employee = str(UUID(person['id']))
+    person_key = '/'.join(UUID(value).hex for value in (tenant, company, employee))
+    rights = (*OFFLINE_RIGHTS, *OWN_RIGHTS)
+    reduced = tuple(right for right in rights if right != 'timetracking.self.write')
+    permissions_path = shop.permissions + '/members/' + shop.peer
+
+    def has_permissions(view, expected):
+        member = next(row for row in view['members'] if row['membershipId'] == shop.member and row['userId'] == shop.peer)
+        return (set(member['allow']) == set(expected) and not member['roleIds'] and not member['deny']
+                and set(member['effective']) == set(expected))
+
+    def permission_command():
+        current = call('a', shop.permissions)
+        # Exact existing synthetic direct allow-list, no roles or broad grants.
+        if not has_permissions(current, rights):
+            raise RuntimeError('Unexpected prior synthetic permission binding')
+        return {'membershipId': shop.member, 'revision': current['revision'], 'roleIds': [],
+                'allow': list(reduced), 'deny': []}
+
+    def withdraw(command):
+        return call('a', permissions_path, method='PUT', body=command, timeout=12)
+
+    def removed(view):
+        return has_permissions(view, reduced)
+
+    def provision():
+        session = signin()
+        scope = visit(session)['scope']
+        if (scope['tenantId'] != tenant or scope['companyId'] != company
+                or scope['membershipId'] != shop.member or scope['userId'] != shop.peer):
+            raise RuntimeError('Unexpected synthetic mobile scope')
+        device = str(uuid4())
+        key = ec.generate_private_key(ec.SECP256R1())
+        command = authorize(key, scope, device)
+        private_values.extend([command['publicKey'], command['signature']])
+        grant = visit(session, '/' + device + '/authorizations', command)['grant']
+        require(grant['revision'] == 1, 'Fresh role-ordering device has an original grant')
+        return session, scope, device, key, grant
+
+    def capture(profile):
+        session, scope, device, key, grant = profile
+        time, captured = next_time(session, grant)
+        payload, digest = _signed(scope, device, grant, key, time, captured)
+        private_values.extend([payload['publicKey'], payload['signature']])
+        return payload, digest
+
+    def counts(payload):
+        operation = str(UUID(payload['time']['requestId']))
+        bound = f"tenant_id='{tenant}' AND company_id='{company}' AND employee_id='{employee}'"
+        return sql(f"""SELECT
+            (SELECT count(*) FROM time_tracking.mobile_attendance_receipt WHERE {bound} AND operation_id='{operation}'),
+            (SELECT count(*) FROM time_tracking.mobile_attendance_conflict_claim WHERE {bound} AND operation_id='{operation}'),
+            (SELECT count(*) FROM time_tracking.timesheet WHERE {bound} AND request_id='{operation}')""").stdout.strip()
+
+    def persisted(payload, receipt):
+        operation = str(UUID(payload['time']['requestId']))
+        return (sql(f"""SELECT digest, timesheet_id FROM time_tracking.mobile_attendance_receipt
+            WHERE tenant_id='{tenant}' AND company_id='{company}' AND employee_id='{employee}'
+                AND operation_id='{operation}'""").stdout.strip() == f"{receipt['digest']}|{receipt['timesheetId']}")
+
+    def person_waiting():
+        return sql(f"""SELECT count(*) FROM pg_catalog.pg_locks w
+            JOIN pg_catalog.pg_locks h ON h.locktype=w.locktype AND h.database=w.database
+                AND h.classid=w.classid AND h.objid=w.objid AND h.objsubid=w.objsubid
+                AND h.granted AND h.pid=ANY(pg_catalog.pg_blocking_pids(w.pid))
+            WHERE w.locktype='advisory' AND NOT w.granted AND w.objsubid=2
+                AND w.database=(SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database())
+                AND w.classid=hashtext('craftos.time_tracking')::oid
+                AND w.objid=hashtext('{person_key}')::oid""").stdout.strip() == '1'
+
+    def tenant_waiting(*, both=False):
+        # Observe heavyweight tuple locks for this exact existing tenant row,
+        # not query text or arbitrary activity. PostgreSQL maps FOR UPDATE to
+        # AccessExclusiveLock and FOR SHARE to RowShareLock at tuple scope (PG18.7).
+        # Reverse ordering additionally requires the reader to be blocked by
+        # the already-observed exclusive waiter itself, not just the holder.
+        reader = """ AND EXISTS (SELECT FROM waiters reader
+                        WHERE reader.mode='RowShareLock' AND owner.pid=ANY(reader.blockers))""" if both else ""
+        return sql(f"""WITH target AS (
+                SELECT split_part(trim(both '()' FROM ctid::text), ',', 1)::int AS page,
+                       split_part(trim(both '()' FROM ctid::text), ',', 2)::int AS tuple
+                FROM tenancy.tenant WHERE id='{tenant}'
+            ), waiters AS (
+                SELECT DISTINCT l.pid, l.mode, pg_catalog.pg_blocking_pids(l.pid) AS blockers
+                FROM pg_catalog.pg_locks l JOIN target t ON t.page=l.page AND t.tuple=l.tuple
+                WHERE l.locktype='tuple' AND l.relation='tenancy.tenant'::regclass
+                    AND l.database=(SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database())
+                    AND l.pid IS NOT NULL AND cardinality(pg_catalog.pg_blocking_pids(l.pid))>0
+            )
+            SELECT count(*) FROM waiters owner WHERE owner.mode='AccessExclusiveLock'{reader}""").stdout.strip() == '1'
+
+    def until(predicate, *futures):
+        deadline = clock.monotonic() + 3
+        while not predicate():
+            if any(future.done() for future in futures) or clock.monotonic() >= deadline:
+                raise RuntimeError('Expected observed lock ordering in the synthetic role fixture')
+            clock.sleep(.02)
+        if any(future.done() for future in futures):
+            raise RuntimeError('Synthetic role fixture request finished before lock observation')
+
+    # Delivery first: it holds the shared tenant row while blocked on its
+    # own person lock. The ordinary owner PUT cannot overtake that authority.
+    first = provision()
+    original, digest = capture(first)
+    pending, _ = capture(first)
+    request = permission_command()  # Read revision before either waiter starts.
+    with ThreadPoolExecutor(2) as pool:
+        with hold_writes(person_key):
+            delivery = pool.submit(deliver, first[0], original, 201, timeout=12)
+            until(person_waiting, delivery)
+            require(counts(original) == '0|0|0',
+                    'Authorized signed delivery actually waits on its own person lock without effects')
+            withdrawal = pool.submit(withdraw, request)
+            until(tenant_waiting, delivery, withdrawal)
+            require(person_waiting() and counts(original) == '0|0|0',
+                    'Owner withdrawal is actually blocked on the same tenant tuple while delivery holds authority')
+        receipt = delivery.result(timeout=12)
+        removed_view = withdrawal.result(timeout=12)
+    require(removed(removed_view) and receipt['state'] == 'applied' and receipt['version'] == 1
+            and receipt['operationId'] == original['time']['requestId'] and receipt['digest'] == digest
+            and receipt['deviceId'] == first[2] and receipt['userId'] == shop.peer
+            and receipt['membershipId'] == shop.member and receipt['tenantId'] == tenant
+            and receipt['companyId'] == company and receipt['captureRevision'] == 1
+            and receipt['timesheetId'] is not None and counts(original) == '1|0|1' and persisted(original, receipt),
+            'Already authorized delivery serializes first and the real owner withdrawal commits afterward')
+    deliver(first[0], original, 403)
+    deliver(first[0], pending, 403)
+    require(counts(original) == '1|0|1' and persisted(original, receipt) and counts(pending) == '0|0|0',
+            'After withdrawal the original receipt is retained but replay and new pending delivery are denied')
+
+    # Reverse ordering: restore only the original synthetic allow-list, then
+    # arrange a new actual grant and signed capture while still authorized.
+    # An external disposable transaction holds the exact tenant row; observe
+    # the owner permission change queued FIRST and the mobile reader behind it.
+    shop.allow(*rights)
+    require(has_permissions(call('a', shop.permissions), rights),
+            'Owner restores only the original synthetic direct permissions for reverse ordering')
+    later = provision()
+    denied, _ = capture(later)
+    request = permission_command()
+    with ThreadPoolExecutor(2) as pool:
+        with hold_writes(tenant=tenant):
+            withdrawal = pool.submit(withdraw, request)
+            until(tenant_waiting, withdrawal)
+            require(counts(denied) == '0|0|0',
+                    'Owner withdrawal first is actually waiting on the exact tenant tuple')
+            delivery = pool.submit(deliver, later[0], denied, 403, timeout=12)
+            until(lambda: tenant_waiting(both=True), withdrawal, delivery)
+            require(counts(denied) == '0|0|0',
+                    'Mobile shared tenant waiter is actually blocked by the earlier owner exclusive waiter')
+        removed_view = withdrawal.result(timeout=12)
+        delivery.result(timeout=12)
+    require(removed(removed_view) and counts(denied) == '0|0|0' and counts(pending) == '0|0|0'
+            and counts(original) == '1|0|1' and persisted(original, receipt),
+            'Withdrawal first wins before delivery scope and commits no new receipt, claim or timesheet')
+    return private_values
