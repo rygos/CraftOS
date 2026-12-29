@@ -99,6 +99,28 @@ ist jede unbelegte Bewegung **nicht prüfbar**. Keine Null einsetzen und keine
 Buchung auslösen. Die Katalogabfrage aus [#423](https://github.com/rygos/CraftOS/issues/423)
 liefert keinen Bewegungsbeleg.
 
+### Material-Leseprobe · synthetisches Beispiel, noch nicht ausgeführt
+
+Diese zusätzliche Probe erst für die spätere vollständig berechtigte
+Bestandslesung nach [#423](https://github.com/rygos/CraftOS/issues/423) und
+[Lesekomposition](https://github.com/rygos/CraftOS/blob/ae5337101b57d385137fafcbe176a46e9b8723a0/docs/architecture/P06-07-MATERIAL-READ-COMPOSITION.md#L88-L114) einplanen.
+Dasselbe erfundene 15-mm-Fitting in Stück am gewählten freigegebenen Platz A
+prüfen. Platz B enthält im Test fünf Stück; das dient nur der Negativprobe
+und darf kein Ausweichvorschlag oder Ersatzbestand sein.
+
+| Synthetische Prüfgrundlage | Erwarteter Befund für den gewählten Platz |
+| --- | --- |
+| Nur exakter aktiver Artikel-/Katalogtreffer | Artikel erkannt; kein Bestandsnachweis. |
+| Vollständig nachgewiesene freie Menge am autorisierten Platz A ist null | 0 Stück an diesem Platz; keine Aussage über andere Plätze oder den Gesamtbestand. |
+| Mengenbeleg fehlt, ist widersprüchlich oder die aktuelle Berechtigung am Platz A wurde entzogen | Bestand nicht prüfbar; keine Zahl, kein früherer Wert, kein alternativer Platz. |
+
+Solange nur die Kataloggrundlage getestet wird, ausschließlich die erste Zeile
+als entsprechende Teilbeobachtung erfassen. Die späteren Bestandsleseproben
+bleiben offen; kein Nachweis eines aktiven Bildschirms oder produktiver
+Zugriffsrechte. Auch eine nachgewiesene Null löst weder Fehlmengenmeldung,
+Bestellung, Reservierung noch Verbrauch aus. Diese Leseprobe ist unabhängig
+vom Bewegungsabgleich oben.
+
 ### Nachträgliche Arbeitszeit · synthetische Büroprobe, noch nicht ausgeführt
 
 Für die spätere Büroprobe den bereits technisch geprüften Oktober-Fall aus
