@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Read-only first-install check. It must not start or provision a customer stack.
+# Read-only first-install check and human-readable plan. Never provisions a customer stack.
 set -euo pipefail
 umask 077
 export LC_ALL=C
@@ -12,6 +12,15 @@ Aufruf: ./install.sh check --engine podman|docker --revision COMMIT
         --https-port PORT --min-free-mib MIB
         [--index ABSOLUT --expected-index-sha256 SHA256]
 
+Aufruf: ./install.sh plan --engine podman|docker --revision COMMIT
+        --backend-dir ABSOLUT --web-dir ABSOLUT --state-dir ABSOLUT
+        --https-port PORT --min-free-mib MIB --installation UUIDV4
+        --index ABSOLUT --expected-index-sha256 SHA256
+
+Der Plan verwendet dieselbe Vorprüfung, verlangt beide Indexoptionen und
+eine explizite Installations-ID. Er gibt eine unverbindliche, nicht
+ausführbare Übersicht aus; keine Ressourcen werden angelegt.
+
 Beide Indexoptionen gemeinsam aktivieren die zusätzliche Prüfung gegen
 einen unabhängig vertrauenswürdig erhaltenen erwarteten Index-Digest.
 Ohne sie wird nur die bisherige lokale Kandidatenkonsistenz geprüft.
@@ -21,7 +30,8 @@ keine Produktionsfreigabe. Linux x86_64, normaler Benutzer.
 HELP
 }
 if [[ $# == 1 && ( $1 == -h || $1 == --help ) ]]; then usage; exit 0; fi
-if [[ ${1:-} != check ]]; then usage >&2; exit 2; fi
+mode=${1:-}
+if [[ $mode != check && $mode != plan ]]; then usage >&2; exit 2; fi
 shift
 declare -A args=()
 count=0
@@ -29,6 +39,7 @@ while (( $# )); do
     (( $# >= 2 )) || fail 'Fehlender Optionswert.'
     case "$1" in
         --engine|--revision|--backend-dir|--web-dir|--state-dir|--https-port|--min-free-mib|--index|--expected-index-sha256) ;;
+        --installation) [[ $mode == plan ]] || fail 'Unbekannte Option.' ;;
         *) fail 'Unbekannte Option.' ;;
     esac
     [[ -z ${args[$1]+defined} && -n $2 && $2 != --* ]] || fail 'Doppelte Option oder fehlender Wert.'
@@ -39,9 +50,17 @@ done
 for key in --engine --revision --backend-dir --web-dir --state-dir --https-port --min-free-mib; do
     [[ -v args[$key] ]] || fail 'Alle sieben Basisoptionen sind erforderlich.'
 done
+base_count=7
+if [[ $mode == plan ]]; then
+    [[ -v args[--installation] && ${args[--installation]} =~ ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]] ||
+        fail 'Plan erfordert eine kanonische UUIDv4 als Installations-ID.'
+    [[ -v args[--index] && -v args[--expected-index-sha256] ]] ||
+        fail 'Plan erfordert beide Indexoptionen mit unabhängig erwarteter Identität.'
+    base_count=8
+fi
 indexed=false
 if [[ -v args[--index] || -v args[--expected-index-sha256] ]]; then
-    (( count == 9 )) || fail 'Beide Indexoptionen müssen zusammen angegeben werden.'
+    (( count == base_count + 2 )) || fail 'Beide Indexoptionen müssen zusammen angegeben werden.'
     indexed=true
     [[ ${args[--expected-index-sha256]} =~ ^[0-9a-f]{64}$ ]] ||
         fail 'Vollständiger erwarteter Index-SHA256 erforderlich.'
@@ -85,6 +104,47 @@ digest() {
 }
 
 shopt -s dotglob nullglob
+
+# Plan-only observation of fixed names; glob only to check directory counts,
+# never open/report discovered names. Metadata checks are not a lock.
+# The current check remains unchanged when no plan is requested.
+plan_stamp() {
+    local path=$1
+    # Atime is not part of this observation.
+    stat -c '%d:%i:%f:%u:%g:%h:%s:%y:%z' -- "$path" 2>/dev/null
+}
+plan_snapshot() {
+    local dir file index_path=${args[--index]} state_path=${args[--state-dir]} kind suffix
+    local -a plan_contents
+    # Keep paths printable and bounded without rewriting operator input.
+    for dir in "${args[--backend-dir]}" "${args[--web-dir]}" "$state_path" "$index_path"; do
+        [[ ${#dir} -le 4096 && ! $dir =~ [[:cntrl:]] ]] || return 1
+    done
+    check_dir "$state_path" && [[ -O $state_path && -w $state_path && $(stat -c '%a' -- "$state_path" 2>/dev/null) == 700 ]] ||
+        return 1
+    plan_contents=("$state_path"/*)
+    (( ${#plan_contents[@]} == 0 )) || return 1
+    plan_stamp "$state_path" || return 1
+    for kind in backend-linux-amd64 web; do
+        if [[ $kind == web ]]; then dir=${args[--web-dir]}; suffix=tar.gz
+        else dir=${args[--backend-dir]}; suffix=oci.tar; fi
+        check_dir "$dir" || return 1
+        plan_contents=("$dir"/*)
+        (( ${#plan_contents[@]} == 3 )) || return 1
+        plan_stamp "$dir" || return 1
+        for file in "craftos-$kind-$revision.$suffix" BUILD-INFO.txt SHA256SUMS; do
+            check_file "$dir/$file" || return 1
+            plan_stamp "$dir/$file" || return 1
+        done
+    done
+    [[ $index_path == /* && $(realpath -e -- "$index_path" 2>/dev/null) == "$index_path" ]] &&
+        check_file "$index_path" || return 1
+    plan_stamp "$index_path" || return 1
+}
+if [[ $mode == plan ]]; then
+    plan_before=$(plan_snapshot) || fail 'Plan nur mit leerem privatem Zustand und exakten kanonischen Kandidatendateien möglich.'
+fi
+
 # Derive the exact index bytes ourselves. Never parse names or sizes from the
 # supplied candidate index, nor grant authenticity from a sibling checksum.
 index_lines=()
@@ -251,5 +311,46 @@ else
     printf '%s\n' 'Lokale Docker Engine >=28/amd64: geprüft.'
 fi
 
-printf '%s\n' 'Vorprüfung bestanden – nicht installiert, kein Dienst gestartet, keine Produktionsfreigabe.'
+if [[ $mode == plan ]]; then
+    plan_after=$(plan_snapshot) || fail 'Plan-Eingaben oder leerer Zustand haben sich während der Prüfung geändert.'
+    [[ $plan_after == "$plan_before" ]] ||
+        fail 'Plan-Eingaben oder leerer Zustand haben sich während der Prüfung geändert.'
+    installation=${args[--installation]}
+    resource="craftos-${installation//-/}"
+    printf '\n%s\n' 'Installationsplan (Kandidat, nicht ausführbar, noch nicht installiert)'
+    printf 'Installations-ID: %s\nEngine (lokal beobachtet): %s\nRevision: %s\nErwarteter Index-SHA256: %s\n' \
+        "$installation" "$engine_choice" "$revision" "${args[--expected-index-sha256]}"
+    printf 'Privater leerer Zustandsordner (Shell-escaped Anzeige): %q\n' "$state"
+    printf 'Mindestfreiraum: %s MiB\n' "$min_mib"
+    printf 'Vorgesehene Ressourcen (Namen/Labels nicht in der Engine überprüft):\n'
+    printf '  Privates Netzwerk: %s-private; DB-DNS: postgres; Egress-Isolation noch zu bestätigen.\n' "$resource"
+    printf '  Dienste: %s-postgres, %s-migrator, %s-host\n' "$resource" "$resource" "$resource"
+    printf '  Persistente Volumes: %s-pgdata -> /var/lib/postgresql\n' "$resource"
+    printf '                       %s-identity-keys -> /run/craftos/host/identity-keys\n' "$resource"
+    printf '  Labels: org.craftos.installation=%s; org.craftos.profile=synthetic-candidate-only\n' "$installation"
+    printf '  HTTPS: 127.0.0.1:%s -> 8443 (direkt, keine öffentliche Bindung); DB/Migrator ohne Host-Port.\n' "$port"
+    cat <<'PLAN'
+Vorgesehene getrennte Konfiguration (relative Pfade, noch nicht angelegt):
+  PostgreSQL: config/postgres/server.crt, secrets/postgres/server.key;
+              secrets/db-bootstrap/postgres-password nur bei Initialisierung.
+  Migrator (1654:1654): secrets/migrator/migration.conn, eigene Lesefreigabe
+                        und config/postgres/ca.crt; einmaliger Betreiberlauf.
+  Host (1654:1654): secrets/host/runtime.conn, config/postgres/ca.crt,
+                    config/host/https.crt, secrets/host/https.key; eigenes
+                    persistentes Identitätsschlüssel-Volume.
+  DB-Verbindung: postgres:5432/craftos mit VerifyFull, passendem DNS-Zertifikat
+                 und expliziter CA. Keine zusätzlichen Laufzeitrechte.
+Kein Zustand, keine Secrets, Container, Volumes oder Netzwerke angelegt.
+Nur privates temporäres Prüfprofil für lesende Engine-Abfragen.
+Die konkrete Secret-/UID-Abbildung und produktive Mount-Strategie sind
+noch nicht festgelegt. Die Namen können mit vorhandenen Ressourcen
+kollidieren; vor Aktivierung muss die echte Engine erneut geprüft werden.
+Offen: unabhängige Herkunft/Freigabe, geprüfte Images (BL-004), sichere
+Betreiber-Erstverwaltung, Web- und Dokumentbetrieb, vollständige
+verschlüsselte Sicherung, Wiederherstellung, Upgrade- und Feldtestfreigabe.
+PLAN
+    printf '%s\n' 'Plan erstellt – nicht installiert, kein Dienst gestartet, keine Produktionsfreigabe.'
+else
+    printf '%s\n' 'Vorprüfung bestanden – nicht installiert, kein Dienst gestartet, keine Produktionsfreigabe.'
+fi
 printf '%s\n' 'Prüfsummen sind Integritätsbelege, keine Signatur. Speicher-/Portprüfung ist eine Momentaufnahme.'
