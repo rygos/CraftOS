@@ -39,6 +39,51 @@ python3 tools/installer_index.py verify \
 
 Im letzten Befehl die Platzhalter-Prüfsumme durch den **unabhängig erwarteten** 64-stelligen Hex-Wert ersetzen. Revision und Index-Prüfsumme dürfen nicht allein der zu prüfenden Lieferung vertraut werden; ein Angreifer kann Dateien und ungeschützte Prüfsummen gemeinsam austauschen. Die Ausgabe belegt daher ausschließlich Konsistenz mit der vorgegebenen Identität, nicht deren Authentizität, Release-Freigabe oder Produktivsicherheit. Eine spätere Distributionssignatur und ihre Vertrauensanker bleiben getrennt zu definieren. Keine Option erlaubt ein Produktiv-/Freigabeprofil.
 
+## Lesen und Installationsplan auf dem späteren Kundenhost
+
+Mit vorhandenem lokalem Rootless-Podman oder Docker Engine ab 28 auf Linux
+x86_64 kann der Betreiber die erhaltenen Kandidatendateien ohne Python,
+.NET, Node, Compose oder zusätzliche SDKs prüfen. Bash und übliche
+Linux/GNU-Systemwerkzeuge genügen. Der Zustandsordner muss bereits leer,
+privat (0700), kanonisch und im Eigentum des normalen Benutzers vorhanden
+sein. Beispielwerte ausdrücklich ersetzen:
+
+```sh
+./install.sh plan --engine podman \
+  --revision 0123456789abcdef0123456789abcdef01234567 \
+  --backend-dir /home/operator/candidate/backend \
+  --web-dir /home/operator/candidate/web \
+  --state-dir /home/operator/craftos-state \
+  --https-port 8443 --min-free-mib 1024 \
+  --installation 09f34ea9-9508-45e8-946f-f5ffbf8f6df5 \
+  --index /home/operator/candidate.index \
+  --expected-index-sha256 ERWARTETE_INDEX_PRUEFSUMME
+```
+
+Der erforderliche 64-stellige Digest und die Commit-SHA müssen bereits
+unabhängig erwartet und vertrauenswürdig erhalten worden sein. UUIDv4
+explizit wählen (keine automatische Neuanlage). `plan` verlangt beide
+Indexoptionen; `check` behält die vorhandene Prüffunktion mit optionalem
+Index unverändert. `plan` umfasst dieselbe Artefakt-, Speicherplatz-,
+lokale TCP-Port- und Engine-Vorprüfung und gleicht zusätzlich beobachtete
+Datei-/Verzeichnisidentitäten vor/nach der Prüfung ab. Bei Nichtleere,
+beobachtetem Austausch oder Widerspruch wird kein Plan ausgegeben. Die
+Momentaufnahme ist kein Lock und keine atomare TOCTOU-Sicherung; nur
+vertrauenswürdig kontrollierte Kandidaten und Verzeichnisse verwenden.
+Der Port wird weder gebunden noch reserviert.
+
+Die Ausgabe ist absichtlich nur eine **nicht ausführbare Übersicht**:
+UUID-gebundene Namen/Labels, zukünftige persistente PG-/Identitäts-
+schlüssel-Volumes, getrennte Konfiguration, DB-TLS VerifyFull und
+Loopback-HTTPS. Die Namen sind nicht auf Verfügbarkeit/Altressourcen in
+der Engine geprüft; die tatsächliche produktive Mount-/UID-Abbildung ist
+noch ungeklärt. Nur lesende Engine-Abfragen mit dem bereits vorhandenen
+temporären Prüfprofil finden statt. Keine Daten, Secrets, Container,
+Volumes oder Netzwerkressourcen werden angelegt, keine Zertifikate
+installiert, keine Archive geladen oder entpackt. Die Prüfung belegt
+Integrität, nicht Signatur, Herkunft, produktive Freigabe oder erfolgreiche
+Installation. Siehe [Zustandsplanung und offene Prüftore](INSTALLER-PERSISTENT-STATE-DESIGN.md).
+
 ## Kanonischer Inhalt und Grenzen
 
 - ASCII, LF, abschließender LF. Vier feste Kopfzeilen: `format=craftos-install-index-v1`, `profile=candidate-only`, `revision=<40 lowercase hex>`, `platform=linux/amd64`.
