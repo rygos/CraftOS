@@ -31,4 +31,22 @@ Den Aktivierungscommit separat prüfen. Kein weiterer Versuch oder Ersatzrunner.
   Harter Runner-Abbruch oder unklarer Besitz liefert keinen Nachweis.
 
 Lokal ausschließlich `python3 -B qa/native-359/test_evidence.py` für synthetische
-Parserfälle und simulierte Prozessbereinigung. Keine nativen Programme dafür.
+Parser- und Simulatorfälle sowie unter Linux echte kurzlebige Python-Prozesse
+mit frühem Elternende und Timeout. Dafür ist kein mobiles SDK erforderlich.
+
+Der inerte Entwurf pinnt run.py, session.py, evidence.py und test_evidence.py
+per SHA-256. Die beiden Platzhalter bezeichnen den späteren geprüften Remote-Commit und dessen
+Tree direkt auf 3cd68a38.
+Nur der künftige Job benötigt direkten KVM-Zugriff oder das installierte
+Xcode_16.4.app (16F6, Simulator-SDK 18.5) im prozesslokalen DEVELOPER_DIR.
+Android prüft die vollständigen App-Manifeste und die definierten Klassen mit
+apkanalyzer 24.0. ADB nutzt 127.0.0.1, alle Listener auf 5037/5554/5555
+müssen lokal und den erwarteten Prozessen zugeordnet sein, danach frei.
+
+Eigene Sitzungsleiter bleiben bis zur Gruppenprüfung unbeerntet. TERM und
+gegebenenfalls KILL gelten nur der geprüften Gruppe. Bei unklarer Zuordnung,
+verbliebenen neuen Prozessen derselben UID oder verlorener Simulator-UUID
+fehlt die Abnahme. Auch Systemdienste können so einen Abbruch verursachen.
+Kein Beenden solcher Dienste und kein Löschen anhand eines Namens. Stichproben
+sind kein lückenloses Prozessprotokoll. Bei Verlust der Zuordnung bleibt die
+Entsorgung der isolierten Umgebung dem Runner überlassen.

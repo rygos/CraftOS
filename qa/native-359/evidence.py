@@ -1,6 +1,5 @@
 """Offline checks on captured tool output. No SDK or device calls."""
 import xml.etree.ElementTree as ET
-from zipfile import ZipFile
 import re
 
 APP = 'de.craftos.craftos_mobile'
@@ -26,20 +25,31 @@ def manifests(base, app, test):
     require(runner in list(probe) and runner.get(NS+'name') == RUNNER)
     require(runner.get(NS+'targetPackage') == APP and NS+'targetProcesses' not in runner.attrib)
 
-    def permissions(root):
-        return sorted((e.tag, sorted(e.items())) for e in root.iter() if 'permission' in e.tag)
-    require(permissions(old) == permissions(new))
+    def normalized(e):
+        return (e.tag, sorted(e.items()), (e.text or '').strip(), (e.tail or '').strip(),
+                [normalized(child) for child in e])
+    require(normalized(old) == normalized(new))
     require(any(e.get(NS+'name') == 'android.permission.INTERNET' for e in new.findall('uses-permission')))
-    require(not permissions(probe))
+    require(not any('permission' in e.tag for e in probe.iter()))
 
 
-def dex(apk, expected):
-    with ZipFile(apk) as z:
-        files = [n for n in z.namelist() if re.fullmatch(r'classes(?:[1-9][0-9]*)?\.dex', n)]
-        require(files)
-        for name in ('ProfileFiles359', 'OfflineProfileFiles'):
-            prefix = ('L' + APP.replace('.', '/') + '/' + name).encode()
-            require(any(prefix in z.read(f) for f in files) == expected)
+def dex(report, expected):
+    # apkanalyzer dex packages --defined-only: type, state, counts, size, name.
+    classes = []
+    for line in report.splitlines():
+        row = line.split(maxsplit=5)
+        require(len(row) == 6 and row[0] in ('P', 'C', 'M', 'F') and row[1] == 'd')
+        require(all(n.isdecimal() for n in row[2:5]))
+        if row[0] == 'C':
+            require(not re.search(r'\s', row[5]))
+            classes.append(row[5])
+    require(classes and len(classes) == len(set(classes)))
+    for name in (RUNNER, APP+'.OfflineProfileFiles'):
+        require((name in classes) == expected)
+        if not expected:
+            require(not any(c.startswith(name+'$') for c in classes))
+    if not expected:
+        require(APP+'.MainActivity' in classes)
 
 
 def instrumentation(output):

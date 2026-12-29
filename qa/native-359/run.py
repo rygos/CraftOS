@@ -1,6 +1,6 @@
 """One disposable hosted job. No entry point for a user-selected device."""
 import contextlib, hashlib, json, os, platform, re, shutil, signal, socket
-import subprocess as sp
+from session import baseline, call, child, quiet
 import sys, tempfile, time, uuid
 from pathlib import Path
 
@@ -17,12 +17,6 @@ ENV = os.environ
 
 def stage(name):
     print(name, flush=True)
-
-
-def call(*args, cwd=None, limit=45, data=b''):
-    p = sp.run(args, cwd=cwd, input=data, stdout=sp.PIPE, stderr=sp.DEVNULL, timeout=limit)
-    require(p.returncode == 0)
-    return p.stdout.decode().strip()
 
 
 def digest(path, algorithm='sha256'):
@@ -87,7 +81,8 @@ def android_sdk(tmp):
                ANDROID_EMULATOR_HOME=str(avd.parent), GRADLE_USER_HOME=str(tmp/'gradle'),
                PATH=f"{sdk}/cmdline-tools/24.0/bin:{sdk}/platform-tools:{sdk}/emulator:{ENV['PATH']}")
     (tmp/'gradle').mkdir()
-    (tmp/'gradle/gradle.properties').write_text('android.builder.sdkDownload=false\norg.gradle.daemon=false\n')
+    (tmp/'gradle/gradle.properties').write_text('android.builder.sdkDownload=false\norg.gradle.daemon=false\n'
+                                              'kotlin.compiler.execution.strategy=in-process\n')
     if not Path('/usr/lib/x86_64-linux-gnu/libpulse.so.0').exists():
         stage('Setup: Ubuntu audio libraries in scratch')
         call('apt-get', 'download', 'libpulse0', 'libasyncns0', 'libwrap0', cwd=tmp, limit=90)
@@ -125,24 +120,8 @@ def apk(tmp, ref):
     return mobile/'build/app/outputs/flutter-apk/app-debug.apk'
 
 
-@contextlib.contextmanager
-def child(*args):
-    p = sp.Popen(args, stdout=sp.DEVNULL, stderr=sp.DEVNULL, stdin=sp.DEVNULL, start_new_session=True)
-    try:
-        yield p
-    finally:
-        if p.poll() is None:
-            p.terminate()
-            try:
-                p.wait(20)
-            except sp.TimeoutExpired:
-                p.kill()
-                p.wait(10)
-        require(p.poll() is not None)
-
-
 def descriptors(p):
-    require(p.poll() is None)
+    require(os.getpgid(p.pid) == os.getsid(p.pid) == p.pid)
     result = set()
     for fd in Path(f'/proc/{p.pid}/fd').iterdir():
         with contextlib.suppress(FileNotFoundError):
@@ -150,17 +129,38 @@ def descriptors(p):
     return result
 
 
-def listens(fds, port):
-    for table in ('tcp', 'tcp6'):
+def listeners(port):
+    for table, loopback in [('tcp', '0100007F'), ('tcp6', '00000000000000000000000001000000')]:
         for row in Path('/proc/net', table).read_text().splitlines()[1:]:
             fields = row.split()
-            if (fields[3] == '0A' and int(fields[1].split(':')[1], 16) == port
-                    and 'socket:[' + fields[9] + ']' in fds):
-                return True
-    return False
+            address, number = fields[1].split(':')
+            if fields[3] == '0A' and int(number, 16) == port:
+                require(address == loopback and int(fields[9]) > 0)
+                yield 'socket:[' + fields[9] + ']'
+
+
+def listens(fds, port):
+    sockets = set(listeners(port))
+    return bool(sockets) and sockets <= fds
+
+
+def free_ports():
+    for port in (5037, 5554, 5555):
+        require(not list(listeners(port)))
+        with socket.socket() as sock:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(('127.0.0.1', port))
 
 
 def android(tmp):
+    free_ports()
+    try:
+        android_probe(tmp)
+    finally:
+        free_ports()
+
+
+def android_probe(tmp):
     avd = android_sdk(tmp)
     name = 'craftos359_' + uuid.uuid4().hex
     folder = avd/(name+'.avd')
@@ -170,10 +170,8 @@ def android(tmp):
     require(call('emulator', '-list-avds') == name)
     require('KVM' in call('emulator', '-accel-check'))
     stage('Setup: exclusive ADB and KVM')
-    for port in [5037, 5554, 5555]:
-        with socket.socket() as sock:
-            sock.bind(('127.0.0.1', port))
-    with child('adb', 'nodaemon', 'server') as server:
+    free_ports()
+    with child('adb', '-L', 'tcp:127.0.0.1:5037', 'nodaemon', 'server') as server:
         for _ in range(50):
             if listens(descriptors(server), 5037):
                 break
@@ -181,7 +179,7 @@ def android(tmp):
 
         def adb(*args, limit=30):
             require(listens(descriptors(server), 5037))
-            return call('adb', '-s', SERIAL, *args, limit=limit)
+            return call('adb', '-H', '127.0.0.1', '-P', '5037', '-s', SERIAL, *args, limit=limit)
 
         require(adb('devices') == 'List of devices attached')
         old = apk(tmp, BASE)
@@ -191,9 +189,10 @@ def android(tmp):
              cwd=tmp/PRODUCT/'apps/mobile/android', limit=540)
         test = tmp/PRODUCT/'apps/mobile/build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk'
         stage('Evidence: APK packages, permissions, instrumentation and DEX')
-        manifests(*(call('apkanalyzer', 'manifest', 'print', f) for f in (old, app, test)))
-        dex(app, False)
-        dex(test, True)
+        analyzer = tmp/'sdk/cmdline-tools/24.0/bin/apkanalyzer'
+        manifests(*(call(analyzer, 'manifest', 'print', f) for f in (old, app, test)))
+        for apk_file, expected in [(app, False), (test, True)]:
+            dex(call(analyzer, 'dex', 'packages', '--defined-only', apk_file, limit=120), expected)
         require(adb('devices') == 'List of devices attached')
         with child('emulator', '-avd', name, '-port', '5554', '-no-audio', '-no-window', '-no-metrics',
                    '-no-snapshot', '-no-boot-anim', '-accel', 'on', '-gpu', 'swiftshader',
@@ -228,7 +227,6 @@ def android(tmp):
             instrumentation(adb('shell', 'am', 'instrument', '-w', '-e', 'disposable', '359',
                                 TEST+'/'+RUNNER, limit=120))
             owned()
-    stage('Android fixture passed and owned processes reaped')
 
 
 def ios(tmp):
@@ -244,50 +242,83 @@ def ios(tmp):
         return call('xcrun', 'simctl', *args, limit=limit)
 
     def devices():
-        return {d['udid']: (r, d) for r, group in json.loads(
-            sim('list', 'devices', '-j'))['devices'].items() for d in group}
+        inventory = {}
+        seen = set()
+        for r, group in json.loads(sim('list', 'devices', '-j'))['devices'].items():
+            for d in group:
+                uid = uuid.UUID(d['udid'])
+                require(uid not in seen)
+                seen.add(uid)
+                inventory[d['udid']] = (r, d)
+        return inventory
 
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 5180))
     stage('Setup: create exclusive simulator')
     before = devices()
     require(all(d['name'] != SIM for _, d in before.values()))
-    device = sim('create', SIM, model, runtime)
-    require(str(uuid.UUID(device)).upper() == device and device not in before)
+    device = None
+    workers = None
 
-    def owned():
-        r, d = devices()[device]
+    def owned(uid):
+        r, d = devices()[uid]
         require(r == runtime and d['name'] == SIM and d['deviceTypeIdentifier'] == model)
         return d['state']
 
     try:
-        require(owned() == 'Shutdown')
+        created = sim('create', SIM, model, runtime)
+        require(str(uuid.UUID(created)).upper() == created and created not in before)
+        require(set(devices()) == set(before) | {created})
+        require(owned(created) == 'Shutdown')
+        device = created
         sim('bootstatus', device, '-b', limit=600)
-        require(owned() == 'Booted')
+        require(owned(device) == 'Booted')
         apps = json.loads(call('plutil', '-convert', 'json', '-o', '-', '-',
                               data=sim('listapps', device).encode()))
         require(not any(n.startswith('de.craftos.') for n in apps))
         result = tmp/'359.xcresult'
         stage('Test: ProfileFiles359.noCreationOrRepair with real simulator attributes')
-        require(owned() == 'Booted')
+        require(owned(device) == 'Booted')
+        workers = baseline()
         call('xcodebuild', 'test', '-workspace', 'Runner.xcworkspace', '-scheme', 'Runner',
              '-configuration', 'Debug', '-destination', 'platform=iOS Simulator,id='+device,
              '-only-testing:RunnerTests/ProfileFiles359', '-parallel-testing-enabled', 'NO',
              '-derivedDataPath', tmp/'DerivedData', '-resultBundlePath', result, 'CODE_SIGNING_ALLOWED=NO', cwd=mobile/'ios', limit=840)
         stage('Evidence: xcresult identity, execution and counts')
-        require(owned() == 'Booted')
+        require(owned(device) == 'Booted')
         xcresult(*(json.loads(call('xcrun', 'xcresulttool', 'get', 'test-results', kind,
                                    '--path', result)) for kind in ('summary', 'tests')), device)
     finally:
-        if owned() != 'Shutdown':
-            sim('shutdown', device)
-        require(owned() == 'Shutdown')
-        sim('delete', device)
-        require(device not in devices())
-    stage('Simulator fixture passed and owned UUID removed')
+        if device is None:
+            # Lost stdout or an unverified identity cannot authorize deletion.
+            require(set(devices()) == set(before))
+            raise RuntimeError('simulator creation unconfirmed')
+        # Keep failures chained. Worker uncertainty fails QA but cannot skip teardown.
+        try:
+            if workers is not None:
+                quiet(workers)
+        finally:
+            try:
+                if owned(device) != 'Shutdown':
+                    sim('shutdown', device)
+                require(owned(device) == 'Shutdown')
+                sim('delete', device)
+            finally:
+                if workers is not None:
+                    quiet(workers)
+                require(set(devices()) == set(before))
+
+
+def check_event(event):
+    require(event['created'] is True and event['forced'] is False and event['deleted'] is False)
+    require(event['repository']['private'] is False and event['after'] == ENV['GITHUB_SHA'])
+    require(event['before'] == '0'*40 and event['repository']['visibility'] == 'public')
+    require(event['repository']['full_name'] == 'rygos/CraftOS' and event['ref'] == ENV['GITHUB_REF'])
+    require(re.fullmatch('[0-9a-f]{40}', event['after']) and event['after'] != event['before'])
 
 
 def main():
+    original = baseline()
     linux = platform.system() == 'Linux'
     require(platform.machine() == 'x86_64' and platform.system() in ('Linux', 'Darwin'))
     require(sys.flags.optimize == 0 and sys.version_info >= (3, 11))
@@ -295,9 +326,7 @@ def main():
     require(ENV['GITHUB_REPOSITORY'] == 'rygos/CraftOS' and ENV['GITHUB_EVENT_NAME'] == 'push')
     require(ENV['GITHUB_WORKFLOW_REF'] == 'rygos/CraftOS/.github/workflows/native-profile-359-f236d80.yml@' + ENV['GITHUB_REF'])
     require(ENV['GITHUB_REF'] == 'refs/heads/test/native-profile-359-f236d80-once')
-    event = json.loads(Path(ENV['GITHUB_EVENT_PATH']).read_text())
-    require(event['created'] is True and event['forced'] is False and event['deleted'] is False)
-    require(event['repository']['private'] is False and event['after'] == ENV['GITHUB_SHA'])
+    check_event(json.loads(Path(ENV['GITHUB_EVENT_PATH']).read_text()))
     require(ENV['GITHUB_RUN_ATTEMPT'] == ENV['GITHUB_RUN_NUMBER'] == '1')
     require(call('git', 'rev-parse', 'HEAD') == ENV['GITHUB_SHA'])
     require(not any(ENV.get(k) for k in ('ADB_SERVER_SOCKET', 'ANDROID_SERIAL', 'ANDROID_ADB_SERVER_PORT',
@@ -309,6 +338,8 @@ def main():
     else:
         require(ENV['RUNNER_OS'] == 'macOS' and platform.mac_ver()[0].startswith('15.'))
         stage('Preflight: Xcode 16.4 and iOS 18.5')
+        ENV['DEVELOPER_DIR'] = '/Applications/Xcode_16.4.app/Contents/Developer'
+        require(Path(ENV['DEVELOPER_DIR']).is_dir())
         require(call('xcodebuild', '-version').splitlines() == ['Xcode 16.4', 'Build version 16F6'])
         require(call('xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version') == '18.5')
     os.umask(0o077)
@@ -317,7 +348,8 @@ def main():
         setup(tmp, linux)
         (android if linux else ios)(tmp)
     require(not tmp.exists())
-    stage('PASS: scratch removed')
+    quiet(original)
+    stage('PASS: native fixture, teardown and scratch verified')
 
 
 if __name__ == '__main__':
