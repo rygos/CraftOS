@@ -2,7 +2,7 @@ using static CraftOS.Quality.QualityCaseV1;
 
 namespace CraftOS.Quality.Fixtures;
 
-// Compiled only by a separately reviewed, package-free scratch harness.
+// Shared by the unit test and the package-free scratch entry point.
 // Fixed test names and result markers; no real records, payload or logs.
 internal static class QualityCaseV1Fixture
 {
@@ -640,7 +640,7 @@ internal static class QualityCaseV1Fixture
         }
     }
 
-    public static int Main()
+    internal static int RunAll(Action<string> writeLine)
     {
         (string Name, Action Run)[] cases =
         [
@@ -677,15 +677,15 @@ internal static class QualityCaseV1Fixture
             try
             {
                 test.Run();
-                Console.WriteLine("PASS " + test.Name);
+                writeLine("PASS " + test.Name);
             }
             catch
             {
                 failed++;
-                Console.WriteLine("FAIL " + test.Name);
+                writeLine("FAIL " + test.Name);
             }
         }
-        Console.WriteLine($"Results: {cases.Length - failed}/{cases.Length} passed");
+        writeLine($"Results: {cases.Length - failed}/{cases.Length} passed");
         return failed == 0 ? 0 : 1;
     }
 }
