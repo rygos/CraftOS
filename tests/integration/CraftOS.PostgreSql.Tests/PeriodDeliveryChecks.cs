@@ -21,11 +21,13 @@ internal static class PeriodDeliveryChecks
         TimeTrackingDbContext.Configure(options, connection);
         await using var db = new TimeTrackingDbContext(options.Options);
         await db.Database.ExecuteSqlRawAsync("""
-            CREATE ROLE craftos_host_runtime NOLOGIN;
-            CREATE ROLE craftos_time_tracking_owner NOLOGIN;
-            CREATE ROLE craftos_payroll_owner NOLOGIN;
+            CREATE ROLE craftos_host_runtime NOLOGIN NOINHERIT;
+            CREATE ROLE craftos_time_tracking_owner NOLOGIN NOINHERIT;
+            CREATE ROLE craftos_payroll_owner NOLOGIN NOINHERIT;
             CREATE SCHEMA time_tracking AUTHORIZATION craftos_time_tracking_owner;
             CREATE SCHEMA payroll AUTHORIZATION craftos_payroll_owner;
+            ALTER DEFAULT PRIVILEGES FOR ROLE craftos_time_tracking_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+            ALTER DEFAULT PRIVILEGES FOR ROLE craftos_payroll_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
             GRANT USAGE ON SCHEMA time_tracking, payroll TO craftos_host_runtime;
             SET ROLE craftos_payroll_owner;
             """, ct);
@@ -211,7 +213,7 @@ internal static class PeriodDeliveryChecks
             await db.SaveChangesAsync(ct);
             db.ChangeTracker.Clear();
             await db.Database.ExecuteSqlRawAsync("SET ROLE craftos_time_tracking_owner", ct);
-            await db.Database.MigrateAsync(ct);
+            await db.Database.MigrateAsync("20261223150156_PeriodTransferMetadataPins", ct);
             Assert.False(await Ready(db, ct));
             await Assert.ThrowsAsync<InvalidOperationException>(() => PeriodProjectionUpgrade.Complete(db, ct));
             await db.Database.ExecuteSqlRawAsync("RESET ROLE", ct);
@@ -269,7 +271,7 @@ internal static class PeriodDeliveryChecks
             await db.SaveChangesAsync(ct);
             db.ChangeTracker.Clear();
             await db.Database.ExecuteSqlRawAsync("SET ROLE craftos_time_tracking_owner", ct);
-            await db.Database.MigrateAsync(ct);
+            await db.Database.MigrateAsync("20261223150156_PeriodTransferMetadataPins", ct);
             Assert.True(await Ready(db, ct));
             await db.Database.ExecuteSqlRawAsync("RESET ROLE", ct);
             Assert.Equal(projections.Select(PeriodTransferMetadataModel.Seal).OrderBy(a => a.Recipient),

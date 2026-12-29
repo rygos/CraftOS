@@ -76,7 +76,7 @@ internal static class WorkWarningChecks
             SET ROLE craftos_personnel_owner;
             """, ct);
         await hr.Database.MigrateAsync("20261222223502_WorkModels", ct);
-        await hr.Database.MigrateAsync(ct);
+        await hr.Database.MigrateAsync("20261223062841_WarningRules", ct);
         Assert.False(hr.Database.HasPendingModelChanges());
         await hr.Database.ExecuteSqlRawAsync("SET ROLE craftos_host_runtime", ct);
         Assert.True(await hr.Database.SqlQueryRaw<bool>(

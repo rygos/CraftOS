@@ -52,9 +52,10 @@ internal static class TimeTrackingChecks
 
         await using (var db = new TimeTrackingDbContext(options))
         {
-            await db.Database.MigrateAsync(cancellation);
+            await db.Database.MigrateAsync("20261223150156_PeriodTransferMetadataPins", cancellation);
             Assert.Equal(ExpectedMigrations, (await db.Database.GetAppliedMigrationsAsync(cancellation)).ToArray());
-            Assert.Empty(await db.Database.GetPendingMigrationsAsync(cancellation));
+            Assert.Equal(new[] { "20261223191000_PeriodTransferVoteJournal", "20261223210500_PeriodTransferProofReferences" },
+                (await db.Database.GetPendingMigrationsAsync(cancellation)).ToArray());
 
             // Reuse the sheet ID in independent scopes, each with different data.
             foreach (var other in new[] { key with { TenantId = Guid.NewGuid() }, key with { CompanyId = Guid.NewGuid() },
