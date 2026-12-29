@@ -10,7 +10,7 @@ using Xunit;
 
 namespace CraftOS.PostgreSql.Tests;
 
-public sealed class ReferenceMigrationTests
+public sealed partial class ReferenceMigrationTests
 {
     // Same immutable image as the P00-06 dev stack (infrastructure/docker/compose.dev.yaml).
     private const string Image = "docker.io/library/postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328";
@@ -228,7 +228,7 @@ public sealed class ReferenceMigrationTests
         return (endpoint, run);
     }
 
-    private static PostgreSqlContainer CreateContainer()
+    private static PostgreSqlContainer CreateContainer(bool privateProof = false)
     {
         var (endpoint, run) = PodmanEndpoint();
         return new PostgreSqlBuilder(Image)
@@ -244,6 +244,9 @@ public sealed class ReferenceMigrationTests
                 parameters.User = "postgres";
                 // Keep PostgreSQL's durability defaults instead of the module's speed options.
                 parameters.Cmd = ["postgres", "-c", "statement_timeout=10000"];
+                if (privateProof)
+                    parameters.Cmd = ["postgres", "-c", "statement_timeout=10000", "-c", "log_error_verbosity=terse",
+                        "-c", "log_min_error_statement=panic", "-c", "log_parameter_max_length_on_error=0"];
                 var host = parameters.HostConfig ?? throw new InvalidOperationException("Missing container host configuration.");
                 host.PublishAllPorts = false;
                 host.PortBindings.Clear();
