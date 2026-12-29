@@ -22,5 +22,7 @@ die lokale Lesbarkeit derselben Generation gemeinsam nachweisen. Auch dann
 benötigt der Abschluss eine eigene Freigabe.
 
 Die [synthetischen Tests](../../apps/mobile/test/order_package_metadata_test.dart)
-nutzen die V1-Bytes aus `OfflineOrderPacketTests` und prüfen auch semantisch
-ungültige Pakete mit jeweils passendem Hash. Sie benötigen kein Geräteprofil.
+nutzen die V1-Bytes aus `OfflineOrderPacketTests` mit und ohne Team und
+prüfen auch semantisch ungültige Pakete mit jeweils passendem Hash. Sie
+benötigen kein Geräteprofil. Der Prüfvertrag gilt für die native mobile
+Dart-Laufzeit; ein Web-Build benötigt eine eigene numerische Wire-Prüfung.
