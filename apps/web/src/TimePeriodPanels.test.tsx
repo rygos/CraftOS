@@ -22,7 +22,9 @@ test('only the last completed Berlin month is suggested across a year and both D
   expect(periodPath('betrieb', '2027-10')).toBe('/time-tracking/companies/betrieb/me/periods/2027-10');
   expect(periodPath('betrieb')).toBe('/time-tracking/companies/betrieb/periods');
   expect(withdrawalPath('betrieb', 'antrag')).toBe('/time-tracking/companies/betrieb/me/periods/antrag/withdraw');
-  expect(renderToStaticMarkup(<OwnPeriodPanel {...controls} />)).not.toContain('Monat einreichen');
+  const own = renderToStaticMarkup(<OwnPeriodPanel {...controls} />);
+  expect(own).not.toContain('Monat einreichen');
+  expect(own).toContain('Hilfe: Monatsstand und Einreichung');
 });
 
 test('a readable snapshot displays offsets and exact durations with no decision for a reader', () => {
@@ -34,6 +36,7 @@ test('a readable snapshot displays offsets and exact durations with no decision 
   expect(html).toContain('02:30 UTC+02:00');
   expect(html).toContain('02:30:00,0000001 UTC+01:00');
   expect(html).not.toContain('Entscheidung speichern');
+  expect(html).not.toContain('Hilfe: Entscheidung über Monatszeiten');
   expect(html).not.toContain('Monatsantrag zurücknehmen');
 });
 
@@ -44,6 +47,7 @@ test('a reviewed zero successor explains why its previous approval is still refe
   expect(html).toContain('In diesem Folgestand entfallen alle Zeitabschnitte.');
   expect(html).toContain('freigabe-id');
   expect(html).toContain('Genehmigen');
+  expect(html).toContain('Hilfe: Entscheidung über Monatszeiten');
 });
 
 test('outdated submissions allow only rejection and pagination stays available', () => {
