@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:craftos_mobile/auth/personal_online_page.dart';
+import 'package:craftos_mobile/auth/own_device_profiles_page.dart';
 import 'package:craftos_mobile/auth/personal_session.dart';
 import 'package:craftos_mobile/main.dart';
 import 'package:craftos_mobile/system_connection.dart';
@@ -36,6 +37,11 @@ class Fixture {
   bool sparse = false, rejectLogin = false;
   List<String>? rawTypes;
   String? orderNumber;
+  Map<String, Object?>? devicesReply;
+  final deviceMethods = <String>[];
+  final deviceQueries = <String?>[];
+  final deviceHasQuery = <bool>[];
+  Completer<void>? deviceFinished;
   Duration lifetime = const Duration(minutes: 30);
   Completer<void>? arrived, release;
   Completer<void>? logoutArrived, logoutRelease;
@@ -106,6 +112,7 @@ class Fixture {
 
   Future<void> _handle(HttpRequest request) async {
     final path = request.uri.path;
+    Completer<void>? finished;
     paths.add(path);
     final response = request.response;
     response.headers.contentType = ContentType.json;
@@ -223,6 +230,16 @@ class Fixture {
             if (labels) 'site': {'name': 'Heizraum West', 'revision': 9},
           }),
         );
+      } else if (path == '/api/v1/tenants/${id(4)}/identity/companies/${id(6)}/offline-access') {
+        deviceMethods.add(request.method);
+        deviceQueries.add(request.uri.queryParameters['after']);
+        deviceHasQuery.add(request.uri.hasQuery);
+        // Keep this response independent of a newer in-flight request.
+        final body = jsonEncode(devicesReply);
+        finished = deviceFinished;
+        arrived?.complete();
+        await release?.future;
+        response.write(body);
       } else if (path.contains('/mobile-orders')) {
         arrived?.complete();
         await release?.future;
@@ -252,11 +269,396 @@ class Fixture {
       completedPaths.add(path);
     } catch (_) {
       /* canceled test request */
+    } finally {
+      finished?.complete();
     }
   }
 }
 
+Map<String, Object?> deviceReply(List<int> devices, {String? next,
+    int account = 10, int membership = 11, int company = 6, int session = 8,
+    String state = 'active', String observed = '2026-12-01T10:00:00Z'}) => {
+  'scope': {'tenantId': id(4), 'companyId': id(company), 'userId': id(account),
+    'membershipId': id(membership), 'sessionId': id(session)},
+  'hours': 72,
+  'serverTime': observed,
+  'devices': [
+    for (final device in devices)
+      {'deviceId': id(device), 'revision': 1,
+        'recordedAt': '2026-12-01T09:00:00Z',
+        'expiresAt': state == 'revoked' ? null : '2026-12-04T09:00:00Z',
+        'state': state},
+  ],
+  'next': next,
+};
+
 void main() {
+  test('own device directory is GET only, exact selected scope and bounded cursor', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        final session = await fixture.login();
+        try {
+          await session.tenants();
+          await session.companies(id(4));
+          session.selectCompany(id(6));
+          final denied = throwsA(isA<PersonalSessionException>());
+          Future<OwnDeviceProfilePage> loadFirst(OrderRequest request) {
+            fixture.devicesReply = deviceReply(
+              List.generate(25, (i) => i + 20), next: id(44),
+            );
+            return session.ownDeviceProfiles(cancellation: request);
+          }
+
+          void expectRetired(OwnDeviceProfilePage page) {
+            expect(page.isCurrent, isFalse);
+            expect(page.count, 0);
+            expect(page.hasNext, isFalse);
+            expect(page.displayAt(0), isNull);
+            expect(page.observedAt, isNull);
+          }
+
+          final first = await loadFirst(OrderRequest());
+          expect(first.count, 25);
+          expect(first.observedAt, DateTime.utc(2026, 12, 1, 10));
+          expect(first.displayAt(0)?.device, id(20));
+          expect(first.hasNext, isTrue);
+          fixture.devicesReply = deviceReply([45], account: 12);
+          await expectLater(session.ownDeviceProfiles(previous: first,
+              cancellation: OrderRequest()), throwsA(isA<PersonalSessionException>()));
+          expectRetired(first);
+          await expectLater(session.ownDeviceProfiles(previous: first,
+              cancellation: OrderRequest()), denied);
+          final retry = await loadFirst(OrderRequest());
+          fixture.devicesReply = deviceReply([44]);
+          await expectLater(session.ownDeviceProfiles(previous: retry,
+              cancellation: OrderRequest()), throwsA(isA<PersonalSessionException>()));
+          expectRetired(retry);
+
+          final token = OrderRequest();
+          final current = await loadFirst(token);
+          await expectLater(session.ownDeviceProfiles(cancellation: token), denied);
+          await expectLater(session.ownDeviceProfiles(previous: current,
+              cancellation: token), denied);
+          expect(current.hasNext, isTrue);
+          fixture.devicesReply = deviceReply([45]);
+          final loading = session.ownDeviceProfiles(previous: current,
+              cancellation: OrderRequest());
+          expectRetired(current);
+          final second = await loading;
+          expectRetired(current);
+          await expectLater(session.ownDeviceProfiles(previous: current,
+              cancellation: OrderRequest()), denied);
+          await expectLater(session.ownDeviceProfiles(cancellation: token), denied);
+          expect(second.displayAt(0)?.device, id(45));
+          expect(second.hasNext, isFalse);
+          final reloaded = await loadFirst(OrderRequest());
+          expectRetired(second);
+          expect(reloaded.count, 25);
+          expect(fixture.deviceMethods, everyElement('GET'));
+          expect(fixture.deviceQueries, [
+            null, id(44), null, id(44), null, id(44), null,
+          ]);
+          session.selectCompany(id(6));
+          expectRetired(reloaded);
+          expect(first.count, 0);
+          expect(first.observedAt, isNull);
+          expect(second.displayAt(0), isNull);
+          await expectLater(session.ownDeviceProfiles(previous: first,
+              cancellation: OrderRequest()), throwsA(isA<PersonalSessionException>()));
+        } finally {
+          await session.logout();
+        }
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test('device reply rejects foreign scope/session, duplicate IDs and invalid cursor', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        final session = await fixture.login();
+        try {
+          await session.tenants();
+          await session.companies(id(4));
+          session.selectCompany(id(6));
+          for (final reply in [
+            deviceReply([20], company: 7),
+            deviceReply([20], session: 9),
+            deviceReply([20, 20]),
+            deviceReply([20], next: id(20)),
+            deviceReply([], account: 0),
+            deviceReply([], membership: 0),
+            deviceReply([])..['extra'] = true,
+            deviceReply([])..['serverTime'] = '2026-12-01T10:00:00.0000001Z',
+            deviceReply([])..['hours'] = 721,
+            deviceReply([])..['devices'] = [{'deviceId': id(20)}],
+            deviceReply(List.generate(26, (i) => i + 20)),
+          ]) {
+            fixture.devicesReply = reply;
+            await expectLater(session.ownDeviceProfiles(cancellation: OrderRequest()),
+                throwsA(isA<PersonalSessionException>()));
+          }
+          fixture.devicesReply = deviceReply([]);
+          final empty = await session.ownDeviceProfiles(cancellation: OrderRequest());
+          expect(empty.count, 0);
+          expect(empty.hasNext, isFalse);
+          fixture.devicesReply = deviceReply([20]);
+          fixture.arrived = Completer<void>();
+          fixture.release = Completer<void>();
+          final pending = session.ownDeviceProfiles(cancellation: OrderRequest());
+          final denied = expectLater(pending, throwsA(isA<PersonalSessionException>()));
+          await fixture.arrived!.future;
+          session.selectCompany(id(6));
+          fixture.release!.complete();
+          await denied;
+          expect(empty.isCurrent, isFalse);
+          expect(fixture.deviceMethods, everyElement('GET'));
+        } finally {
+          await session.logout();
+        }
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test('directory keeps its owner on reload and rejects shared in-flight GETs', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        final session = await fixture.login();
+        try {
+          final denied = throwsA(isA<PersonalSessionException>());
+          await expectLater(
+            session.ownDeviceProfiles(cancellation: OrderRequest()),
+            denied,
+          );
+          await session.tenants();
+          await session.companies(id(4));
+          final orders = session.selectCompany(id(6));
+          final request = OrderRequest();
+          fixture.devicesReply = deviceReply([20]);
+          fixture.arrived = Completer<void>();
+          fixture.release = Completer<void>();
+          final pending = session.ownDeviceProfiles(cancellation: request);
+          await fixture.arrived!.future.timeout(const Duration(seconds: 5));
+          try {
+            await expectLater(orders.transport.get(orders.list(), request), denied);
+            await expectLater(session.ownDeviceProfiles(cancellation: request), denied);
+            await expectLater(session.ownDeviceProfiles(cancellation: OrderRequest()), denied);
+            expect(fixture.paths.where((path) => path.endsWith('/mobile-orders')), isEmpty);
+          } finally {
+            fixture.release!.complete();
+          }
+          final page = await pending;
+          fixture.arrived = null;
+          fixture.release = null;
+          expect(page.count, 1);
+          request.cancel();
+          expect(page.displayAt(0), isNull);
+          expect(page.observedAt, isNull);
+          for (final changed in [
+            deviceReply([21], membership: 12),
+            deviceReply([21], account: 12),
+          ]) {
+            fixture.devicesReply = changed;
+            await expectLater(
+              session.ownDeviceProfiles(cancellation: OrderRequest()),
+              denied,
+            );
+          }
+          expect(fixture.deviceMethods, ['GET', 'GET', 'GET']);
+          expect(fixture.deviceHasQuery, [false, false, false]);
+        } finally {
+          await session.logout();
+        }
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test('a held canceled directory read cannot block or replace a fresh page', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        final session = await fixture.login();
+        final release = Completer<void>();
+        final finished = Completer<void>();
+        try {
+          await session.tenants();
+          await session.companies(id(4));
+          session.selectCompany(id(6));
+          fixture.devicesReply = deviceReply([20]);
+          fixture.arrived = Completer<void>();
+          fixture.release = release;
+          fixture.deviceFinished = finished;
+          final token = OrderRequest();
+          final denied = expectLater(session.ownDeviceProfiles(cancellation: token),
+              throwsA(isA<PersonalSessionException>()));
+          await fixture.arrived!.future.timeout(const Duration(seconds: 5));
+          fixture.arrived = null;
+          fixture.release = null;
+          fixture.deviceFinished = null;
+          fixture.devicesReply = deviceReply([21]);
+          token.cancel();
+          final fresh = await session.ownDeviceProfiles(cancellation: OrderRequest());
+          expect(fresh.displayAt(0)?.device, id(21));
+          expect(finished.isCompleted, isFalse);
+          release.complete();
+          await finished.future.timeout(const Duration(seconds: 5));
+          await denied;
+          expect(fresh.displayAt(0)?.device, id(21));
+          expect(fixture.deviceMethods, ['GET', 'GET']);
+        } finally {
+          if (!release.isCompleted) release.complete();
+          await session.logout();
+        }
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test('directory state must match the server observation, including rollback', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        final session = await fixture.login();
+        try {
+          await session.tenants();
+          await session.companies(id(4));
+          session.selectCompany(id(6));
+          const before = '2026-12-01T08:59:59.999999Z';
+          const issued = '2026-12-01T09:00:00Z';
+          const expires = '2026-12-04T09:00:00Z';
+          const after = '2026-12-04T09:00:00.000001Z';
+          Future<OwnDeviceProfilePage> read(String state, String observed) {
+            fixture.devicesReply = deviceReply([20], state: state, observed: observed);
+            return session.ownDeviceProfiles(cancellation: OrderRequest());
+          }
+
+          for (final (state, time) in [
+            ('active', issued),
+            ('expired', expires),
+            ('reauthorization-required', before),
+            ('revoked', after),
+          ]) {
+            final page = await read(state, time);
+            expect(page.displayAt(0)?.state, state);
+            expect(page.observedAt, DateTime.parse(time));
+          }
+          for (final (state, time) in [
+            ('active', before),
+            ('active', expires),
+            ('expired', issued),
+            ('reauthorization-required', expires),
+            ('reauthorization-required', after),
+          ]) {
+            final page = await read('active', issued);
+            expect(page.count, 1);
+            await expectLater(read(state, time), throwsA(isA<PersonalSessionException>()));
+            expect(page.isCurrent, isFalse);
+            expect(page.displayAt(0), isNull);
+          }
+          fixture.devicesReply = deviceReply([21], membership: 12);
+          await expectLater(session.ownDeviceProfiles(cancellation: OrderRequest()),
+              throwsA(isA<PersonalSessionException>()));
+        } finally {
+          await session.logout();
+        }
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test('observed device page is invalidated on actual 401', () async {
+    final fixture = await Fixture.create();
+    try {
+      await fixture.trusted(() async {
+        final session = await fixture.login();
+        try {
+          await session.tenants();
+          await session.companies(id(4));
+          session.selectCompany(id(6));
+          fixture.devicesReply = deviceReply([20]);
+          final observed = await session.ownDeviceProfiles(cancellation: OrderRequest());
+          expect(observed.displayAt(0)?.device, id(20));
+          fixture.unauthorized = true;
+          await expectLater(session.ownDeviceProfiles(cancellation: OrderRequest()),
+              throwsA(isA<PersonalSessionException>()));
+          expect(session.isValid, isFalse);
+          expect(observed.displayAt(0), isNull);
+          expect(observed.observedAt, isNull);
+          expect(observed.count, 0);
+          expect(fixture.paths.last,
+              '/api/v1/tenants/${id(4)}/identity/companies/${id(6)}/offline-access');
+        } finally {
+          await session.logout();
+        }
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  testWidgets('explicit device row selection is only a server observation', (tester) async {
+    final fixture = (await tester.runAsync(Fixture.create))!;
+    try {
+      await fixture.trusted(() async {
+        final session = (await tester.runAsync(() async {
+          final session = await fixture.login();
+          await session.tenants();
+          await session.companies(id(4));
+          session.selectCompany(id(6));
+          return session;
+        }))!;
+        try {
+          fixture.devicesReply = deviceReply([20]);
+          await tester.pumpWidget(MaterialApp(
+            home: Scaffold(body: OwnDeviceProfilesPage(session: session)),
+          ));
+          expect(fixture.deviceMethods, isEmpty);
+          await tester.runAsync(() async {
+            await tester.tap(find.text('Geräteprofile laden'));
+          });
+          final row = find.textContaining(id(20));
+          final deadline = DateTime.now().add(const Duration(seconds: 5));
+          while (row.evaluate().isEmpty) {
+            if (DateTime.now().isAfter(deadline)) {
+              throw StateError('Expected actual TLS device directory');
+            }
+            await tester.runAsync(() async {
+              await Future<void>.delayed(const Duration(milliseconds: 20));
+            });
+            await tester.pump();
+          }
+          await tester.tap(row);
+          await tester.pump();
+          expect(find.textContaining('Lokaler Schlüssel nicht geprüft'), findsOneWidget);
+          expect(find.textContaining('Beim Laden serverseitig aktiv'), findsOneWidget);
+          expect(find.textContaining('Serverstand (UTC): 2026-12-01T10:00:00.000Z'), findsOneWidget);
+          expect(find.textContaining('Gemeldeter Ablauf (UTC): 2026-12-04T09:00:00.000Z'), findsOneWidget);
+          expect(fixture.deviceMethods, ['GET']);
+          session.selectCompany(id(6));
+          await tester.pump();
+          expect(find.textContaining(id(20)), findsNothing);
+          expect(find.textContaining('Serverstand (UTC)'), findsNothing);
+          expect(find.text('Geräteauswahl geschlossen.'), findsOneWidget);
+          await tester.pumpWidget(const SizedBox.shrink());
+        } finally {
+          await tester.runAsync(session.logout);
+        }
+      });
+    } finally {
+      await tester.runAsync(fixture.close);
+    }
+  });
+
   test('HTTPS personal login TOTP, server scopes, own-order transport and logout', () async {
     final fixture = await Fixture.create();
     try {

@@ -210,6 +210,16 @@ final class PersonalOnlineSession {
   final _requests = <OrderRequest>{};
   final _events = StreamController<void>.broadcast(sync: true);
   Stream<void> get invalidations => _events.stream;
+  // The sign-in reply carries a session ID. Only the authenticated directory
+  // supplies the corresponding account and membership for this selection.
+  _OwnDirectoryScope? _directoryScope;
+  OwnDeviceProfilePage? _directoryPage;
+  OrderRequest? _directoryRequest;
+  // Single use, without retaining past requests or their pages.
+  final _usedDirectoryRequests = Expando<bool>();
+  final _selectionEvents = StreamController<void>.broadcast(sync: true);
+  /// Cancellation notification only: no scope, token or authority is exposed.
+  Stream<void> get selectionChanges => _selectionEvents.stream;
   bool get isValid =>
       _access != null &&
       _elapsed.elapsed < _lifetime &&
@@ -285,6 +295,9 @@ final class PersonalOnlineSession {
   }
 
   void _cancelRequests() {
+    _directoryScope = null;
+    _directoryPage = null;
+    _directoryRequest = null;
     for (final request in _requests.toList()) {
       request.cancel();
     }
@@ -299,6 +312,7 @@ final class PersonalOnlineSession {
     _tenant = null;
     _companies.clear();
     _choices.clear();
+    if (!_selectionEvents.isClosed) _selectionEvents.add(null);
   }
 
   void invalidate() {
@@ -309,6 +323,7 @@ final class PersonalOnlineSession {
     clearSelection();
     _events.add(null);
     unawaited(_events.close());
+    unawaited(_selectionEvents.close());
   }
 
   // A local timer or navigation cancellation is not a server revocation.
@@ -366,12 +381,13 @@ final class PersonalOnlineSession {
   Future<OrderHttpReply> _get(
     Uri path,
     OrderRequest cancellation,
-    int generation,
-  ) async {
+    int generation, {
+    int limit = assignedOrderBodyLimit,
+  }) async {
     _requireActive();
     if (generation != _generation || cancellation.isCancelled) _unavailable();
     final access = _access!;
-    _requests.add(cancellation);
+    if (!_requests.add(cancellation)) _invalid();
     try {
       final reply = await _send(
         origin,
@@ -379,6 +395,7 @@ final class PersonalOnlineSession {
         cancellation,
         method: 'GET',
         access: access,
+        limit: limit,
         statusObserved: (status) {
           if (status == 401) unawaited(_knownLoss());
         },
@@ -437,6 +454,7 @@ final class PersonalOnlineSession {
     _orders = null;
     _tenant = null;
     _companies.clear();
+    if (!_selectionEvents.isClosed) _selectionEvents.add(null);
     final generation = _generation;
     final reply = await _get(
       Uri(path: '/api/v1/tenants/$tenant/organization'),
@@ -606,6 +624,115 @@ final class PersonalOnlineSession {
     return authority;
   }
 
+  /// Read exactly one bounded page of the currently selected personal
+  /// device directory. It does not construct a device, open native keys,
+  /// register a queue, or authorize offline use.
+  Future<OwnDeviceProfilePage> ownDeviceProfiles({
+    OwnDeviceProfilePage? previous,
+    required OrderRequest cancellation,
+  }) async {
+    _requireActive();
+    final selected = _orders;
+    final generation = _generation;
+    if (selected == null || !selected.isValid || cancellation.isCancelled ||
+        _requests.contains(cancellation) ||
+        _directoryRequest?.isCancelled == false ||
+        _usedDirectoryRequests[cancellation] == true) {
+      _invalid();
+    }
+    String? after;
+    if (previous != null) {
+      if (!identical(previous._owner, this) ||
+          !previous.isCurrent ||
+          previous._next == null) {
+        _invalid();
+      }
+      after = previous._next;
+    }
+    // Consume the cursor before I/O. A failed refresh cannot revive the page.
+    _directoryPage = null;
+    _usedDirectoryRequests[cancellation] = true;
+    _directoryRequest = cancellation;
+    final OrderHttpReply reply;
+    try {
+      reply = await _get(
+        Uri(
+          path: '/api/v1/tenants/${selected.tenantId}/identity/companies/${selected.companyId}/offline-access',
+          queryParameters: after == null ? null : {'after': after},
+        ),
+        cancellation,
+        generation,
+        limit: 32768,
+      );
+      if (!identical(_directoryRequest, cancellation)) _unavailable();
+    } finally {
+      if (identical(_directoryRequest, cancellation)) _directoryRequest = null;
+    }
+    // Validation and publication are synchronous from here.
+    final raw = _json(reply, {'scope', 'hours', 'serverTime', 'devices', 'next'});
+    final identity = _object(raw['scope'], {
+      'tenantId', 'companyId', 'userId', 'membershipId', 'sessionId',
+    });
+    final scope = (
+      tenant: _uuid(identity['tenantId']),
+      company: _uuid(identity['companyId']),
+      account: _uuid(identity['userId']),
+      membership: _uuid(identity['membershipId']),
+      session: _uuid(identity['sessionId']),
+    );
+    if (scope.tenant != selected.tenantId ||
+        scope.company != selected.companyId ||
+        scope.session != sessionId ||
+        (_directoryScope != null && _directoryScope != scope) ||
+        (previous != null && previous._scope != scope)) {
+      _invalid();
+    }
+    final hours = raw['hours'];
+    final devices = raw['devices'];
+    if (hours is! int || hours < 1 || hours > 720 ||
+        devices is! List || devices.length > 25) {
+      _invalid();
+    }
+    final heads = <PersonalDeviceHead>[];
+    String? last = after;
+    final DateTime observedAt;
+    try {
+      observedAt = offlineUtc(raw['serverTime']);
+      for (final item in devices) {
+        final head = _deviceHead(item);
+        final expiry = head.expires;
+        if (expiry != null) {
+          // A server clock rollback can require reauthorization before issue.
+          final expired = !observedAt.isBefore(expiry);
+          if ((head.state == 'expired') != expired ||
+              (head.state == 'active' && observedAt.isBefore(head.issued))) {
+            _invalid();
+          }
+        }
+        if (last != null && head.device.compareTo(last) <= 0) _invalid();
+        last = head.device;
+        heads.add(head);
+      }
+    } catch (_) {
+      _invalid();
+    }
+    final next = raw['next'] == null ? null : _uuid(raw['next']);
+    if (next != null && (heads.length != 25 || next != last || next == after)) {
+      _invalid();
+    }
+    _requireActive();
+    if (generation != _generation ||
+        !identical(selected, _orders) ||
+        !selected.isValid ||
+        cancellation.isCancelled) {
+      _unavailable();
+    }
+    _directoryScope = scope;
+    return _directoryPage = OwnDeviceProfilePage._(
+      this, selected, generation, cancellation, scope, heads, next, observedAt,
+    );
+  }
+
   AssignedOrderSession selectCompany(String companyId) {
     _requireActive();
     final company = _uuid(companyId);
@@ -615,11 +742,13 @@ final class PersonalOnlineSession {
     _cancelRequests();
     _orders?.invalidate();
     final transport = _ScopedOrders(this, tenant, company, _generation);
-    return _orders = AssignedOrderSession(
+    final selected = _orders = AssignedOrderSession(
       tenantId: tenant,
       companyId: company,
       transport: transport,
     );
+    if (!_selectionEvents.isClosed) _selectionEvents.add(null);
+    return selected;
   }
 }
 
@@ -680,7 +809,70 @@ typedef PersonalDevicePage = ({
   String? next,
   DateTime server,
 });
+
+PersonalDeviceHead _deviceHead(Object? raw) {
+  final item = _object(raw, {'deviceId','revision','recordedAt','expiresAt','state'});
+  final device = _uuid(item['deviceId']);
+  final revision = item['revision'];
+  final state = item['state'];
+  final issued = offlineUtc(item['recordedAt']);
+  final expires = item['expiresAt'] == null ? null : offlineUtc(item['expiresAt']);
+  if (revision is! int || revision <= 0 ||
+      state is! String || !['active','expired','reauthorization-required','revoked'].contains(state) ||
+      (state == 'revoked' ? expires != null : expires == null) ||
+      (expires != null && (!expires.isAfter(issued) ||
+          expires.difference(issued) > const Duration(hours: 720)))) {
+    throw const OfflineOnlineFailure(authoritative: true);
+  }
+  return (device:device, revision:revision, issued:issued, expires:expires, state:state);
+}
+
 typedef PersonalIssuedGrant = ({PersonalDeviceHead grant, DateTime server});
+
+typedef _OwnDirectoryScope = ({
+  String tenant,
+  String company,
+  String account,
+  String membership,
+  String session,
+});
+
+/// A one-page, generation-bound online observation. Account and membership
+/// are pinned from the server, not returned to the view. Display rows are
+/// not authority to unlock or issue a grant.
+final class OwnDeviceProfilePage {
+  OwnDeviceProfilePage._(
+    this._owner, this._selection, this._generation, this._cancellation,
+    this._scope, List<PersonalDeviceHead> heads, this._next, this._observedAt,
+  ) : _heads = List.unmodifiable(heads);
+
+  final PersonalOnlineSession _owner;
+  final AssignedOrderSession _selection;
+  final int _generation;
+  final OrderRequest _cancellation;
+  final _OwnDirectoryScope _scope;
+  final List<PersonalDeviceHead> _heads;
+  final String? _next;
+  final DateTime _observedAt;
+
+  bool get isCurrent => _owner.isValid &&
+      identical(_owner._directoryPage, this) &&
+      identical(_owner._orders, _selection) &&
+      _selection.isValid && _owner._generation == _generation &&
+      !_cancellation.isCancelled;
+
+  int get count => isCurrent ? _heads.length : 0;
+  bool get hasNext => isCurrent && _next != null;
+  DateTime? get observedAt => isCurrent ? _observedAt : null;
+
+  // Full device ID is necessary for disambiguation: the existing directory
+  // has no name or current-device marker. It is not a local vault locator.
+  ({String device, String state, DateTime? expires})? displayAt(int index) {
+    if (!isCurrent || index < 0 || index >= _heads.length) return null;
+    final head = _heads[index];
+    return (device: head.device, state: head.state, expires: head.expires);
+  }
+}
 
 /// No caller-constructible access capability or generic request method.
 /// The first page comes from the same real directory read that binds scope.
@@ -773,23 +965,6 @@ final class PersonalOfflineGrantAuthority {
     }
   }
 
-  PersonalDeviceHead _head(Object? raw) {
-    final item = _object(raw, {'deviceId','revision','recordedAt','expiresAt','state'});
-    final device = _uuid(item['deviceId']);
-    final revision = item['revision'];
-    final state = item['state'];
-    final issued = offlineUtc(item['recordedAt']);
-    final expires = item['expiresAt'] == null ? null : offlineUtc(item['expiresAt']);
-    if (revision is! int || revision <= 0 ||
-        state is! String || !['active','expired','reauthorization-required','revoked'].contains(state) ||
-        (state == 'revoked' ? expires != null : expires == null) ||
-        (expires != null && (!expires.isAfter(issued) ||
-            expires.difference(issued) > const Duration(hours: 720)))) {
-      throw const OfflineOnlineFailure(authoritative: true);
-    }
-    return (device:device, revision:revision, issued:issued, expires:expires, state:state);
-  }
-
   Future<PersonalDevicePage> _read(String? after, OrderRequest cancellation) async {
     final raw = await _request(
       Uri(path: _prefix, queryParameters: after == null ? null : {'after': _uuid(after)}),
@@ -807,7 +982,7 @@ final class PersonalOfflineGrantAuthority {
       final heads = <PersonalDeviceHead>[];
       String? last = after;
       for (final item in devices) {
-        final head = _head(item);
+        final head = _deviceHead(item);
         if (last != null && head.device.compareTo(last) <= 0) {
           throw const OfflineOnlineFailure(authoritative: true);
         }
@@ -857,7 +1032,7 @@ final class PersonalOfflineGrantAuthority {
     try {
       final value = _object(raw, {'scope','requestId','serverTime','grant'});
       _identity(value['scope']);
-      final grant = _head(value['grant']);
+      final grant = _deviceHead(value['grant']);
       if (value['requestId'] != challenge.request || grant.device != scope.profile.device ||
           grant.revision != challenge.revision + 1 || grant.state != 'active') {
         throw const OfflineOnlineFailure(authoritative:true);
