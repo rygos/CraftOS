@@ -119,9 +119,20 @@ Dieser zusätzliche synthetische Vergleich ändert die Ablage nicht.
 
 ## Was vor dem Feldtest zusätzlich belegt werden muss
 
-Die [Betreibercheckliste](https://github.com/rygos/CraftOS/blob/a027ad953b76d3f892b92076abc4f8dd409f980c/docs/operations/SELF-HOSTING-OPERATOR-ACCEPTANCE.md)
-und die [offenen Entscheidungen](INSTALLER-PERSISTENT-STATE-DESIGN.md)
-gelten weiterhin. Die Ablage schließt keines dieser Prüftore.
+Der [historische Entwurf der Betreiberabnahme (Stand vor #474–#477)](https://github.com/rygos/CraftOS/blob/a027ad953b76d3f892b92076abc4f8dd409f980c/docs/operations/SELF-HOSTING-OPERATOR-ACCEPTANCE.md)
+belegt frühere Prüfschritte, ist aber keine aktuelle Status- oder Installationsanleitung.
+Seine damaligen Integrations- und CI-Aussagen sind überholt. Für die heute
+beschriebene Bedienung gelten die obigen Abschnitte; die nachstehenden Prüftore
+und die [offenen Entscheidungen](INSTALLER-PERSISTENT-STATE-DESIGN.md) bleiben offen.
+
+| Integrierter Teilnachweis | Nicht damit geprüft |
+| --- | --- |
+| [#474](https://github.com/rygos/CraftOS/pull/474) Lesenden Plan geprüft | Nichts installiert oder gestartet. |
+| [#475](https://github.com/rygos/CraftOS/pull/475) Private Kandidatenkopie geprüft | Kein gestarteter Dienst. |
+| [#476](https://github.com/rygos/CraftOS/pull/476) Kandidaten-/Sicherungs-Paarung geprüft | Kein Wiederherstellungsnachweis. |
+| [#477](https://github.com/rygos/CraftOS/pull/477) Synthetische Testsignatur geprüft | Keine produktive Vertrauenswurzel. |
+
+Die Ablage und diese Teilprüfungen schließen keines der folgenden Prüftore.
 
 1. **Release und Herkunft.** Vier grüne CI-Jobs auf der genauen Revision,
    unabhängige Prüfung und Freigabe, behobener [#420](https://github.com/rygos/CraftOS/issues/420)
