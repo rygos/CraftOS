@@ -13,7 +13,7 @@ from host_smoke import browser_process, free_ports, get
 from tenancy_smoke import client
 
 
-def verify_period_restore(command, db, archive, work, app, runtime, accounts, scope, require, crm_number_scope=None):
+def verify_period_restore(command, db, archive, work, app, runtime, accounts, scope, require, crm_number_scope=None, assembly_number_scope=None):
     # Reuse the disposable cluster's roles. Never write to the source database.
     def psql(name):
         return [*db, 'psql', '-X', '-qAt', '-w', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', name]
@@ -42,15 +42,26 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
             with browser_process(['dotnet', str(app / 'CraftOS.Host.dll'), '--urls', base], cwd=work, env=env,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, interrupt=signal.SIGTERM) as host:
                 deadline = time.monotonic() + 30
+                readiness = 'no-response'
                 while time.monotonic() < deadline and host.poll() is None:
                     try:
-                        if get(base + '/health/ready') == (200, b'Healthy'):
+                        status, body = get(base + '/health/ready')
+                        readiness = 'unhealthy' if status == 503 else 'unexpected-response'
+                        if (status, body) == (200, b'Healthy'):
                             break
                     except OSError:
                         pass
                     time.sleep(.15)
                 else:
-                    raise RuntimeError('Restored receipt host did not become ready')
+                    process = 'running' if host.poll() is None else 'exited'
+                    if assembly_number_scope is not None:
+                        from restore_diagnostics import assembly_restore_diagnostic
+                        def diagnostic_query(database, statement):
+                            return command([*psql(database), '-c', statement], timeout=3).decode().strip()
+
+                        print('Restore readiness diagnostic:',
+                              assembly_restore_diagnostic(diagnostic_query, 'craftos', name))
+                    raise RuntimeError(f'Restored receipt host did not become ready (process={process}, probe={readiness})')
                 yield name, host, client(base, accounts), base
         finally:
             query('postgres', 'DROP DATABASE ' + name)
@@ -76,6 +87,19 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
     require(all(int(value.split('|')[0]) > 0 for value in transfer_source), 'All three transfer metadata sets have actual fixtures')
     mobile_source = mobile_content('craftos')
     require(all(int(item.split('|')[0]) > 0 for item in mobile_source), 'Original backup contains applied and conflict mobile evidence')
+
+    assembly_tables = ('catalog.assembly_number_edition', 'catalog.assembly_number_floor',
+                       'catalog.assembly_number_claim', 'catalog.assembly_create_receipt')
+
+    def assembly_content(name):
+        return tuple(query(name, f"""SELECT count(*), coalesce(encode(sha256(convert_to(
+            string_agg(to_jsonb(r)::text, '' ORDER BY to_jsonb(r)::text COLLATE "C"),'UTF8')),'hex'),'')
+            FROM {table} r""") for table in assembly_tables)
+
+    assembly_source = assembly_content('craftos') if assembly_number_scope is not None else None
+    if assembly_source is not None:
+        require(all(int(item.split('|')[0]) > 0 for item in assembly_source),
+                'Original backup contains all four populated assembly number ledgers')
 
     prefix = scope + '/handoffs/'
 
@@ -103,6 +127,24 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
         if crm_number_scope is not None:
             from crm_number_series_recovery import verify_crm_number_restore
             verify_crm_number_restore(call, query, name, crm_number_scope, require)
+        if assembly_number_scope is not None:
+            require(assembly_content(name) == assembly_source,
+                    'Restored exact assembly editions, floors, claims and private receipts match source')
+            require(query(name, 'SELECT catalog.assembly_number_ledger_ok()') == 't',
+                    'Restored assembly ledger semantic readiness exact')
+            from types import SimpleNamespace
+            from assembly_number_ledger_smoke import verify_restored_ledger
+
+            def restored_runtime(statement, role='postgres', *, allow_error=False):
+                assert role == 'craftos_host_runtime' and not allow_error
+                return SimpleNamespace(returncode=0, stdout=query(name, 'SET ROLE craftos_host_runtime; ' + statement))
+
+            verify_restored_ledger(restored_runtime)
+            endpoint, request, exact_reply = assembly_number_scope
+            require(call('a', endpoint, method='POST', body=request) == exact_reply,
+                    'Restored exact original assembly receipt survives later allocations and replays unchanged')
+            require(assembly_content(name) == assembly_source and assembly_content('craftos') == assembly_source,
+                    'Restored assembly replay changes neither restored nor original protected ledger')
         previous = check_existing(call)
         item, = (r for r in call('b', prefix + 'payroll')['items'] if r['month'] == '2025-02')
         assert item['receiptId'] is None

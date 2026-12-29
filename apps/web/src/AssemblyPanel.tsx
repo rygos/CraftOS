@@ -5,6 +5,7 @@ import { EmptyState, Panel } from './design';
 import { extended, values, type CatalogControls } from './catalog';
 import { decimal, display } from './prices';
 import { AssemblyEditor } from './AssemblyEditor';
+import { assemblySeriesPath, validAssemblySeries, type AssemblySeriesView } from './AssemblySeriesSettings';
 import { assemblyPath, kinds, materialName, partName, title, type Assembly, type AssemblyKind,
   type AssemblyPage, type Details, type History, type Totals } from './assemblies';
 
@@ -36,16 +37,21 @@ export function AssemblyPanel(props: CatalogControls & { first: AssemblyPage; le
   const [history, setHistory] = useState<History>();
   const [result, setResult] = useState<Totals>();
   const [editor, setEditor] = useState<AssemblyKind>();
+  const [series, setSeries] = useState<AssemblySeriesView>();
+  const [seriesLoading, setSeriesLoading] = useState(false);
+  const editorGeneration = useRef(0);
+  useEffect(() => () => { editorGeneration.current++; }, []);
   const heading = useRef<HTMLDivElement>(null);
   const item = view?.item;
 
   useEffect(() => {
     const title = heading.current?.querySelector('h2');
     if (title) { title.tabIndex = -1; title.focus(); }
-  }, [item?.editionId, editor]);
+  }, [item?.editionId, editor, series]);
 
   function select(next?: Details, historical = false) {
-    setView(next); setPast(historical); setEditor(undefined); setHistory(undefined); setResult(undefined);
+    editorGeneration.current++;
+    setView(next); setPast(historical); setEditor(undefined); setSeries(undefined); setSeriesLoading(false); setHistory(undefined); setResult(undefined);
   }
   function search(number: string, more = false) {
     const query = new URLSearchParams();
@@ -77,13 +83,37 @@ export function AssemblyPanel(props: CatalogControls & { first: AssemblyPage; le
       { editionId: item.editionId, quantity })), 'Bedarf berechnet.', 'Prüfen Sie die Menge und die Genauigkeit der Positionen.');
   }
   function edit(kind: AssemblyKind) {
+    if (busy) return;
     clear(); setEditor(kind);
+    const generation = ++editorGeneration.current;
+    setSeries(undefined);
+    if (view) return; // Revising never consults or assigns a new number.
+    setSeriesLoading(true);
+    void run(async () => {
+      try {
+        const row = await api<AssemblySeriesView>(assemblySeriesPath);
+        if (generation !== editorGeneration.current) return;
+        if (!validAssemblySeries(row)) throw Error('Ungültiger Nummernkreisstand.');
+        setSeries(row);
+      } catch (reason) {
+        if (generation === editorGeneration.current || reason === 401 || reason === 403) throw reason;
+      } finally {
+        if (generation === editorGeneration.current) setSeriesLoading(false);
+      }
+    }, '');
   }
 
   return <div ref={heading} className="crm-stack">
-    {editor ? <AssemblyEditor {...props} kind={editor} view={view} close={() => {
-      clear(); setEditor(undefined);
-    }} saved={next => select(next)} /> : item && view ? <>
+    {editor ? (view || series ? <AssemblyEditor {...props} kind={editor} view={view} numberSeries={series}
+      close={() => { clear(); editorGeneration.current++; setEditor(undefined); setSeries(undefined); setSeriesLoading(false); }} saved={next => select(next)} /> :
+      <Panel icon={Boxes} titleId="assembly-editor-loading" title={kinds[editor] + ' anlegen'}>
+        {seriesLoading ? <p role="status">Baugruppennummernmodus wird geladen …</p> :
+          <p>Der Nummernmodus konnte nicht geladen werden. Ohne aktuellen Stand ist keine Anlage möglich.</p>}
+        <div className="org-actions">
+          {!seriesLoading && <button type="button" className="craft-action" disabled={busy} onClick={() => edit(editor)}>Erneut versuchen</button>}
+          <button type="button" className="craft-link" onClick={() => { clear(); select(); }}>Abbrechen</button>
+        </div>
+      </Panel>) : item && view ? <>
       <div className="org-actions">
         <button className="craft-link" disabled={busy} onClick={() => search(filter)}>Zur Übersicht</button>
         {past ? <button className="craft-link" disabled={busy} onClick={() => show(item)}>Aktuelle Fassung</button>

@@ -10,7 +10,7 @@ namespace CraftOS.PostgreSql.Tests;
 
 // Real migrated tables, runtime role and transaction boundaries. The future
 // terminal/mobile authentication and proof registry are synthetic fixtures.
-internal static class PendingStampChecks
+internal static partial class PendingStampChecks
 {
     private sealed class Clock(DateTimeOffset now) : TimeProvider
     {
@@ -32,18 +32,24 @@ internal static class PendingStampChecks
         internal readonly Guid Mobile = Guid.NewGuid(), Terminal = Guid.NewGuid(), Card = Guid.NewGuid();
         internal Guid[] Manifest = [];
         internal bool Revoked;
-        internal long SourceRevision = 1;
+        internal long SourceRevision = 1, CardRevision = 1;
         internal int Checks, DenyAt = int.MaxValue;
         internal StampEvent At(StampAction action, DateTimeOffset at, bool terminal = false) =>
             new(Guid.NewGuid(), action, at, terminal ? StampChannel.StationaryNfc : StampChannel.Mobile,
                 terminal ? Terminal : Mobile);
-        public Task<StampAdmissionProof> Evidence(StampWorkplace workplace, StampEvent stamp, CancellationToken ct)
+        public Task<StampAdmissionProof?> StationaryRegistration(StationaryEndProof proof, CancellationToken ct) =>
+            Task.FromResult<StampAdmissionProof?>(Registration(proof.Workplace, StampChannel.StationaryNfc));
+
+        public Task<StampAdmissionProof> Evidence(StampWorkplace workplace, StampEvent stamp, CancellationToken ct) =>
+            Task.FromResult(Registration(workplace, stamp.Channel));
+
+        private StampAdmissionProof Registration(StampWorkplace workplace, StampChannel channel)
         {
-            var terminal = stamp.Channel == StampChannel.StationaryNfc;
+            var terminal = channel == StampChannel.StationaryNfc;
             Guid? card = terminal ? Card : null;
-            var connection = new StampConnection(terminal ? Terminal : Mobile, stamp.Channel, true,
+            var connection = new StampConnection(terminal ? Terminal : Mobile, channel, true,
                 [new(workplace.Person, card, !Revoked)]);
-            return Task.FromResult(new StampAdmissionProof(connection, SourceRevision, card, terminal ? 1L : null));
+            return new StampAdmissionProof(connection, SourceRevision, card, terminal ? CardRevision : null);
         }
         public Task<Guid[]> CompleteManifest(StampWorkplace workplace, Guid caseId, CancellationToken ct) =>
             Task.FromResult(Manifest);
@@ -199,7 +205,25 @@ internal static class PendingStampChecks
         var open = await periods.Submit(tenant, company, jan.Month, new(Guid.NewGuid(), jan.Preview), ct);
         var last = Guid.NewGuid();
         end = authority.At(StampAction.End, midnight.AddDays(2), true);
-        await journal.Admit(tenant, company, last, end, ct);
+        var place = new StampWorkplace(new(tenant, company, employee.Employee), branches[employee.Employee]);
+        using var reader = new SimulatedStampReader(new(Guid.Empty, Guid.NewGuid(), end.Id, last, place,
+            employee.Actor.UserId, employee.Actor.MembershipId, authority.Terminal, 1, authority.Card, 1));
+        var station = journal.StationaryEnds(reader, new Clock(end.At.ToUniversalTime()));
+        // The insert has already invalidated an open submission when the
+        // registration is withdrawn. Both changes must roll back together.
+        await Refused(Failure.Forbidden, () => station.Receive(tenant, company, end.Id,
+            reader.Tap(beforeRecheck: () =>
+            {
+                authority.Revoked = true;
+                return Task.CompletedTask;
+            }), ct));
+        Assert.True(authority.Revoked);
+        authority.Revoked = false;
+        var rolledBack = await periods.Read(tenant, company, jan.Month, ct);
+        Assert.Equal("Pending", rolledBack.Blocked);
+        Assert.False(Assert.Single(rolledBack.Items).Submission.Stale);
+        Assert.Equal(open.Receipt.Id, Assert.Single(rolledBack.Items).Submission.Id);
+        Assert.True((await station.Receive(tenant, company, end.Id, reader.Tap(), ct)).Created);
         var stale = await periods.Read(tenant, company, jan.Month, ct);
         Assert.Equal("Stamp", stale.Blocked);
         Assert.True(Assert.Single(stale.Items).Submission.Stale);
@@ -234,6 +258,9 @@ internal static class PendingStampChecks
         Assert.Equal(2, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM time_tracking.timesheet WHERE tenant_id={tenant}").SingleAsync(ct));
         Assert.Equal(4, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM time_tracking.stamp_case WHERE tenant_id={tenant}").SingleAsync(ct));
         await VerifyPolicyDrift(db, ct);
+        await VerifyPlannedMobileSequence(db, connectionString, ct);
+        await VerifyStationaryEnd(db, connectionString, startReceived: false, ct);
+        await VerifyStationaryEnd(db, connectionString, startReceived: true, ct);
     }
 
     private static async Task RawRefused(TimeTrackingDbContext db, Guid tenant, Guid company,

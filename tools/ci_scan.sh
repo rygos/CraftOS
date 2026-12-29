@@ -67,6 +67,16 @@ case "$kind" in
     builder=$(awk '$1 == "FROM" && $4 == "build" {print $2}' infrastructure/routing/Containerfile)
     [[ "$builder" =~ ^mcr\.microsoft\.com/dotnet/runtime-deps@sha256:[0-9a-f]{64}$ ]]
     [[ "$base" =~ ^mcr\.microsoft\.com/dotnet/runtime-deps@sha256:[0-9a-f]{64}$ ]]
+    # The ordinary upload also runs on failure. Keep every raw input and report
+    # in a private sibling until the verified, secret-scanned projection is ready.
+    umask 077
+    public="$reports/routing"
+    [[ ! -e "$public" && ! -L "$public" ]]
+    temp=$(mktemp -d "$reports/../routing-private.XXXXXXXX")
+    trap 'rm -rf -- "$temp"' EXIT
+    reports="$temp/reports"
+    mkdir "$reports"
+    date -u +%Y-%m-%dT%H:%M:%SZ > "$reports/routing-started.utc"
     cp -- "$record" "$reports/routing-tested.json"
     runtime=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["image"])' "$reports/routing-tested.json")
     [[ "$runtime" =~ ^(sha256:)?[0-9a-f]{64}$ ]]
@@ -75,8 +85,9 @@ case "$kind" in
       docker) cli=(docker --host unix:///var/run/docker.sock) ;;
       *) exit 2 ;;
     esac
-    temp=$(mktemp -d)
-    trap 'rm -rf -- "$temp"' EXIT
+    stage=${record%.json}.stage
+    [[ -f "$stage" && ! -L "$stage" ]]
+    python3 -B tools/probes/p05-11/stage.py "$engine" "$(<"$stage")" "$reports/routing-stage.json"
     # The final image is taken from the smoke test by immutable ID, never by rebuilding.
     "${cli[@]}" pull --quiet "$builder" >/dev/null
     "${cli[@]}" pull --quiet "$base" >/dev/null
@@ -87,18 +98,38 @@ case "$kind" in
       else
         "${cli[@]}" image save --output "$input" "${!name}"
       fi
+      # Preserve only a digest of the exact scan input, never export the images.
+      if [[ $engine == podman ]]; then
+        (cd "$input" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum) \
+          | sha256sum | cut -d' ' -f1 > "$reports/routing-$name.archive.sha256"
+      else
+        sha256sum < "$input" | cut -d' ' -f1 > "$reports/routing-$name.archive.sha256"
+      fi
       report "routing-$name" image --input "$input" --exit-on-eol 1
+      cp "$reports/trivy-version.json" "$reports/routing-$name.version.json"
       secrets image --input "$input" --image-config-scanners secret
       echo "ok - routing-$name secret and image configuration scan"
     done
-    python3 tools/ci_native.py "$reports" "$temp" "${record%.json}.native"
+    python3 -B tools/probes/p05-11/verify_image.py "$reports" "$temp" "${record%.json}.native"
+    secrets fs "$temp/headers"
+    "${scan[@]}" fs "${options[@]}" --scanners license --license-full --format json \
+      --output "$reports/routing-header-licenses.json" "$temp/headers"
     for name in native sources; do
       report "routing-$name" rootfs "$temp/$name" --exit-on-eol 1
+      cp "$reports/trivy-version.json" "$reports/routing-$name.version.json"
+      secrets rootfs "$temp/$name"
     done
     python3 tools/ci_routing.py "$reports"
     for name in builder base runtime native sources; do
       python3 tools/ci_scan_gate.py "$reports/routing-$name.scan.json" ubuntu
     done
+    unexpected=$(find "$reports" ! -type d ! -type f -print -quit)
+    [[ -z "$unexpected" ]]
+    secrets fs "$reports"
+    python3 -B tools/probes/p05-11/qualify.py "$temp" "$engine"
+    secrets fs "$temp/public"
+    mkdir "$public"
+    mv -- "$temp/public/routing-proof.json" "$temp/public/routing-build.cdx.json" "$public/"
     ;;
   web)
     report web-inputs fs apps/web --include-dev-deps --skip-dirs dist

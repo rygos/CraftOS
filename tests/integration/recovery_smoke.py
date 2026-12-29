@@ -11,7 +11,7 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_scope):
+def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_scope, assembly_number_scope):
     sys.path.insert(0, str(ROOT / 'tools'))
     try:
         from recovery.source import Objects, command, database
@@ -139,6 +139,7 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
                                       'catalog.tracking_label', 'catalog.change_log', 'documents.article_file',
                                       'catalog.price_basis', 'catalog.pack_unit', 'catalog.price_import', 'catalog.price_edition',
                                       'catalog.assembly_head', 'catalog.assembly_version', 'catalog.assembly_part', 'catalog.time_sample',
+                                      'catalog.assembly_number_edition', 'catalog.assembly_number_floor', 'catalog.assembly_number_claim', 'catalog.assembly_create_receipt',
                                       'projects.project', 'projects.project_revision', 'documents.document_record', 'documents.file_version', 'documents.quarantine', 'documents.file_index', 'documents.review_notice', 'documents.recognized_text',
                                       'documents.form_edition', 'documents.form_field', 'documents.search_segment',
                                       'assets.equipment', 'assets.spare_position', 'assets.component_change')),
@@ -146,7 +147,7 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
         from period_recovery_smoke import verify_period_restore
         verify_period_restore(command, database(source), files['database.dump'], work, app,
                               source / '.craftos-dev/host-runtime.conn', source / '.craftos-dev/accounts',
-                              period_scope, require, crm_number_scope=crm_number_scope)
+                              period_scope, require, crm_number_scope=crm_number_scope, assembly_number_scope=assembly_number_scope)
         write_file(path, raw[:-1] + bytes([raw[-1] ^ 1]), replace=True)
         operation('drill', success=False)
         write_file(path, raw, replace=True)
@@ -225,6 +226,21 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
                 and all((staged / ('crm.' + name + '.json')).exists() for name in ('number_series_edition', 'number_series_floor', 'customer_number_claim', 'property_number_claim'))
                 and not (staged / 'crm.property_create_receipt.json').exists(),
                 'Staging restores only scoped business rows and files, excluding credentials and platform accounts')
+        scope = json.loads((staged / 'scope.json').read_bytes())
+        require(scope['format'] == 'tenant-2' and scope['profile'] == 'crm-assembly-ledger-1'
+                and scope['continuationAuthorized'] is False
+                and all((staged / ('catalog.' + name + '.json')).exists()
+                        for name in ('assembly_number_edition', 'assembly_number_floor', 'assembly_number_claim'))
+                and not (staged / 'catalog.assembly_create_receipt.json').exists(),
+                'New portable format names its recorded protected business history, not private receipts')
+        from tenant_export_smoke import verify_number_exports
+        # The real restored full backup and CLI tenant exports above already
+        # exercise the complete pipeline. The additional number-specific
+        # fixtures read the disposable actual PG state and verified object set,
+        # then exercise authenticated pack/staging without repeating Podman restores.
+        current_manifest, current_files, _ = vault.load(third['set'])
+        verify_number_exports(work, database(source), current_manifest, current_files, key_out,
+                              crm_number_scope, assembly_number_scope, operation, require)
         present = {path.relative_to(staged).as_posix(): path.read_bytes()
                    for path in (staged / 'documents').rglob('*') if path.is_file()}
         entitled = {path: value for path, value in attachments.items() if path.startswith(f'documents/{tenant}/')}
