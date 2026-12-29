@@ -26,12 +26,20 @@ Aufruf: ./install.sh verify-stage --engine podman|docker --revision COMMIT
         --state-dir ABSOLUT --https-port PORT --installation UUIDV4
         --expected-index-sha256 SHA256
 
+Aufruf: ./install.sh verify-pair --engine podman|docker --revision COMMIT
+        --state-dir ABSOLUT --https-port PORT --installation UUIDV4
+        --expected-index-sha256 SHA256 --installer-revision COMMIT
+        --backup ABSOLUT --snapshot-unix SEKUNDEN --media-dir ABSOLUT
+        --card ABSOLUT --expected-card-sha256 SHA256
+
 check und plan lesen nur. plan zeigt die vorgesehene Zuordnung.
 Nur stage schreibt die geprüfte Kandidatenkopie in einen leeren privaten
 Ordner. Die Platzreserve muss auch nach dem Kopieren verfügbar bleiben.
 verify-stage prüft die Kopie lokal gegen alle unabhängig vorgegebenen
 Sollwerte, ohne Port- oder Engineabfrage und ohne die ursprünglichen Dateien.
 
+verify-pair vergleicht zusätzlich ein synthetisches externes Inventar.
+Es prüft keine Signaturen und stellt keine Sicherung wieder her.
 Revision und Index-Digest unabhängig beziehen. Nur check erlaubt die
 einfache Konsistenzprüfung ohne Index. Kein Laden, kein Dienststart,
 keine Produktionsfreigabe. Linux x86_64, normaler Benutzer.
@@ -40,7 +48,8 @@ HELP
 if [[ $# == 1 && ( $1 == -h || $1 == --help ) ]]; then usage; exit 0; fi
 mode=${1:-}
 case "$mode" in
-    check|plan|stage|verify-stage) ;;
+    check|plan|stage) offline=false ;;
+    verify-stage|verify-pair) offline=true ;;
     *) usage >&2; exit 2 ;;
 esac
 shift
@@ -50,7 +59,9 @@ while (( $# )); do
     case "$1" in
         --engine|--revision|--state-dir|--https-port|--expected-index-sha256) ;;
         --backend-dir|--web-dir|--min-free-mib|--index)
-            [[ $mode != verify-stage ]] || fail 'verify-stage erwartet nur den eigenen Zustand und seine Sollwerte.' ;;
+            ! $offline || fail 'Offline-Prüfung erwartet nur den eigenen Zustand und seine Sollwerte.' ;;
+        --card|--expected-card-sha256|--installer-revision|--backup|--snapshot-unix|--media-dir)
+            [[ $mode == verify-pair ]] || fail 'Nur für verify-pair zulässig.' ;;
         --installation) [[ $mode != check ]] || fail 'Unbekannte Option.' ;;
         *) fail 'Unbekannte Option.' ;;
     esac
@@ -59,7 +70,10 @@ while (( $# )); do
     shift 2
 done
 required=(--engine --revision --state-dir --https-port)
-if [[ $mode != verify-stage ]]; then required+=(--backend-dir --web-dir --min-free-mib); fi
+if ! $offline; then required+=(--backend-dir --web-dir --min-free-mib); fi
+if [[ $mode == verify-pair ]]; then
+    required+=(--card --expected-card-sha256 --installer-revision --backup --snapshot-unix --media-dir)
+fi
 for key in "${required[@]}"; do
     [[ -v args[$key] ]] || fail "Erforderliche Option fehlt: $key."
 done
@@ -70,7 +84,7 @@ if [[ $mode != check ]]; then
 fi
 indexed=false
 if [[ $mode != check || -v args[--index] || -v args[--expected-index-sha256] ]]; then
-    if [[ $mode != verify-stage && ( ! -v args[--index] || ! -v args[--expected-index-sha256] ) ]]; then
+    if ! $offline && [[ ! -v args[--index] || ! -v args[--expected-index-sha256] ]]; then
         fail 'Bitte beide Indexoptionen mit unabhängig erwarteter Identität angeben.'
     fi
     indexed=true
@@ -86,7 +100,7 @@ state=${args[--state-dir]}
 if [[ ! $port =~ ^[1-9][0-9]{0,4}$ ]] || (( port < 1024 || port > 65535 )); then
     fail 'HTTPS-Port muss zwischen 1024 und 65535 liegen.'
 fi
-if [[ $mode != verify-stage ]]; then
+if ! $offline; then
     min_mib=${args[--min-free-mib]}
     if [[ ! $min_mib =~ ^[1-9][0-9]{0,6}$ ]] || (( min_mib > 1048576 )); then
         fail 'Mindestfreiraum muss zwischen 1 und 1048576 MiB liegen.'
@@ -96,13 +110,13 @@ fi
     fail 'Linux x86_64 und ein normaler Benutzer sind erforderlich.'
 # These modes enter the private directory. Never look up tools relative
 # to a transferred candidate or change PATH resolution when changing cwd.
-if [[ $mode == stage || $mode == verify-stage ]]; then
+if [[ $mode == stage ]] || $offline; then
     [[ $PATH == /* && $PATH != *: && $PATH != *:[!/]* ]] ||
         fail 'Nur absolute Suchpfade für Systemwerkzeuge sind zulässig.'
 fi
 required_tools=(realpath stat cmp sha256sum)
-if [[ $mode != verify-stage ]]; then required_tools+=(df awk mktemp timeout env mkdir rm); fi
-if [[ $mode == stage || $mode == verify-stage ]]; then required_tools+=(flock); fi
+if ! $offline; then required_tools+=(df awk mktemp timeout env mkdir rm); fi
+if [[ $mode == stage ]] || $offline; then required_tools+=(flock); fi
 if [[ $mode == stage ]]; then required_tools+=(dd sync mv); fi
 for tool in "${required_tools[@]}"; do
     command -v "$tool" >/dev/null || fail "Benötigtes Systemwerkzeug fehlt: $tool."
@@ -345,8 +359,97 @@ stage_candidate() {
     fi
 }
 
-if [[ $mode == verify-stage ]]; then
+# Offline accounting of inert bytes only. The record is external to both
+# copies. Never use it as a path list, source of commands or trust anchor.
+pair_snapshot() {
+    local dir file metadata i
+    local -a entries
+    for dir in "${pair_dirs[@]}"; do
+        [[ ${#dir} -le 4096 && ! $dir =~ [[:cntrl:]] ]] && private_dir "$dir" || return 1
+        entries=("$dir"/*)
+        if [[ $dir == "$media" ]]; then
+            (( ${#entries[@]} == 5 )) || return 1
+        else
+            (( ${#entries[@]} == 1 )) || return 1
+        fi
+    done
+    for i in "${!pair_files[@]}"; do
+        file=${pair_files[i]}
+        [[ -f $file && ! -L $file && -r $file && -O $file ]] || return 1
+        metadata=$(stat -c '%a:%h:%s' -- "$file" 2>/dev/null) || return 1
+        [[ $metadata =~ ^600:1:([1-9][0-9]{0,9})$ ]] && (( BASH_REMATCH[1] <= pair_limits[i] )) || return 1
+    done
+    stamp "$state" "$state/candidate" "${pair_dirs[@]}" "${pair_files[@]}"
+}
+
+verify_inventory() {
+    local backup=${args[--backup]} card=${args[--card]} media=${args[--media-dir]}
+    local proof decision release installer manifest_sha backup_sha before after row i j
+    local -a pair_dirs=("$media" "${card%/*}" "${backup%/*}")
+    local -a pair_files=("$card" "$media/release.manifest" "$media/provenance.bundle"
+                         "$media/approval.bundle" "$media/release.bundle" "$media/installer.bundle" "$backup")
+    local -a pair_limits=(8192 4096 1048576 1048576 8589934592 8589934592 8589934592)
+    [[ ${args[--expected-card-sha256]} =~ ^[a-f0-9]{64}$ &&
+       ${args[--installer-revision]} =~ ^[a-f0-9]{40}$ &&
+       ${args[--snapshot-unix]} =~ ^[1-9][0-9]{0,9}([.][0-9]{1,9})?$ ]] ||
+        fail 'Unabhängige Kartensumme, Installer-Revision und genauer Aufnahmezeitpunkt erforderlich.'
+    [[ $backup == /* && ${backup##*/} =~ ^[0-9]{20}-[0-9a-f]{32}\.cob$ &&
+       $card == /*/pair.v1 ]] || fail 'Satzkennung und externe Bestandskarte erforderlich.'
+    before=$(pair_snapshot) || fail 'Privates Inventar unvollständig, ungeeignet oder außerhalb der Größenlimits.'
+    for i in "${!pair_dirs[@]}"; do
+        for ((j=0; j<i; j++)); do
+            [[ ! ${pair_dirs[i]} -ef ${pair_dirs[j]} ]] || fail 'Getrennte private Bestände erforderlich.'
+        done
+    done
+    [[ $(digest "$card" 2>/dev/null) == "${args[--expected-card-sha256]}" ]] ||
+        fail 'Bestandskarte weicht vom unabhängig erwarteten Digest ab.'
+
+    # Reject absent copies and a foreign card before reading large archives.
+    # Keep the stage lock until all copies have been compared.
+    verify_stage candidate
+
+    # This fixed synthetic inventory records declared per-platform manifest
+    # and config IDs. Neither the images nor any verifier are loaded here.
+    local -a declared expected roles=(backend cache maintenance objects postgres scanner)
+    mapfile -t -n 15 declared 2>/dev/null < "$media/release.manifest" || fail 'Medienmanifest unlesbar.'
+    (( ${#declared[@]} == 8 + ${#roles[@]} )) || fail 'Unvollständige Medienidentitäten.'
+    release=$(digest "$media/release.bundle" 2>/dev/null) || fail 'Release-Kopie unlesbar.'
+    installer=$(digest "$media/installer.bundle" 2>/dev/null) || fail 'Installer-Kopie unlesbar.'
+    expected=('manifest_format=craftos-candidate-media-v1' 'repository=rygos/CraftOS'
+              'platform=linux/amd64' "release_version=$revision" "installer_version=${args[--installer-revision]}"
+              "index_sha256=${args[--expected-index-sha256]}" "release_sha256=$release" "installer_sha256=$installer")
+    for i in "${!roles[@]}"; do
+        row=${declared[i+8]}
+        [[ $row =~ ^image\.([a-z]+)=sha256:[a-f0-9]{64},sha256:[a-f0-9]{64}$ &&
+           ${BASH_REMATCH[1]} == "${roles[i]}" ]] || fail 'Unvollständige Medienidentitäten.'
+        expected+=("$row")
+    done
+    printf '%s\n' "${expected[@]}" | cmp -s -- "$media/release.manifest" - ||
+        fail 'Manifest, Version oder lokale Medien stimmen nicht überein.'
+    manifest_sha=$(digest "$media/release.manifest" 2>/dev/null) || fail 'Manifest unlesbar.'
+    proof=$(digest "$media/provenance.bundle" 2>/dev/null) || fail 'Herkunftsbeleg unlesbar.'
+    decision=$(digest "$media/approval.bundle" 2>/dev/null) || fail 'Entscheidungsbeleg unlesbar.'
+    backup_sha=$(digest "$backup" 2>/dev/null) || fail 'Sicherungskopie unlesbar.'
+    printf '%s\n' 'format=craftos-pair-inventory-v1' 'profile=candidate-only' \
+        "installation=$installation" "engine=$engine_choice" "https_port=$port" \
+        "backup_id=${backup##*/}" "snapshot_unix=${args[--snapshot-unix]}" "backup_sha256=$backup_sha" \
+        "provenance_sha256=$proof" "approval_sha256=$decision" "manifest_sha256=$manifest_sha" \
+        "${expected[@]}" | cmp -s -- "$card" - ||
+        fail 'Zuordnung von Sicherung, Version und Belegen stimmt nicht.'
+    after=$(pair_snapshot) || fail 'Inventar während der Prüfung verändert.'
+    [[ $after == "$before" ]] || fail 'Inventar während der Prüfung verändert.'
+    after=$(stage_snapshot "$state/candidate") || fail 'Kandidatenablage während der Prüfung verändert.'
+    [[ $after == "$verified_snapshot" ]] || fail 'Kandidatenablage während der Prüfung verändert.'
+}
+
+if $offline; then
     lock_state
+    if [[ $mode == verify-pair ]]; then
+        verify_inventory
+        printf '%s\n' 'Synthetisches Inventar und Dateiprüfsummen stimmen überein.' \
+            'Keine Herkunftsprüfung, keine Bestätigung der Image-IDs, kein Restore und keine Freigabe.'
+        exit 0
+    fi
     verify_stage candidate
     printf '%s\n' 'Private Kandidatenkopie und Installationszuordnung stimmen. Keine Engine- oder Portprüfung.' \
         'Keine Signatur, keine Installation, keine Restore- oder Produktionsfreigabe.'
