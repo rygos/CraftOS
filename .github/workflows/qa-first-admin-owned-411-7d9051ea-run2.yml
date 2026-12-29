@@ -1,0 +1,136 @@
+name: First admin owned QA 411 7d9051ea run2
+on:
+  push:
+    branches: [qa/first-admin-owned-411-7d9051ea-run2]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  owned:
+    if: >-
+      github.repository == 'rygos/CraftOS' &&
+      github.event.repository.visibility == 'public' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/qa/first-admin-owned-411-7d9051ea-run2' &&
+      toJSON(github.event.created) == 'true' && toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha && github.run_number == 1 && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SUITE: tests/integration/CraftOS.PostgreSql.Tests
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 7
+      - name: Require the reviewed checkpoint, overlay and single activation file
+        env:
+          HOST_KIND: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          [[ $EUID != 0 && $HOST_KIND == github-hosted && $RUNNER_ARCH == X64 ]]
+          parent='8563a1ce76647af9a794c995e76a1c1d6edbdf45'
+          tree='0b5e5233b65e6d44f7b5fa4b1c96fbc6014effb1'
+          base=7d9051ea15a6a9bf5e3af474b1ebba53f941f12e
+          workflow=.github/workflows/qa-first-admin-owned-411-7d9051ea-run2.yml
+          draft=$SUITE/first-admin-owned-411.yml.in
+          [[ $(git rev-list -1 --parents HEAD) == "$GITHUB_SHA $parent" ]]
+          [[ $(git rev-parse 'HEAD^{commit}') == "$GITHUB_SHA" && $(git rev-parse 'HEAD^1^{tree}') == "$tree" ]]
+          prior=69b54440ba15a77b107c1a209451d02bbf613418
+          overlay=eb092ff95ad3c44c6b17f783a455c17d567e947d
+          previous=00356936cf7b1d83ecbcf0503eee799367b2c63b
+          original=1b4b34309d2ef5e100dad2e928478226a362569c
+          [[ $(git rev-list -1 --parents HEAD^) == "$parent $prior" ]]
+          [[ $(git rev-list -1 --parents HEAD^^) == "$prior $overlay" ]]
+          [[ $(git rev-list -1 --parents HEAD~3) == "$overlay $previous" ]]
+          [[ $(git rev-list -1 --parents HEAD~4) == "$previous $original" ]]
+          [[ $(git rev-list -1 --parents HEAD~5) == "$original $base" ]]
+          [[ $(git rev-parse "$base^{tree}") == 692eb22a9282c7983c2af102c1331a57ae14dac5 ]]
+          [[ $(git rev-parse "$original^{tree}") == 8c39376478026c84972f499d22ce8a90232c84e4 ]]
+          [[ $(git rev-parse "$previous^{tree}") == 6b2dde7fd98c75b2063122f7479c520e65efda1e ]]
+          [[ $(git rev-parse "$overlay^{tree}") == 4b3b3ee6b7f684f42ee41f7f7f63f8227e5f1a8c ]]
+          [[ $(git rev-parse "$prior^{tree}") == e69261d57ebcb8a0ef769c48342eb3b6abb61827 ]]
+          [[ $(git diff --name-status "$overlay" "$prior") == $'M\t'"$draft" ]]
+          expected=$(printf 'M\t%s\n' "$SUITE/FirstAdminOperatorChecks.cs" "$SUITE/ReferenceMigrationTests.cs" "$draft")
+          [[ $(git diff --name-status HEAD^^ HEAD^) == "$expected" ]]
+          [[ $(git diff --name-status HEAD^ HEAD) == $'A\t'"$workflow" ]]
+          [[ $(git ls-tree HEAD -- "$workflow") == "100644 blob "* ]]
+          [[ -f $workflow && ! -L $workflow && -f $draft && ! -L $draft ]]
+          sed -e "s/@INERT[_]PARENT@/$parent/g" -e "s/@INERT[_]TREE@/$tree/g" "$draft" | cmp - "$workflow"
+          status=$(git status --porcelain)
+          [[ -z $status ]]
+          cd "$SUITE"
+          sha256sum --check --strict <<'PINS'
+          9ffa418bbe26f1d979d9380289f4cc5348458f6e6efba9f6547cb34e6f8a381d  FirstAdminOperatorChecks.cs
+          f10c89128a53fce03ca695812049e542144c49efa222a55195f0d968bfc27f33  ReferenceMigrationTests.cs
+          9256313e93152141634663f99f4fbd6f11aec2f475fede7c3125782f431bb675  first_admin_runner.py
+          2408bb235099451bbdf52321a60780847014c1663a526a6dfdd332f50548d960  test_first_admin_runner.py
+          5e54745d08abbfadcf3fbcd18e73aac0f2a50c4c7ff1221fe543fd2eb941ad76  run-podman.sh
+          f8728536fa769a65d57258bfdcf800064a9f4c23209662e04e251461b8de8714  ../first_admin_reservation.sql
+          PINS
+          command -v podman >/dev/null
+          command -v newuidmap >/dev/null
+          command -v newgidmap >/dev/null
+      - name: Keep existing source and security checks
+        run: |
+          set -euo pipefail
+          python3 -B tools/project_baseline.py --check
+          python3 -B -m unittest discover -s tests/project
+          python3.12 -m venv "$RUNNER_TEMP/architecture-venv"
+          python="$RUNNER_TEMP/architecture-venv/bin/python"
+          "$python" -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple \
+            --require-hashes --only-binary=:all: -r tests/architecture/requirements.txt
+          "$python" -B -m unittest discover -s tests/architecture
+          python3 -B tools/secret_scan.py
+          python3 -B tools/check_workflow.py
+          bash tools/ci_install.sh actionlint "$RUNNER_TEMP/ci-bin"
+          "$RUNNER_TEMP/ci-bin/actionlint"
+          bash tools/ci_install.sh trivy "$RUNNER_TEMP/ci-bin"
+          PATH="$RUNNER_TEMP/ci-bin:$PATH" bash tools/ci_scan.sh source "$RUNNER_TEMP/source-reports"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: Locked restore, strict transitive audit and Release build
+        run: |
+          set -euo pipefail
+          [[ $(dotnet --version) == 10.0.405 ]]
+          for project in CraftOS.slnx "$SUITE/CraftOS.PostgreSql.Tests.csproj"; do
+            dotnet restore "$project" --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904,NU1905
+            dotnet package list --project "$project" --include-transitive --vulnerable --format json --output-version 1 --no-restore \
+              | python3 -B tools/nuget_audit.py
+            dotnet build "$project" --configuration Release --no-restore
+          done
+          python3 -B tests/architecture/check_dotnet_boundaries.py
+          python3 -B tests/architecture/compiled_dotnet_boundaries.py
+          git diff --exit-code --quiet
+      - name: Require eight model tests and one isolated explicit PostgreSQL test
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -B "$SUITE/test_first_admin_runner.py"
+          python3 -B "$SUITE/test_run_podman.py"
+          python3 -B - <<'PY'
+          import os, re, subprocess
+
+          def check(name, expected, command):
+              result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+              out = re.sub(r'\x1b\[[0-9;]*m', '', result.stdout)
+              for label, count in [('total', expected), ('succeeded', expected), ('failed', 0), ('skipped', 0)]:
+                  if result.returncode or re.findall(rf'(?im)^\s*{label}:\s*(\d+)\s*$', out) != [str(count)]:
+                      raise SystemExit(f'{name} failed or unexpected test count, raw diagnostics suppressed')
+              print(f'{name} passed ({expected}, no skips)')
+
+          check('model', 8, ['dotnet', 'test', '--project', 'tests/unit/CraftOS.Host.Tests/CraftOS.Host.Tests.csproj',
+                '--configuration', 'Release', '--no-build', '--no-restore', '--', '--filter-class',
+                'CraftOS.Host.Tests.FirstAdminClaimTests', '--fail-skips', 'on'])
+          check('owned PostgreSQL', 1, ['bash', os.environ['SUITE'] + '/run-podman.sh', '--', '--filter-method',
+                'CraftOS.PostgreSql.Tests.ReferenceMigrationTests.FirstAdminOwnedPostgres', '--explicit', 'only', '--fail-skips', 'on'])
+          PY
