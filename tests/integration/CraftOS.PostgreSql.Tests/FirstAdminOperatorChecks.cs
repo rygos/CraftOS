@@ -14,7 +14,7 @@ using static CraftOS.Identity.FirstAdminClaim;
 
 namespace CraftOS.PostgreSql.Tests;
 
-// Unregistered. Only for an isolated, newly migrated disposable host fixture.
+// Explicit QA overlay only. Uses its own freshly migrated disposable host fixture.
 // No connection discovery, persistent keys, operator endpoint or production migration.
 // Tested trust boundary is the writer's transaction, not arbitrary owner SQL.
 public sealed partial class ReferenceMigrationTests
@@ -147,7 +147,19 @@ public sealed partial class ReferenceMigrationTests
         """;
 
     // Only the existing private rootless runner may supply the engine. No caller-supplied
-    // connection, path, key or database. Leave undiscovered pending isolated execution review.
+    // connection, path, key or database.
+    [Fact(Explicit = true)]
+    public Task FirstAdminOwnedPostgres() => VerifyFirstAdminAsync(TestContext.Current.CancellationToken);
+
+    private sealed class OwnedRelease(IAsyncDisposable database, Func<Task> attest) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            await attest(); // The runner trap owns cleanup if attestation fails.
+            await database.DisposeAsync();
+        }
+    }
+
     private static async Task VerifyFirstAdminAsync(CancellationToken ct)
     {
         async Task<string> Pinned(string relative, int size, string sha)
@@ -178,15 +190,36 @@ public sealed partial class ReferenceMigrationTests
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
             ?.CreateDelegate<Func<string?, UserAccount, string>>() ?? throw new MissingMethodException();
         var (endpoint, run) = PodmanEndpoint();
-        await using var database = CreateContainer(privateProof: true);
-        await StartAsync(database, ct);
+        var probe = await Pinned("tests/integration/CraftOS.PostgreSql.Tests/first_admin_runner.py", 3675,
+            "4D3E5013B6CA4FF1CE3275FC27CAF9404C013069051FC1D8AF7C85392FCB6C29");
+        async Task Attest()
+        {
+            if (PodmanEndpoint() != (endpoint, run)) throw new InvalidOperationException();
+            var start = new System.Diagnostics.ProcessStartInfo("/usr/bin/python3")
+            {
+                UseShellExecute = false,
+                WorkingDirectory = Path.GetFullPath("../../../../../../", AppContext.BaseDirectory),
+                ArgumentList = { "-I", "-B", "-c", probe }
+            };
+            using var process = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException();
+            await process.WaitForExitAsync(CancellationToken.None);
+            if (process.ExitCode != 0) throw new InvalidOperationException("Unverified private runner");
+        }
+        await Attest();
+        var database = CreateContainer(privateProof: true);
+        await using var release = new OwnedRelease(database, Attest);
+        await StartAsync(database, ct, Attest);
+        await Attest();
         using var api = new DockerClientBuilder().WithEndpoint(endpoint).Build();
         var image = await api.Images.InspectImageAsync(Image, ct);
         var port = database.GetMappedPublicPort(5432);
         async Task Inspect()
         {
+            await Attest();
             var info = await api.Containers.InspectContainerAsync(database.Id, ct);
             Assert.Equal(database.Id, info.ID);
+            Assert.Equal("postgres", info.Config.User);
+            Assert.False(info.HostConfig.Privileged);
             Assert.True(info.State.Running && info.Image == image.ID && info.Config.Image == Image);
             Assert.Equal(run, info.Config.Labels["org.craftos.test.postgresql-run"]);
             var mapping = Assert.Single(info.NetworkSettings.Ports);
@@ -196,6 +229,13 @@ public sealed partial class ReferenceMigrationTests
             Assert.True(ushort.TryParse(binding.HostPort, out var actual) && actual > 0 && actual == port);
         }
         await Inspect();
+        await Attest();
+        RequireSuccess(await database.ExecAsync(["/bin/sh", "-ec", """
+            uid=$(id -u postgres)
+            test "$uid" -gt 0 && test "$(id -u)" = "$uid" || exit 1
+            awk -v u="$uid" '$1=="Uid:" {ok=($2==u && $3==u && $4==u && $5==u)} END {exit !ok}' /proc/1/status
+            """], ct));
+        await Attest();
         // host-roles.sql requires this name. CREATE must succeed on our new cluster.
         RequireSuccess(await SqlAsync(database, ct, "--command", "CREATE DATABASE craftos TEMPLATE template0"));
         const string marker = """
@@ -203,6 +243,7 @@ public sealed partial class ReferenceMigrationTests
                 extract(epoch from pg_postmaster_start_time())::text
             FROM pg_control_system(), pg_database WHERE datname='craftos'
             """;
+        await Attest();
         var peer = await SqlAsync(database, ct, "--command", marker);
         RequireSuccess(peer);
         var stamp = peer.Stdout.Trim();
@@ -287,6 +328,18 @@ public sealed partial class ReferenceMigrationTests
             END $empty$;
             """, ct);
         Assert.True(await Read<bool>(app, ct, Ready));
+        // As in host_smoke, postgres runs the complete pinned BEGIN/SET LOCAL ROLE/ROLLBACK
+        // script. Both probes run under their real roles. Check absence on the same backend.
+        await Exclusive();
+        await Exec(qa, script, ct);
+        Assert.True(await Read<bool>(qa, ct, """
+            SELECT current_user=session_user AND current_user='postgres'
+                AND to_regclass('identity.installation_bootstrap_claim') IS NULL
+                AND to_regclass('identity.installation_bootstrap_audit') IS NULL
+                AND to_regprocedure('identity.record_bootstrap_reservation()') IS NULL
+                AND to_regprocedure('identity.consume_fixture()') IS NULL
+            """));
+        await Exclusive();
         await using (var schema = await setup.BeginTransactionAsync(ct))
         {
             await Lock(setup, ct);

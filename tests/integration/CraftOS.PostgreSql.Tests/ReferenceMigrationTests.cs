@@ -266,13 +266,21 @@ public sealed partial class ReferenceMigrationTests
             .Build();
     }
 
-    private static async Task StartAsync(IContainer database, CancellationToken cancellation)
+    private static async Task StartAsync(IContainer database, CancellationToken cancellation, Func<Task>? attest = null)
     {
+        if (attest is not null) await attest();
         await database.StartAsync(cancellation);
+        if (attest is not null) await attest();
         using var api = new DockerClientBuilder()
             .WithEndpoint(PodmanEndpoint().Endpoint)
             .Build();
         var inspection = await api.Containers.InspectContainerAsync(database.Id, cancellation);
+        if (attest is not null)
+        {
+            Assert.Equal(database.Id, inspection.ID);
+            Assert.Equal(PodmanEndpoint().Run, inspection.Config.Labels["org.craftos.test.postgresql-run"]);
+            Assert.Equal(Image, inspection.Config.Image);
+        }
         Assert.NotNull(inspection.NetworkSettings?.Ports);
         var port = Assert.Single(inspection.NetworkSettings.Ports);
         Assert.Equal(PortKey, port.Key);
@@ -283,6 +291,7 @@ public sealed partial class ReferenceMigrationTests
         using var client = new TcpClient();
         await client.ConnectAsync(IPAddress.Loopback, hostPort, cancellation);
 
+        if (attest is not null) await attest();
         var server = await SqlAsync(database, cancellation, "--command", "SHOW server_version_num;");
         RequireSuccess(server);
         Assert.Equal("180007", server.Stdout.Trim());
