@@ -1,7 +1,7 @@
 """Synthetic preflight only. Never invoke an SDK or a real simulator."""
 import io, json, os, unittest
 from contextlib import redirect_stdout
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import ios2
 import session
@@ -79,6 +79,78 @@ class Probe(unittest.TestCase):
             self.assertEqual(report.first, 'FAIL BASELINE.'+expected)
             self.assertNotIn('private detail', output.getvalue())
             self.assertNotIn(str(pid), output.getvalue())
+
+    @patch('session.sys.platform', 'darwin')
+    @patch('session.os.killpg')
+    @patch('session.time.sleep')
+    @patch('session.snapshot')
+    def test_leader_gap(self, snap, sleep, send):
+        p = Mock(pid=359001, returncode=None)
+        row = session.Row(os.getpid(), p.pid, os.getuid(), p.pid, True)
+        valid = {p.pid: row}
+        snap.side_effect = [{}, valid]
+        self.assertEqual(session.observe(p), (valid, {p.pid}))
+        sleep.assert_called_once_with(.05)
+        self.assertTrue(0 < snap.call_args.kwargs['timeout'] <= .5)
+        for bad in (row._replace(parent=os.getpid()+1), row._replace(uid=row.uid+1),
+                    row._replace(sid=1), row._replace(group=1)):
+            for frames in ([{p.pid: bad}], [{}, {p.pid: bad}]):
+                snap.side_effect = frames
+                with self.assertRaises(ValueError):
+                    session.observe(p)
+        snap.side_effect = [{p.pid+1: row._replace(uid=row.uid+1)}]
+        with self.assertRaises(ValueError):
+            session.observe(p)
+        snap.side_effect = [{}, {}]
+        with self.assertRaises(KeyError):
+            session.finish(p)
+        snap.side_effect = [{}]
+        with self.assertRaises(ValueError):
+            session.observe(p, deadline=0)
+        with patch('session.sys.platform', 'linux'), self.assertRaises(KeyError):
+            snap.side_effect = [{}]
+            session.observe(p)
+        snap.side_effect = [{}]
+        sleep.side_effect = InterruptedError()
+        with self.assertRaises(InterruptedError):
+            session.observe(p)
+        p.returncode = 0
+        snap.side_effect = [{}]
+        with self.assertRaises(ValueError):
+            session.observe(p)
+        send.assert_not_called()
+        p.poll.assert_not_called()
+        p.wait.assert_not_called()
+
+    @patch('session.sys.platform', 'darwin')
+    @patch('session.os.killpg')
+    @patch('session.time.sleep')
+    @patch('session.snapshot')
+    @patch('session.sp.Popen')
+    def test_cleanup_cannot_turn_missing_leader_into_success(self, start, snap, sleep, send):
+        p = start.return_value
+        p.pid, p.returncode = 359001, None
+        valid = {p.pid: session.Row(os.getpid(), p.pid, os.getuid(), p.pid, True)}
+        def reap(timeout):
+            p.returncode = 0
+        p.wait.side_effect = reap
+        # Observation fails twice. Cleanup independently recovers its own leader.
+        snap.side_effect = [{}, {}, {}, valid, valid, {}]
+        with self.assertRaises(KeyError):
+            session.call('synthetic')
+        start.assert_called_once()
+        p.wait.assert_called_once_with(2)
+        p.poll.assert_not_called()
+        send.assert_not_called()
+        self.assertEqual(snap.call_count, 6)
+        start.reset_mock()
+        p.returncode = None
+        snap.side_effect = [{}, valid, valid, valid, {}]
+        self.assertEqual(session.call('synthetic'), '')
+        start.assert_called_once()
+        p.wait.assert_called_once_with(2)
+        p.poll.assert_not_called()
+        send.assert_not_called()
 
 
 if __name__ == '__main__':

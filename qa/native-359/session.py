@@ -22,14 +22,14 @@ class Row(NamedTuple):
     zombie: bool
 
 
-def snapshot():
+def snapshot(timeout=5):
     # Fixed numeric observer. No process arguments or environment.
     mark('PS_START')
     ps = sp.Popen(['/bin/ps', '-axo', 'pid=,ppid=,pgid=,uid=,stat='],
                   start_new_session=True, stdout=sp.PIPE, stderr=sp.DEVNULL)
     try:
         mark('PS_WAIT')
-        data = ps.communicate(timeout=5)[0]
+        data = ps.communicate(timeout=timeout)[0]
     except BaseException:
         ps.kill()
         ps.wait(3)
@@ -80,9 +80,13 @@ def members(rows, leader):
     require(anchor.group == leader)
     mark('LEADER_UID')
     require(anchor.uid == uid == os.geteuid())
+    return checked_family(rows, leader, uid)
+
+
+def checked_family(rows, leader, uid):
     family = {pid for pid, row in rows.items() if leader in (row.group, row.sid)}
     for pid, row in rows.items():
-        if pid in family or row.parent in family:
+        if pid in family or row.parent in family or row.parent == leader:
             mark('MEMBER_GROUP')
             require(row.group == leader)
             mark('MEMBER_UID')
@@ -90,6 +94,27 @@ def members(rows, leader):
             mark('MEMBER_SESSION')
             require(row.sid == leader or (row.zombie and row.sid is None))
     return family
+
+
+def observe(p, deadline=None):
+    # Only the direct, unreaped Popen child. Never poll or retry a command.
+    rows = snapshot()
+    if sys.platform == 'darwin' and p.pid not in rows:
+        mark('LEADER_GAP')
+        require(p.returncode is None and p.pid > 1 and p.pid != os.getpgrp())
+        checked_family(rows, p.pid, os.getuid())  # No contradictory partial evidence.
+        end = time.monotonic() + .5
+        if deadline is not None:
+            end = min(end, deadline)
+        mark('LEADER_RECHECK')
+        require(time.monotonic() + .05 < end)
+        time.sleep(.05)
+        remaining = end - time.monotonic()
+        require(p.returncode is None and remaining > 0)
+        rows = snapshot(timeout=remaining)
+        mark('LEADER_WINDOW')
+        require(p.returncode is None and time.monotonic() < end)
+    return rows, members(rows, p.pid)
 
 
 def quiet(before):
@@ -104,8 +129,7 @@ def quiet(before):
 def finish(p):
     # Never poll/wait the leader before the last possible group signal.
     for sig, seconds in [(signal.SIGTERM, 4), (signal.SIGKILL, 3)]:
-        rows = snapshot()
-        family = members(rows, p.pid)
+        rows, family = observe(p)
         if any(not rows[i].zombie for i in family):
             mark('SIGNAL_SESSION')
             require(rows[p.pid].sid == p.pid)
@@ -115,8 +139,7 @@ def finish(p):
             os.killpg(p.pid, sig)
         until = time.monotonic() + seconds
         while True:
-            rows = snapshot()
-            family = members(rows, p.pid)
+            rows, family = observe(p, until)
             if family == {p.pid} and rows[p.pid].zombie:
                 mark('LEADER_WAIT')
                 p.wait(2)
@@ -163,8 +186,7 @@ def call(*args, cwd=None, limit=45, data=b''):
         with child(*args, cwd=cwd, stdin=src, stdout=out) as p:
             deadline = time.monotonic() + limit
             while True:
-                rows = snapshot()
-                members(rows, p.pid)
+                rows, _ = observe(p, deadline)
                 mark('COMMAND_STATE')
                 if rows[p.pid].zombie:
                     break

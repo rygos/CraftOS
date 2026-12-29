@@ -6,7 +6,7 @@ import run
 import session
 from evidence import require
 
-NAME = 'native-profile-359-f236d80-ios-run2'
+NAME = 'native-profile-359-f236d80-ios-run3'
 REF = 'refs/heads/test/' + NAME
 REPO = 'rygos/CraftOS'
 
