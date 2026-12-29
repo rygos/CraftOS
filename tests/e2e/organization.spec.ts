@@ -82,50 +82,92 @@ test('manages independent companies and branches after migration', async ({ page
   await expect(page.getByText('Zentrale Bremen', { exact: true })).toHaveCount(0);
 });
 
-test('shows teams with their department and branch after migration', async ({ page }) => {
-  const button = (name: string) => page.getByRole('button', { name, exact: true });
-  const field = (name: string) => page.getByLabel(name, { exact: true });
-  await connect(page, 'a');
-  await field('Neuer Mandantenname').fill('Innenausbau');
-  await button('Mandant anlegen').click();
-  await navigate(page, 'Unternehmensstruktur');
-  await button('Neue Gesellschaft').click();
-  await field('Firmenname').fill('Holz KG');
-  await field('Rechtsform').fill('KG');
-  await field('Sitz').fill('Essen');
-  await button('Gesellschaft speichern').click();
-  const teams = page.getByRole('region', { name: 'Teams' });
-  for (const [code, name] of [['W', 'West'], ['O', 'Ost']]) {
-    await button('Neue Niederlassung').click();
-    await field('Kürzel').fill(code);
-    await field('Name der Niederlassung').fill(name);
-    await button('Niederlassung speichern').click();
-    await button('Neue Abteilung').click();
-    await field('Name der Abteilung').fill('Service');
-    await field('Niederlassung').selectOption({ label: code + ' · ' + name });
-    await button('Abteilung speichern').click();
-    await button('Neues Team').click();
-    await field('Name des Teams').fill('Montage ' + name);
-    const assignment = 'Service · ' + code + ' · ' + name;
-    await field('Abteilung').selectOption({ label: assignment });
+test.describe(() => {
+  test.use({ hasTouch: true });
+  test('shows teams with their department and branch after migration', async ({ page }) => {
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const field = (name: string) => page.getByLabel(name, { exact: true });
+    await connect(page, 'a');
+    await field('Neuer Mandantenname').fill('Innenausbau');
+    await button('Mandant anlegen').click();
+    await navigate(page, 'Unternehmensstruktur');
+    await button('Neue Gesellschaft').click();
+    await field('Firmenname').fill('Holz KG');
+    await field('Rechtsform').fill('KG');
+    await field('Sitz').fill('Essen');
+    await button('Gesellschaft speichern').click();
+    const teams = page.getByRole('region', { name: 'Teams' });
+    for (const [code, name] of [['W', 'West'], ['O', 'Ost']]) {
+      await button('Neue Niederlassung').click();
+      await field('Kürzel').fill(code);
+      await field('Name der Niederlassung').fill(name);
+      await button('Niederlassung speichern').click();
+      await button('Neue Abteilung').click();
+      await field('Name der Abteilung').fill('Service');
+      await field('Niederlassung').selectOption({ label: code + ' · ' + name });
+      await button('Abteilung speichern').click();
+      await button('Neues Team').click();
+      await field('Name des Teams').fill('Montage ' + name);
+      const assignment = 'Service · ' + code + ' · ' + name;
+      await field('Abteilung').selectOption({ label: assignment });
+      await button('Team speichern').click();
+      await expect(teams.getByRole('listitem').filter({ hasText: 'Montage ' + name })).toContainText(assignment);
+    }
+    await button('Montage West bearbeiten').click();
+    await expect(field('Abteilung').locator('option:checked')).toHaveText('Service · W · West');
+    await field('Abteilung').selectOption('');
     await button('Team speichern').click();
-    await expect(teams.getByRole('listitem').filter({ hasText: 'Montage ' + name })).toContainText(assignment);
-  }
-  await button('Montage West bearbeiten').click();
-  await expect(field('Abteilung').locator('option:checked')).toHaveText('Service · W · West');
-  await field('Abteilung').selectOption('');
-  await button('Team speichern').click();
-  await expect(teams.getByRole('listitem').filter({ hasText: 'Montage West' })).toContainText('Gesellschaftsweit');
-  await button('Service · O · Ost bearbeiten').click();
-  await field('Name der Abteilung').fill('Kundendienst');
-  await button('Abteilung speichern').click();
-  await expect(teams.getByText('Kundendienst · O · Ost')).toBeVisible();
-  await page.setViewportSize({ width: 320, height: 720 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  await button('Neues Team').click();
-  await expect(field('Name des Teams')).toBeFocused();
-  await button('Abbrechen').click();
-  await expect(teams.getByRole('listitem')).toHaveCount(2);
+    await expect(teams.getByRole('listitem').filter({ hasText: 'Montage West' })).toContainText('Gesellschaftsweit');
+    await button('Service · O · Ost bearbeiten').click();
+    await field('Name der Abteilung').fill('Kundendienst');
+    await button('Abteilung speichern').click();
+    await expect(teams.getByText('Kundendienst · O · Ost')).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 720 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await button('Kundendienst · O · Ost bearbeiten').click();
+    let structureWrites = 0;
+    page.on('request', request => {
+      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method()) &&
+          new URL(request.url()).pathname.startsWith('/api/v1/')) structureWrites++;
+    });
+    const help = button('Hilfe: Niederlassung zuordnen');
+    const explanation = page.getByText('Beim Wechsel der Niederlassung folgen zugeordnete Teams automatisch.', { exact: false });
+    const location = field('Niederlassung');
+    await expect(help).toHaveAttribute('aria-expanded', 'false');
+    await expect(explanation).toBeHidden();
+    await help.focus();
+    await page.keyboard.press('Enter');
+    await expect(explanation).toBeVisible();
+    await expect(help).toHaveAttribute('aria-expanded', 'true');
+    await expect(explanation).toContainText('Es werden keine Mitarbeitenden zugewiesen.');
+    await page.keyboard.press('Escape');
+    await expect(help).toBeFocused();
+    await expect(explanation).toBeHidden();
+    await help.tap();
+    await expect(explanation).toBeVisible();
+    await expect(location.locator('option:checked')).toHaveText('O · Ost');
+    await expect(field('Name der Abteilung')).toHaveValue('Kundendienst');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await page.addScriptTag({ content: axeCore.source });
+    expect(await page.evaluate(async () => (await axe.run({
+      runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
+    })).violations.map(v => v.id))).toEqual([]);
+    await help.tap();
+    await expect(explanation).toBeHidden();
+    expect(structureWrites).toBe(0);
+
+    // The actual existing organization move changes the department's branch.
+    // Its team follows the existing relationship; no extra team mutation.
+    await location.selectOption({ label: 'W · West' });
+    await button('Abteilung speichern').click();
+    await expect(teams.getByRole('listitem').filter({ hasText: 'Montage Ost' })).toContainText('Kundendienst · W · West');
+    await expect(teams.getByRole('listitem').filter({ hasText: 'Montage West' })).toContainText('Gesellschaftsweit');
+    expect(structureWrites).toBe(1);
+    await button('Neues Team').click();
+    await expect(field('Name des Teams')).toBeFocused();
+    await button('Abbrechen').click();
+    await expect(teams.getByRole('listitem')).toHaveCount(2);
+  });
 });
 
 test('company access can be granted and revoked independently of tenant membership after migration', async ({ browser, page }) => {
