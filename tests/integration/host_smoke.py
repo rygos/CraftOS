@@ -603,6 +603,11 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                         'Workplace source contract comparison is not retained as a business table')
                 require(sql("SELECT count(*) FROM identity.period_transfer_vote_proof").stdout.strip() == '0',
                         'New proof table is inert and admits no runtime operation')
+                sql((ROOT / 'tests/integration/first_admin_reservation.sql').read_text(encoding='utf-8'))
+                require(sql("SELECT to_regclass('identity.installation_bootstrap_claim') IS NULL "
+                            "AND to_regclass('identity.installation_bootstrap_audit') IS NULL "
+                            "AND to_regprocedure('identity.record_bootstrap_reservation()') IS NULL").stdout.strip() == 't',
+                        'Synthetic first-admin reservation and append-only audit rolled back completely')
                 sql('ALTER TABLE crm.contact NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness rejects missing CRM contact isolation')
                 sql('ALTER TABLE crm.contact FORCE ROW LEVEL SECURITY')
