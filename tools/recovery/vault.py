@@ -113,13 +113,27 @@ def pack(manifest, files):
     return output.getvalue()
 
 
-def unpack(data):
+def strict_json(data):
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            check(key not in result, 'Doppelter JSON-Schlüssel.')
+            result[key] = value
+        return result
+
+    def constant(_):
+        raise RecoveryError('Ungültiger JSON-Wert.')
+
+    return json.loads(data, object_pairs_hook=pairs, parse_constant=constant)
+
+
+def unpack(data, *, strict_manifest=False):
     with zipfile.ZipFile(io.BytesIO(data)) as bundle:
         names = bundle.namelist()
         check(len(names) <= 10001 and len(set(names)) == len(names)
               and all(i.compress_type == zipfile.ZIP_STORED for i in bundle.infolist())
               and sum(i.file_size for i in bundle.infolist()) <= LIMIT, 'Archivverzeichnis ist ungültig.')
-        manifest = json.loads(bundle.read('inventory.json'))
+        manifest = (strict_json if strict_manifest else json.loads)(bundle.read('inventory.json'))
         inventory = manifest.pop('files')
         check(set(names) == set(inventory) | {'inventory.json'} and 'inventory.json' not in inventory,
               'Bestandteile fehlen oder sind nicht zugeordnet.')
