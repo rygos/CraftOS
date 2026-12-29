@@ -1,0 +1,65 @@
+name: native-profile-359-f236d80-ios-run2
+on:
+  push:
+    branches: [test/native-profile-359-f236d80-ios-run2]
+permissions:
+  contents: read
+jobs:
+  native:
+    if: >-
+      github.repository == 'rygos/CraftOS' && github.event.repository.visibility == 'public' &&
+      github.event.repository.private == false && github.event.created == true &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.ref == github.event.ref && github.event.ref == 'refs/heads/test/native-profile-359-f236d80-ios-run2' &&
+      github.event.after == github.sha && github.event.repository.full_name == 'rygos/CraftOS' &&
+      github.event.forced == false && github.event.deleted == false &&
+      github.run_number == 1 && github.run_attempt == 1
+    runs-on: macos-15-intel
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 6
+          persist-credentials: false
+      - name: Verify sole activation and exact ancestry
+        shell: bash
+        env:
+          INERT: '8b345d64ae1f005d2652fcf96c9b13f79d4827c7'
+          TREE: 'c3568b456a0a0f4483022dfe99b925e36a71f6d6'
+        run: |
+          set -eu
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_ARCH" = X64
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P)" = "$INERT"
+          test "$(git rev-parse HEAD~1^{tree})" = "$TREE"
+          product=f236d8004ac73b78b8eaf300048e75929454cf3b
+          test "$(git show -s --format=%P HEAD~1)" = 314a83038a83353d7cd5a2edc702599af3d8aca4
+          test "$(git rev-parse HEAD~2^{tree})" = 9db8f2db7073e535035aafba2d891f29cfccaa07
+          test "$(git show -s --format=%P HEAD~2)" = 3cd68a38eb92715ba3c06659ffe9441006a65654
+          test "$(git rev-parse HEAD~3^{tree})" = fafb31b84253831df5b0a7b9a4c4721ca37b5ea8
+          test "$(git show -s --format=%P HEAD~3)" = "$product"
+          test "$(git rev-parse HEAD~4^{tree})" = c14d67a344d79875c914ccdea4df62a5e4a1aaf3
+          test "$(git show -s --format=%P HEAD~4)" = 3bd0c81d93b525160459276e86d1baaee0363446
+          test "$(git rev-parse HEAD~5^{tree})" = a0a582cd0c5af5162c743062de5aac3d4e38e68a
+          file=.github/workflows/native-profile-359-f236d80-ios-run2.yml
+          test "$(git diff --name-only HEAD~1 HEAD)" = "$file"
+          git diff --quiet "$product" HEAD~1 -- . ':(exclude)qa/native-359/**'
+          test -z "$(git status --porcelain)"
+          sed -e "s/@INER[T]@/$INERT/" -e "s/@TRE[E]@/$TREE/" qa/native-359/ios-run2.yml.in | cmp - "$file"
+          cd qa/native-359
+          shasum -a 256 -c <<'PINS'
+          524656cad1ea2ebb548ad7e90b4b5b1cdb150059b5d004f57b0b0e9b0504d4e1  run.py
+          3844c6c1f7ef44e200a3cb2f9d5c669e8cfc66590346f49af37e47c644a3d755  session.py
+          2718685d87091b07d39c0d3ef9327c8e26f029cab0ebc4d92989a6821b86818e  evidence.py
+          a801667fea7f8b575e54b6bcea7d2fe2eab023db2e0569684785cdc491e5ba89  test_evidence.py
+          856d6112f6809a6cb630415273e39cf8510276808e2e54f3a125930dc439f8c1  ios2.py
+          ca58a5ac0664278c5eab2860216c43bee2a99d493cc0f02b6535d769b9a2a78c  test_ios2.py
+          PINS
+          python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'
+          python3 -B test_evidence.py
+          python3 -B test_ios2.py
+      - name: Single iOS probe
+        shell: bash
+        run: python3 -B qa/native-359/ios2.py
