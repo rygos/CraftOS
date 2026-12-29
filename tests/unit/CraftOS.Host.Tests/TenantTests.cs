@@ -23,11 +23,30 @@ public sealed class TenantTests
         public bool Licensed(Guid tenantId, Guid companyId, string code) => throw new InvalidOperationException();
         public bool SyntheticProfiles => throw new InvalidOperationException();
         public string? Prefix(string? value) => throw new InvalidOperationException();
-        public string? Format(string prefix, long sequence) => throw new InvalidOperationException();
+        public string? Format(string prefix, long sequence, string separator = "-", int digits = 6) => throw new InvalidOperationException();
     }
 
     // No provider: these preconditions have to hold even before opening a connection.
     private static TenancyDbContext Context() => new(new DbContextOptionsBuilder<TenancyDbContext>().Options);
+
+    [Fact]
+    public void MissingEditionRejectsTheEntireSeriesList()
+    {
+        var series = new NumberSeries(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "NW", 9, Guid.NewGuid(), "DE");
+        var missing = series with { Id = Guid.NewGuid(), Prefix = "SO" };
+        var edition = new NumberEdition(series.TenantId, series.CompanyId, series.Id, 3, 1, series.LetterheadId,
+            series.Profile, "test", "synthetic", "automatic", "-", 6, null);
+        var editions = new[] { edition, edition with { Revision = 4, Digits = 5 },
+            edition with { SeriesId = missing.Id, CompanyId = Guid.NewGuid() },
+            edition with { SeriesId = missing.Id, TenantId = Guid.NewGuid() } }.AsQueryable();
+
+        var valid = Assert.Single(TenantService.SeriesWithEditions(new[] { series }.AsQueryable(), editions));
+        Assert.Equal(4, valid.Edition);
+        Assert.Equal(5, valid.Digits);
+        var mixed = new[] { series, missing }.AsQueryable();
+        var error = Assert.Throws<TenantException>(() => TenantService.SeriesWithEditions(mixed, editions).ToArray());
+        Assert.Equal(Reason.Conflict, error.Reason);
+    }
 
     [Fact]
     public async Task MissingActorCannotReadMemberships()

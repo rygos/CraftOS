@@ -473,6 +473,17 @@ namespace CraftOS.Tenancy.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("revision");
 
+                    b.Property<string>("ChangeReason")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("change_reason");
+
+                    b.Property<int>("Digits")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(6)
+                        .HasColumnName("digits");
+
                     b.Property<string>("Evidence")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -482,6 +493,14 @@ namespace CraftOS.Tenancy.Migrations
                     b.Property<Guid>("LetterheadId")
                         .HasColumnType("uuid")
                         .HasColumnName("letterhead_id");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(9)
+                        .HasColumnType("character varying(9)")
+                        .HasDefaultValue("automatic")
+                        .HasColumnName("mode");
 
                     b.Property<long>("Next")
                         .HasColumnType("bigint")
@@ -499,12 +518,23 @@ namespace CraftOS.Tenancy.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("review");
 
+                    b.Property<string>("Separator")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(1)
+                        .HasColumnType("character varying(1)")
+                        .HasDefaultValue("-")
+                        .HasColumnName("separator");
+
                     b.HasKey("TenantId", "CompanyId", "SeriesId", "Revision")
                         .HasName("pk_number_edition");
 
                     b.HasIndex("TenantId", "CompanyId", "LetterheadId");
 
-                    b.ToTable("number_edition", "tenancy");
+                    b.ToTable("number_edition", "tenancy", t =>
+                        {
+                            t.HasCheckConstraint("ck_edition_numbering", "mode IN ('automatic','manual') AND separator IN ('-','.') AND digits BETWEEN 1 AND 9 AND ((change_reason IS NULL AND mode = 'automatic' AND separator = '-' AND digits = 6) OR (change_reason IS NOT NULL AND length(btrim(change_reason)) > 0))");
+                        });
                 });
 
             modelBuilder.Entity("CraftOS.Tenancy.NumberSeries", b =>

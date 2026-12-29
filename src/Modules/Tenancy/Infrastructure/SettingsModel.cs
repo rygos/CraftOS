@@ -7,7 +7,8 @@ internal sealed record Letterhead(Guid TenantId, Guid CompanyId, Guid Id, string
 internal sealed record NumberSeries(Guid TenantId, Guid CompanyId, Guid Id, string Prefix, long Next,
     Guid LetterheadId, string Profile);
 internal sealed record NumberEdition(Guid TenantId, Guid CompanyId, Guid SeriesId, long Revision,
-    long Next, Guid LetterheadId, string Profile, string Evidence, string Review);
+    long Next, Guid LetterheadId, string Profile, string Evidence, string Review,
+    string Mode, string Separator, int Digits, string? ChangeReason);
 internal sealed record CompanyDocument(Guid TenantId, Guid CompanyId, Guid Id, Guid SeriesId, Guid RequestId,
     long Sequence, DateOnly DocumentDate, string Title, decimal NetAmount, decimal TaxAmount, decimal GrossAmount,
     string Currency, string Snapshot);
@@ -59,7 +60,14 @@ internal static class SettingsModel
         });
         builder.Entity<NumberEdition>(table =>
         {
-            table.ToTable("number_edition");
+            table.ToTable("number_edition", t => t.HasCheckConstraint("ck_edition_numbering",
+                "mode IN ('automatic','manual') AND separator IN ('-','.') AND digits BETWEEN 1 AND 9 " +
+                "AND ((change_reason IS NULL AND mode = 'automatic' AND separator = '-' AND digits = 6) " +
+                "OR (change_reason IS NOT NULL AND length(btrim(change_reason)) > 0))"));
+            table.Property(s => s.Mode).HasColumnName("mode").HasMaxLength(9).HasDefaultValue("automatic");
+            table.Property(s => s.Separator).HasColumnName("separator").HasMaxLength(1).HasDefaultValue("-");
+            table.Property(s => s.Digits).HasColumnName("digits").HasDefaultValue(6);
+            table.Property(s => s.ChangeReason).HasColumnName("change_reason").HasMaxLength(120);
             table.HasKey(s => new { s.TenantId, s.CompanyId, s.SeriesId, s.Revision }).HasName("pk_number_edition");
             table.Property(s => s.TenantId).HasColumnName("tenant_id");
             table.Property(s => s.CompanyId).HasColumnName("company_id");

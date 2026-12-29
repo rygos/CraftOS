@@ -26,6 +26,19 @@ public sealed class ConfigurationTests
         Assert.Null(NumberRules.Format("N", 1000000000));
     }
 
+    [Theory]
+    [InlineData("NW", 41, ".", 5, "NW.00041")]
+    [InlineData("NW-1", 2, "-", 1, "NW-1-2")]
+    [InlineData("NW", 100000, "-", 5, "NW-100000")]
+    [InlineData("NW", 999999999, ".", 1, "NW.999999999")]
+    [InlineData("NW", 42, "", 5, null)]
+    [InlineData("NW", 42, "/", 5, null)]
+    [InlineData("NW", 42, "-", 0, null)]
+    [InlineData("NW", 42, "-", 10, null)]
+    public void OnlyDelimitedCountersWithBoundedMinimumWidth(string prefix, long sequence,
+        string separator, int digits, string? expected) =>
+        Assert.Equal(expected, NumberRules.Format(prefix, sequence, separator, digits));
+
     [Fact]
     public void ExplicitAssignmentsStayWithinOneTenantCompanyAndModule()
     {

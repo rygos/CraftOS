@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using CraftOS.Tenancy.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
@@ -9,8 +10,12 @@ public sealed partial class TenantService
     private static ConfiguredDocument DecodeDocument(string snapshot) =>
         JsonSerializer.Deserialize<ConfiguredDocument>(snapshot) ?? throw new TenantException(Reason.Conflict);
 
+    private async Task<NumberEdition> CurrentEdition(Guid tenantId, Guid companyId, Guid seriesId, CancellationToken ct) =>
+        await db.Set<NumberEdition>().Where(e => e.TenantId == tenantId && e.CompanyId == companyId && e.SeriesId == seriesId)
+            .OrderByDescending(e => e.Revision).FirstOrDefaultAsync(ct) ?? throw new TenantException(Reason.Conflict);
+
     public Task<DocumentResult> IssueDocument(Guid tenantId, Guid companyId, Guid seriesId, long edition, Guid requestId, DateOnly date,
-        string? title, long netCents, CancellationToken ct) => InTransaction<DocumentResult>(async () =>
+        string? title, long netCents, string? manualNumber, CancellationToken ct) => InTransaction<DocumentResult>(async () =>
     {
         // Serialize the allocation with configuration, activation, grants and membership changes.
         var tenant = await Load(tenantId, true, ct);
@@ -28,19 +33,34 @@ public sealed partial class TenantService
                 throw new TenantException(Reason.Conflict);
             var saved = DecodeDocument(prior.Snapshot);
             if (saved.Edition != edition) throw new TenantException(Reason.Conflict);
+            var original = await db.Set<NumberEdition>().SingleOrDefaultAsync(e => e.TenantId == tenantId
+                && e.CompanyId == companyId && e.SeriesId == seriesId && e.Revision == edition, ct)
+                ?? throw new TenantException(Reason.Conflict);
+            if (manualNumber != (original.Mode == "manual" ? saved.Number : null))
+                throw new TenantException(Reason.Conflict);
             return new(tenant.Revision, saved);
         }
 
         var series = await db.Set<NumberSeries>().SingleOrDefaultAsync(s => s.TenantId == tenantId
             && s.CompanyId == companyId && s.Id == seriesId, ct) ?? throw new TenantException(Reason.NotFound);
-        var active = await db.Set<NumberEdition>().Where(e => e.TenantId == tenantId
-            && e.CompanyId == companyId && e.SeriesId == seriesId).MaxAsync(e => e.Revision, ct);
-        if (active != edition) throw new TenantException(Reason.Conflict);
+        var active = await CurrentEdition(tenantId, companyId, seriesId, ct);
+        if (active.Revision != edition || series.Next > 999_999_999) throw new TenantException(Reason.Conflict);
         var header = await db.Set<Letterhead>().SingleAsync(h => h.TenantId == tenantId
             && h.CompanyId == companyId && h.Id == series.LetterheadId, ct);
         var rules = Jurisdictions.Select(features.SyntheticProfiles, series.Profile, date);
         var value = series.Next;
-        var number = numbering.Format(series.Prefix, value) ?? throw new TenantException(Reason.Conflict);
+        if (active.Mode == "manual")
+        {
+            var offset = series.Prefix.Length + 1;
+            if (manualNumber is null || manualNumber.Length - offset is < 1 or > 9
+                || !long.TryParse(manualNumber.AsSpan(offset), NumberStyles.None, CultureInfo.InvariantCulture, out value)
+                || numbering.Format(series.Prefix, value, active.Separator, active.Digits) != manualNumber)
+                throw new TenantException(Reason.Invalid);
+            if (value < series.Next) throw new TenantException(Reason.Conflict);
+        }
+        else if (manualNumber is not null) throw new TenantException(Reason.Invalid);
+        var number = numbering.Format(series.Prefix, value, active.Separator, active.Digits)
+            ?? throw new TenantException(Reason.Conflict);
         var tax = decimal.Round(net * rules.StandardRateBasisPoints / 10_000m, 2, MidpointRounding.AwayFromZero);
         var gross = net + tax;
         var document = new ConfiguredDocument(Guid.CreateVersion7(), edition, value, number, date, company.Name, header.Lines,
