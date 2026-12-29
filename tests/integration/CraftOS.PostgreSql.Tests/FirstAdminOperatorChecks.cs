@@ -190,8 +190,8 @@ public sealed partial class ReferenceMigrationTests
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
             ?.CreateDelegate<Func<string?, UserAccount, string>>() ?? throw new MissingMethodException();
         var (endpoint, run) = PodmanEndpoint();
-        var probe = await Pinned("tests/integration/CraftOS.PostgreSql.Tests/first_admin_runner.py", 3675,
-            "4D3E5013B6CA4FF1CE3275FC27CAF9404C013069051FC1D8AF7C85392FCB6C29");
+        var probe = await Pinned("tests/integration/CraftOS.PostgreSql.Tests/first_admin_runner.py", 6262,
+            "9256313E93152141634663F99F4FBD6F11AEC2F475FEDE7C3125782F431BB675");
         async Task Attest()
         {
             if (PodmanEndpoint() != (endpoint, run)) throw new InvalidOperationException();
