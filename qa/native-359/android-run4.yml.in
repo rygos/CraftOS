@@ -1,0 +1,72 @@
+name: native-profile-359-f236d80-android-run4
+on:
+  push:
+    branches: [test/native-profile-359-f236d80-android-run4]
+permissions:
+  contents: read
+jobs:
+  native:
+    if: >-
+      github.repository == 'rygos/CraftOS' && github.event.repository.visibility == 'public' &&
+      github.event.repository.private == false && github.event.created == true &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.ref == github.event.ref && github.event.ref == 'refs/heads/test/native-profile-359-f236d80-android-run4' &&
+      github.event.after == github.sha && github.event.repository.full_name == 'rygos/CraftOS' &&
+      github.event.forced == false && github.event.deleted == false &&
+      github.run_number == 1 && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 8
+          persist-credentials: false
+      - name: Verify sole activation and exact ancestry
+        shell: bash
+        env:
+          INERT: '@INERT@'
+          TREE: '@TREE@'
+        run: |
+          set -eu
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_ARCH" = X64
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P)" = "$INERT"
+          test "$(git rev-parse HEAD~1^{tree})" = "$TREE"
+          product=f236d8004ac73b78b8eaf300048e75929454cf3b
+          test "$(git show -s --format=%P HEAD~1)" = cfa6b34084eaf003dfdf86762852090c59cd0296
+          test "$(git rev-parse HEAD~2^{tree})" = 411c9b49a23a01865c63d0f94fead91fc5f0eb8d
+          test "$(git show -s --format=%P HEAD~2)" = a51a78b1e9f54c52589dfcca8a2d7f898dd88c85
+          test "$(git rev-parse HEAD~3^{tree})" = 82b0fde6ea62d2c7646e00d3cd3f8552201cc3ab
+          test "$(git show -s --format=%P HEAD~3)" = 314a83038a83353d7cd5a2edc702599af3d8aca4
+          test "$(git rev-parse HEAD~4^{tree})" = 9db8f2db7073e535035aafba2d891f29cfccaa07
+          test "$(git show -s --format=%P HEAD~4)" = 3cd68a38eb92715ba3c06659ffe9441006a65654
+          test "$(git rev-parse HEAD~5^{tree})" = fafb31b84253831df5b0a7b9a4c4721ca37b5ea8
+          test "$(git show -s --format=%P HEAD~5)" = "$product"
+          test "$(git rev-parse HEAD~6^{tree})" = c14d67a344d79875c914ccdea4df62a5e4a1aaf3
+          test "$(git show -s --format=%P HEAD~6)" = 3bd0c81d93b525160459276e86d1baaee0363446
+          test "$(git rev-parse HEAD~7^{tree})" = a0a582cd0c5af5162c743062de5aac3d4e38e68a
+          file=.github/workflows/native-profile-359-f236d80-android-run4.yml
+          test "$(git diff --name-only HEAD~1 HEAD)" = "$file"
+          git diff --quiet "$product" HEAD~1 -- . ':(exclude)qa/native-359/**'
+          test -z "$(git status --porcelain)"
+          sed -e "s/@INER[T]@/$INERT/" -e "s/@TRE[E]@/$TREE/" qa/native-359/android-run4.yml.in | cmp - "$file"
+          cd qa/native-359
+          shasum -a 256 -c <<'PINS'
+          ed701774be7562445cb51d1d282fe95f23d035c89dbeb628de69c439bd8198f0  run.py
+          6bb3c5e8d24d87d747aaca926627e89f525a4f347cd4a18b8386b9d8ff56b94c  session.py
+          2718685d87091b07d39c0d3ef9327c8e26f029cab0ebc4d92989a6821b86818e  evidence.py
+          a801667fea7f8b575e54b6bcea7d2fe2eab023db2e0569684785cdc491e5ba89  test_evidence.py
+          8c4f2da6b73f5f0b51f71d34ab0c10429d13d769e2744c4b33230ad31d2d4a40  kvm359.py
+          ac784992f6963ef2c6443a3f49883ad6abdda6b796a11de05733bd216e1adf0a  test_kvm359.py
+          f0d333afdbfaf1d78d69c698417915df3d688e889fb1875ef5203a4cede7dd85  adb359.py
+          528c8ea99c094efad4b1ca02e15251ff985e8e467a183f5a0b903624bb9e34a7  test_adb359.py
+          PINS
+          python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'
+          python3 -B test_evidence.py
+          python3 -B test_kvm359.py
+          python3 -B test_adb359.py
+      - name: Single Android probe
+        shell: bash
+        run: python3 -B qa/native-359/run.py

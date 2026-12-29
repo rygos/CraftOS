@@ -1,8 +1,8 @@
 """Synthetic initial handshake only. No sockets, ADB, device or ACL calls."""
-import io, os, unittest
+import io, os, signal, unittest
 from contextlib import redirect_stdout
 from types import SimpleNamespace as NS
-from unittest.mock import patch
+from unittest.mock import mock_open, patch
 
 import run, session
 from adb359 import Trace
@@ -21,6 +21,49 @@ class Handshake(unittest.TestCase):
         self.table = self.enterContext(patch('run.Path.read_text', return_value='header'))
         self.sleep = self.enterContext(patch('run.time.sleep'))
 
+    def test_binary_and_cli(self):
+        tmp = run.Path('/private')
+        binary = tmp/'sdk/platform-tools/adb'
+        elf = b'\x7fELF\x02\x01\x01' + bytes(11) + b'\x3e\x00'
+        help_text = ('Android Debug Bridge version 1.0.41\nVersion 37.0.3-123\nprivate\n'
+                     ' -L SOCKET  listen on given socket for adb server [default=tcp:localhost:5037]')
+        with (patch('run.shutil.which', return_value=str(binary)) as which,
+              patch('run.Path.is_file', return_value=True), patch('run.Path.is_symlink', return_value=False) as link,
+              patch('run.Path.open', mock_open(read_data=elf)) as read, patch('run.call', return_value=help_text) as call):
+            run.adb_preflight(tmp, self.trace)
+            call.assert_called_once_with(binary, 'help', limit=15)
+            for bad, label in [(help_text.replace('37.0.3', '37.0.30'), 'ADB_VERSION'),
+                               (help_text.replace('localhost', '0.0.0.0'), 'ADB_CLI'),
+                               (help_text+'\n-L SOCKET', 'ADB_CLI')]:
+                call.return_value = bad
+                with self.assertRaises(ValueError):
+                    run.adb_preflight(tmp, self.trace)
+                self.assertEqual(self.trace.current, label)
+            call.reset_mock()
+            read.return_value.read.return_value = elf[:18]+b'\xb7\x00'
+            for path, symlink, label in [(str(binary), False, 'ADB_ABI'), (str(binary), True, 'ADB_PATH'),
+                                         ('private', False, 'ADB_PATH')]:
+                which.return_value, link.return_value = path, symlink
+                with self.assertRaises(ValueError):
+                    run.adb_preflight(tmp, self.trace)
+                self.assertEqual(self.trace.current, label)
+            call.assert_not_called()
+        self.assertNotIn('private', self.log.getvalue())
+
+    def test_signals(self):
+        for code, kind in [(os.CLD_KILLED, 'SERVER_KILLED'), (os.CLD_DUMPED, 'SERVER_DUMPED')]:
+            for sig in (signal.SIGABRT, signal.SIGSEGV, signal.SIGILL, signal.SIGBUS,
+                        signal.SIGSYS, signal.SIGKILL, signal.SIGTERM, 98765):
+                trace = Trace()
+                self.wait.return_value = NS(si_pid=359, si_code=code, si_status=sig)
+                with self.assertRaises(RuntimeError) as caught:
+                    run.await_adb(self.server, trace)
+                trace.failure(caught.exception)
+                self.assertIn('CHECK '+kind, trace.seen)
+                self.assertEqual(trace.first, 'FAIL '+getattr(sig, 'name', 'SIGOTHER')+' STATE')
+                self.wait.assert_called_with(os.P_PID, 359, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        self.assertNotIn('98765', self.log.getvalue())
+
     def test_window(self):
         run.await_adb(self.server, self.trace)
         self.assertEqual(self.sleep.call_count, 50)
@@ -36,7 +79,7 @@ class Handshake(unittest.TestCase):
         self.assertNotIn('WINDOW_END', self.log.getvalue())
 
     def test_exit_and_identity(self):
-        for code, label in [(os.CLD_EXITED, 'SERVER_EXIT'), (os.CLD_KILLED, 'SERVER_SIGNAL')]:
+        for code, label in [(os.CLD_EXITED, 'SERVER_EXIT'), (os.CLD_STOPPED, 'SERVER_UNKNOWN')]:
             self.wait.return_value = NS(si_pid=359, si_code=code)
             with self.assertRaises(RuntimeError):
                 run.await_adb(self.server, self.trace)

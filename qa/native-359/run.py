@@ -216,6 +216,25 @@ def await_adb(server, trace):
     trace.mark('WINDOW_END')
 
 
+def adb_preflight(tmp, trace):
+    trace.mark('ADB_PATH')
+    binary = tmp/'sdk/platform-tools/adb'
+    require(shutil.which('adb') == str(binary) and binary.is_file() and not binary.is_symlink())
+    trace.mark('ADB_ABI')
+    with binary.open('rb') as f:
+        elf = f.read(20)
+    require(elf[:7] == b'\x7fELF\x02\x01\x01' and elf[18:20] == b'\x3e\x00')
+    trace.mark('ADB_HELP')
+    lines = call(binary, 'help', limit=15).splitlines()
+    trace.mark('ADB_VERSION')
+    require(len(lines) >= 2 and re.fullmatch(r'Android Debug Bridge version 1\.0\.[0-9]+', lines[0])
+            and re.fullmatch(r'Version 37\.0\.3(?:-[0-9]+)?', lines[1]))
+    trace.mark('ADB_CLI')
+    options = [line.split() for line in lines if line.split()[:1] == ['-L']]
+    require(len(options) == 1 and options[0][:2] == ['-L', 'SOCKET']
+            and options[0][-1] == '[default=tcp:localhost:5037]' and trace.first is None)
+
+
 def android_probe(tmp, expected, trace):
     avd = android_sdk(tmp)
     name = 'craftos359_' + uuid.uuid4().hex
@@ -225,10 +244,12 @@ def android_probe(tmp, expected, trace):
     require((folder/'config.ini').is_file() and ('path='+str(folder)) in (avd/(name+'.ini')).read_text().splitlines())
     require(call('emulator', '-list-avds') == name)
     stage('Setup: exclusive ADB and KVM')
+    adb_preflight(tmp, trace)
     trace.mark('PORTS_START')
     free_ports(trace)
     trace.mark('SERVER_START')
-    with child('adb', '-L', 'tcp:127.0.0.1:5037', 'nodaemon', 'server',
+    # AOSP socket_spec.cpp recognizes literal localhost for the IPv4 loopback listener.
+    with child('adb', '-L', 'tcp:localhost:5037', 'nodaemon', 'server',
                trace=trace, cleanup='SERVER_CLEANUP') as server:
         await_adb(server, trace)
 
@@ -383,8 +404,8 @@ def main():
     require(sys.flags.optimize == 0 and sys.version_info >= (3, 11))
     require(ENV['GITHUB_ACTIONS'] == 'true' and ENV['RUNNER_ENVIRONMENT'] == 'github-hosted')
     require(ENV['GITHUB_REPOSITORY'] == 'rygos/CraftOS' and ENV['GITHUB_EVENT_NAME'] == 'push')
-    require(ENV['GITHUB_WORKFLOW_REF'] == 'rygos/CraftOS/.github/workflows/native-profile-359-f236d80-android-run3.yml@' + ENV['GITHUB_REF'])
-    require(ENV['GITHUB_REF'] == 'refs/heads/test/native-profile-359-f236d80-android-run3')
+    require(ENV['GITHUB_WORKFLOW_REF'] == 'rygos/CraftOS/.github/workflows/native-profile-359-f236d80-android-run4.yml@' + ENV['GITHUB_REF'])
+    require(ENV['GITHUB_REF'] == 'refs/heads/test/native-profile-359-f236d80-android-run4')
     check_event(json.loads(Path(ENV['GITHUB_EVENT_PATH']).read_text()))
     require(ENV['GITHUB_RUN_ATTEMPT'] == ENV['GITHUB_RUN_NUMBER'] == '1')
     require(call('git', 'rev-parse', 'HEAD') == ENV['GITHUB_SHA'])

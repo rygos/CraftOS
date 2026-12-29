@@ -157,7 +157,8 @@ class Lease(unittest.TestCase):
         self.assertFalse(self.access)
         self.sys.close.assert_called_with(12)
 
-    def test_apk_checks_preserve_preflight(self):
+    @patch('run.adb_preflight')
+    def test_apk_checks_preserve_preflight(self, preflight):
         # Reach the real lease after both DEX checks, stop before emulator spawn.
         with (patch('run.android_sdk') as sdk, patch('run.uuid.uuid4') as uuid,
               patch('run.free_ports'), patch('run.child') as child, patch('run.apk'),
@@ -171,6 +172,9 @@ class Lease(unittest.TestCase):
             child.side_effect = [child.return_value, RuntimeError('stop before spawn')]
             with self.assertRaisesRegex(RuntimeError, 'stop before spawn'):
                 run.android(tmp, self.expected)
+            preflight.assert_called_once()
+            self.assertEqual(child.call_args_list[0].args, ('adb', '-L', 'tcp:localhost:5037', 'nodaemon', 'server'))
+            self.assertEqual(self.accel.call_args_list[2].args[:5], ('adb', '-H', '127.0.0.1', '-P', '5037'))
             self.assertEqual([c.args[1] for c in dex.call_args_list], [False, True])
             self.assertEqual(self.actions, [True, False])
 
