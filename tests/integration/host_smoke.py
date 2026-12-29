@@ -688,10 +688,15 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 require(get(base + '/health/ready')[0] == 200, 'Company isolation recovers without restarting')
 
                 @contextlib.contextmanager
-                def hold_writes(staff=None, *, payroll_series=False, project_plan=False, project=False, crm_number_series=False):
+                def hold_writes(staff=None, *, payroll_series=False, project_plan=False, project=False, crm_number_series=False, tenant=None):
                     # Queue the actual HTTP writer, then the reader, in a known order.
                     query = "SELECT count(*) FROM (SELECT id FROM tenancy.tenant FOR UPDATE) rows;"
-                    if staff is not None:
+                    if tenant is not None:
+                        if staff is not None or any((payroll_series, project_plan, project, crm_number_series)) or not re.fullmatch(
+                                '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}', tenant):
+                            raise ValueError('Expected one exact synthetic tenant UUID')
+                        query = f"SELECT count(*) FROM (SELECT id FROM tenancy.tenant WHERE id='{tenant}' FOR UPDATE) rows;"
+                    elif staff is not None:
                         if crm_number_series:
                             if payroll_series or project_plan or project or not re.fullmatch('[a-f0-9]{32}/(customer|property)', staff):
                                 raise ValueError('Expected one CRM tenant/number type key')
@@ -712,7 +717,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                         try:
                             holder.stdin.write("BEGIN; SET LOCAL lock_timeout = '3s'; " + query + "\n")
                             holder.stdin.flush()
-                            if holder.stdout.readline().strip() != ('2' if staff is None else '1'):
+                            if holder.stdout.readline().strip() != ('2' if staff is None and tenant is None else '1'):
                                 raise RuntimeError('Could not hold test lock')
                             yield
                         finally:
@@ -861,8 +866,13 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 verify_documents(base, accounts, sql, require, web_env['CRAFTOS_CLAMD_SOCKET'])
                 from offline_access_smoke import verify_offline_access
                 login_values += verify_offline_access(base, accounts, sql, require, hold_writes)
+                # This Host shares 20 sign-ins per IP per minute. Let the offline access
+                # window expire before attendance (12) and mobile orders (3). Never retry a 429.
+                deadline = time.monotonic() + 61
+                while (remaining := deadline - time.monotonic()) > 0:
+                    time.sleep(remaining)
                 from mobile_attendance_claim_smoke import verify_mobile_attendance
-                login_values += verify_mobile_attendance(base, accounts, sql, require)
+                login_values += verify_mobile_attendance(base, accounts, sql, require, hold_writes)
                 from versions_smoke import verify_versions
                 verify_versions(base, accounts, sql, require, web_env['CRAFTOS_DOCUMENT_PROCESSOR_SOCKET'],
                                 web_env['CRAFTOS_CLAMD_SOCKET'])
