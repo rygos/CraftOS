@@ -1,0 +1,58 @@
+# Review copy only. Sole addition permitted at .github/workflows/qa-p19-14-podman-5fda06d.yml
+# after independent approval of the exact activation tree and an unused one-run ref.
+name: qa-p19-14-podman-5fda06d
+
+on:
+  push:
+    branches: ['chore/p19-14-podman-5fda06d-411']
+
+permissions:
+  contents: read
+
+jobs:
+  podman:
+    if: >-
+      github.repository == 'rygos/CraftOS' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/chore/p19-14-podman-5fda06d-411' &&
+      github.run_number == '1' && github.run_attempt == '1' &&
+      toJSON(github.event.created) == 'false' && toJSON(github.event.deleted) == 'false' && toJSON(github.event.forced) == 'false' &&
+      github.event.before == '741c51ea5c8f7753d55a4c85e968bdab85258116' &&
+      github.event.after == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+          set-safe-directory: false
+          clean: false
+      - name: Check the approved source and run the isolated Podman suite once
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_ACTIONS" == true && "$GITHUB_EVENT_NAME" == push ]]
+          [[ "$GITHUB_REPOSITORY" == rygos/CraftOS && "$GITHUB_REF" == refs/heads/chore/p19-14-podman-5fda06d-411 ]]
+          [[ "$GITHUB_RUN_NUMBER" == 1 && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 ]]
+          [[ "${ImageVersion:?Missing runner image version}" == 20261129.29.1 && "$HOME" == /home/runner ]]
+          [[ "$(/usr/bin/git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(/usr/bin/git show -s --format=%P HEAD)" == 741c51ea5c8f7753d55a4c85e968bdab85258116 ]]
+          [[ "$(/usr/bin/git rev-parse 'HEAD~1^{tree}')" == a55ca5574dab5f98220a5a6316b64708cd52f56f ]]
+          [[ "$(/usr/bin/git rev-parse HEAD~2)" == 5fda06dc8af7771573cd4603060c4f5bc5dc39bc ]]
+          [[ "$(/usr/bin/git rev-parse 'HEAD~2^{tree}')" == a0a582cd0c5af5162c743062de5aac3d4e38e68a ]]
+          changed=$(/usr/bin/git diff --no-renames --name-status HEAD^ HEAD)
+          [[ "$changed" == $'A\t.github/workflows/qa-p19-14-podman-5fda06d.yml' ]]
+          state=$(/usr/bin/git --no-optional-locks status --porcelain --ignored --untracked-files=all)
+          [[ -z "$state" ]]
+          /usr/bin/sha256sum --strict --check - <<'PINS'
+          002d97620aa0d11687514374d0ea101e424c9238bec3493a2f1f7801ad146dec  tests/integration/installer_release_hosted.py
+          b0cd9e35e515721982f66e057c50dd02eff8925d783ac939d725fda258f508f5  tests/integration/installer_release_native.py
+          PINS
+          exec /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$HOME" \
+            GITHUB_ACTIONS="$GITHUB_ACTIONS" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" \
+            GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
+            RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" RUNNER_OS="$RUNNER_OS" RUNNER_ARCH="$RUNNER_ARCH" \
+            ImageVersion="${ImageVersion:?}" /usr/bin/python3 -I -B tests/integration/installer_release_hosted.py
