@@ -16,6 +16,8 @@ test('a read-only page offers only the existing records', () => {
   expect(page).toContain('02:30 UTC+01:00');
   expect(page).toContain('Öffnen');
   expect(page).not.toContain('Zeit erfassen');
+  expect(page).not.toContain('Hilfe: Berliner Datum und Zeitumstellung');
+  expect(page).not.toContain('Hilfe: Zeitarten und Lücken');
 });
 
 test('the editor only asks for the three kinds of time and dates in Berlin', () => {
@@ -25,6 +27,8 @@ test('the editor only asks for the three kinds of time and dates in Berlin', () 
   expect(page).toContain('Noch keine eigenen Zeiten erfasst.');
   const form = renderToStaticMarkup(<OwnTimeEditor {...controls} company={company} back={() => {}} saved={() => {}} />);
   expect(form).toContain('Ortszeit Berlin');
+  expect(form).toContain('Hilfe: Berliner Datum und Zeitumstellung');
+  expect(form).toContain('Hilfe: Zeitarten und Lücken');
   for (const kind of ['Arbeit', 'Fahrt', 'Pause']) expect(form).toContain('>' + kind + '</option>');
   expect(form).not.toMatch(/Person|Mitarbeiter|Auftrag|Mitgliedschaft/);
 });

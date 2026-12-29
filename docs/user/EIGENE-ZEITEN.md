@@ -12,6 +12,8 @@ Melden Sie sich mit dem [lokalen Testzugang](../operations/TESTLABOR.md) an. Wä
 
 Für den **16.01.2026** sind bereits zwei [Auftragszeiten im Testlabor](../operations/TESTLABOR.md#nordhafen--auftragszeiten) gespeichert. Die Laboranleitung zeigt, wie Sie eine weitere Viertelstunde zuordnen.
 
+Die Fragezeichen im Erfassungsformular erklären, warum die Berliner Ortszeit auch bei einer anderen Gerätezeitzone gilt, wann ein UTC-Versatz nötig ist, wie weitere Abschnitte entstehen und wie Lücken innerhalb der Aufzeichnung behandelt werden. Das Öffnen und Schließen der Hilfen ändert keine Eingabe und speichert keine Zeit.
+
 ## Arbeit, Fahrt und Pause
 
 1. Wählen Sie **Zeit erfassen** und die **Zeitart**. Tragen Sie Beginn und Ende in Berliner Ortszeit ein. Das Datum am Ende darf ein anderer Tag sein.
