@@ -13,10 +13,17 @@ public sealed record ModuleInput(long Revision, [property: JsonRequired] bool En
 public sealed record LetterheadInput(long Revision, string? Lines);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record SeriesInput(long Revision, string? Prefix, long Next, Guid LetterheadId, string? Profile);
+public sealed record SeriesInput(long Revision, string? Prefix, long Next, Guid LetterheadId, string? Profile,
+    NumberingInput? Numbering);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record DocumentInput(long Edition, Guid RequestId, DateOnly Date, string? Title, long NetCents);
+public sealed record NumberingInput(string? Mode, string? Separator, int Digits, long ConfirmedNext, string? Reason)
+{
+    internal NumberingChange Change() => new(Mode, Separator, Digits, ConfirmedNext, Reason);
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record DocumentInput(long Edition, Guid RequestId, DateOnly Date, string? Title, long NetCents, string? ManualNumber);
 
 public static class CompanySettingsEndpoints
 {
@@ -34,13 +41,16 @@ public static class CompanySettingsEndpoints
             service.AddLetterhead(tenantId, companyId, body.Revision, body.Lines, ct));
         settings.MapPost("/series", (Guid tenantId, Guid companyId, SeriesInput body,
             ICompanySettings service, CancellationToken ct) =>
-            service.SaveSeries(tenantId, companyId, body.Revision, null, body.Prefix, body.Next, body.LetterheadId, body.Profile, ct));
+            service.SaveSeries(tenantId, companyId, body.Revision, null, body.Prefix, body.Next, body.LetterheadId,
+                body.Profile, body.Numbering?.Change(), ct));
         settings.MapPut("/series/{seriesId:guid}", (Guid tenantId, Guid companyId, Guid seriesId, SeriesInput body,
             ICompanySettings service, CancellationToken ct) =>
-            service.SaveSeries(tenantId, companyId, body.Revision, seriesId, body.Prefix, body.Next, body.LetterheadId, body.Profile, ct));
+            service.SaveSeries(tenantId, companyId, body.Revision, seriesId, body.Prefix, body.Next, body.LetterheadId,
+                body.Profile, body.Numbering?.Change(), ct));
         settings.MapPost("/series/{seriesId:guid}/documents", (Guid tenantId, Guid companyId, Guid seriesId,
             DocumentInput body, ICompanySettings service, CancellationToken ct) =>
-            service.IssueDocument(tenantId, companyId, seriesId, body.Edition, body.RequestId, body.Date, body.Title, body.NetCents, ct));
+            service.IssueDocument(tenantId, companyId, seriesId, body.Edition, body.RequestId, body.Date, body.Title, body.NetCents,
+                body.ManualNumber, ct));
         settings.MapGet("/series/{seriesId:guid}/documents", (Guid tenantId, Guid companyId, Guid seriesId,
             long? before, ICompanySettings service, CancellationToken ct) =>
             service.Documents(tenantId, companyId, seriesId, before, ct));

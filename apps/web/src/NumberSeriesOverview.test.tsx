@@ -7,12 +7,14 @@ import type { Access } from './workspace';
 const view: CompanySetup = { companyId: 'company', revision: 1,
   modules: [{ code: 'M36', licensed: true, enabled: true }], profiles: [],
   letterheads: [{ id: 'letterhead', lines: 'Beispiel' }], series: [{ id: 'series', edition: 1, prefix: 'TEST', next: 7,
-    letterheadId: 'letterhead', profile: 'profile' }] };
+    letterheadId: 'letterhead', profile: 'profile', mode: 'automatic', separator: '-', digits: 6, start: 7, changeReason: null }] };
 const controls = { company: { id: 'company', name: 'Beispiel' }, busy: false,
   api: async () => { throw Error('Keine automatische Anfrage'); }, run: async () => {} };
 
 test('current internal receipt preview is exact and never pretends an exhausted number can be allocated', () => {
   expect(internalPreview('TEST', 7)).toBe('TEST-000007');
+  expect(internalPreview('N-1', 41, '.', 5)).toBe('N-1.00041');
+  expect(internalPreview('N-1', 100000, '.', 5)).toBe('N-1.100000');
   expect(internalPreview('TEST', 123456789)).toBe('TEST-123456789');
   expect(internalPreview('TEST', 1000000000)).toBe('Kein vergebbarer Zählerstand');
   expect(internalPreview('TEST', 1.5)).toBe('Kein vergebbarer Zählerstand');

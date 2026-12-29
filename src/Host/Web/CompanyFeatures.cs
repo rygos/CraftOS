@@ -13,5 +13,6 @@ internal sealed class CompanyFeatures(ModuleEntitlements grants) : ICompanyFeatu
 internal sealed class SeriesPolicy : INumberRules
 {
     public string? Prefix(string? value) => NumberRules.Prefix(value);
-    public string? Format(string prefix, long sequence) => NumberRules.Format(prefix, sequence);
+    public string? Format(string prefix, long sequence, string separator = "-", int digits = 6) =>
+        NumberRules.Format(prefix, sequence, separator, digits);
 }
