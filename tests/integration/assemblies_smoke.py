@@ -50,8 +50,33 @@ def verify_assemblies(base, accounts, sql, require):
     allow(0, 'catalog.products.edit')
     call('b', assemblies, expected=403)
     post(assemblies, service, 403, 'b')
+    # The immediate head -> price basis FK must not replace the scoped
+    # domain response for an unknown/foreign/unconfigured variant.
+    foreign_catalog = other + '/catalog'
+    foreign_maker = post(foreign_catalog + '/manufacturers', {'number': 'M', 'name': 'Hersteller'}, actor='b')['id']
+    foreign_group = post(foreign_catalog + '/groups', {'number': 'G', 'name': 'Gruppe'}, actor='b')['id']
+    foreign_item = post(foreign_catalog + '/products', {'number': 'R', 'name': 'Rohr', 'groupId': foreign_group,
+                        'manufacturerId': foreign_maker, 'makerNumber': '01'}, actor='b')
+    foreign_variant = foreign_item['variants'][0]['id']
+    post(foreign_catalog + '/variants/' + foreign_variant + '/pricing/basis',
+         {'unit': 'M', 'currency': 'EUR'}, actor='b')
+    unconfigured = post(catalog + '/products', {'number': 'R2', 'name': 'Rohr ohne Basis', 'groupId': group,
+                        'manufacturerId': maker, 'makerNumber': '02'})['variants'][0]['id']
+
+    def ledger_counts():
+        return sql(f"""SELECT (SELECT count(*) FROM catalog.assembly_head WHERE tenant_id IN ('{root[1:]}','{other[1:]}')),
+            (SELECT count(*) FROM catalog.assembly_version WHERE tenant_id IN ('{root[1:]}','{other[1:]}')),
+            (SELECT count(*) FROM catalog.assembly_number_claim WHERE tenant_id IN ('{root[1:]}','{other[1:]}')),
+            (SELECT count(*) FROM catalog.assembly_number_floor WHERE tenant_id IN ('{root[1:]}','{other[1:]}')),
+            (SELECT count(*) FROM catalog.assembly_create_receipt WHERE tenant_id IN ('{root[1:]}','{other[1:]}'))""").stdout.strip()
+
+    require(ledger_counts() == '0|0|0|0|0', 'Fresh synthetic tenants have no assembly allocation')
     post(assemblies, service | {'unit': 'STK'}, 400)
     post(assemblies, service | {'variantId': str(uuid4())}, 404)
+    for absent in (str(uuid4()), foreign_variant, unconfigured):
+        post(assemblies, service | {'variantId': absent, 'requestId': str(uuid4())}, 404)
+    require(ledger_counts() == '0|0|0|0|0',
+            'Rejected missing or foreign price basis and wrong unit leave no head, edition, claim, floor or receipt')
     for invalid in ([], [None], [{'quantity': '0', 'minutes': '20'}], [{'quantity': '1', 'minutes': '0.00001'}]):
         post(assemblies, service | {'contents': service['contents'] | {'samples': invalid}}, 400)
     labor = post(assemblies, service)

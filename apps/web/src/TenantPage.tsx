@@ -729,7 +729,7 @@ export function TenantPage() {
       </Fragment>}
       {place.id === 'organization' && (place.setup && companyId
         ? <>
-          {tenant.canManage && place.view.selected && <NumberSeriesOverview key={tenant.id + ':' + companyId + ':' + place.setup.revision + ':' + accessRevision}
+          {tenant.canManage && place.view.selected && <NumberSeriesOverview key={tenant.id + ':' + account.userId + ':' + companyId + ':' + place.setup.revision + ':' + accessRevision}
             view={place.setup} company={place.view.selected} access={rights} api={scoped} run={perform} busy={busy} />}
           <CompanySettingsPanel view={place.setup} setView={view => setPlace({ ...place, setup: view })} run={perform}
             busy={busy} api={(path, method, data) => scoped('/organization/companies/' + companyId + '/configuration' + path, method, data)} />
@@ -771,7 +771,7 @@ export function TenantPage() {
         pdf={async (path, data) => (await requestData('/tenants/' + tenant.id + path, 'POST', data)).blob()} />}
       {place.id === 'documents' && <DocumentPanel {...controls} first={place.first}
         members={tenant.members.filter(other => other !== account.userId)} />}
-      {place.id === 'catalog' && <CatalogPanel {...controls} first={place.first} selected={place.selected} />}
+      {place.id === 'catalog' && <CatalogPanel key={tenant.id + ':' + account.userId + ':' + accessRevision} {...controls} first={place.first} selected={place.selected} />}
       {place.id === 'customers' && <CustomersPanel key={tenant.id + ':' + account.userId + ':' + accessRevision} {...controls} first={place.first} selected={place.selected}
         kind={place.kind} preview={scoped} api={(path, method, data) => scoped('/crm' + path, method, data)} />}
     </Suspense>}
