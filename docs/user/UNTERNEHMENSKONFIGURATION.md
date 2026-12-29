@@ -21,6 +21,12 @@ Bei bisherigen Kreisen bleibt **Automatisch** mit Bindestrich und mindestens sec
 
 Die Mindestbreite füllt links mit Nullen auf und schneidet keine Ziffer ab. Nach 999999999 können Sie die Belege weiterhin anzeigen. Für neue Belege brauchen Sie dann ein neues Präfix. Gleichen Sie bei Übernahme oder Wiederherstellung den Startwert vorher mit allen bereits vergebenen Nummern ab. CraftOS kennt keine unbekannten externen Altbestände.
 
+Ein [geprüfter Mandantenexport](../operations/RECOVERY.md#nur-einen-mandanten-bereitstellen)
+dokumentiert den gespeicherten Stand zum Sicherungszeitpunkt. Die Prüfung
+übernimmt keine Nummern in das laufende System und erteilt kein Fortsetzungsrecht.
+Gleichen Sie einen möglichen späteren Startwert separat mit den tatsächlich
+vergebenen Nummern ab; eine dafür vorgesehene Übernahme benötigt ihre eigene Freigabe.
+
 ## Einen Beleg prüfen
 
 Geben Sie einen Vorgang, das Belegdatum und den Nettobetrag ein. Mit **Rechenbeleg erstellen** wird die Nummer verbindlich vergeben. Bei **Belege anzeigen** sehen Sie die gespeicherten Fassungen. Die neueste steht oben. Mit zusätzlicher Lizenz und Aktivierung für **Belegkopien** lässt sich die gespeicherte Fassung als JSON herunterladen. Bewahren Sie heruntergeladene Dateien geschützt auf.

@@ -9,6 +9,13 @@ Beide Befehle behandeln Archive nur als Bytes. Es gibt keine Freigabe,
 Image-Ladung, Entpackung, Dienstaktivierung, Kontoanlage oder Migration.
 Das [Testlabor](TESTLABOR.md) verwirft seine Daten und bleibt strikt getrennt.
 
+Bei Übergaben die beiden Vorgänge vollständig benennen: **Installationspaket
+privat ablegen (`install.sh stage`)** legt den geprüften Installationskandidaten
+als Bytes ab; **Mandantenexport geschützt prüfen (`backup stage`)** erzeugt
+[dagegen entschlüsselte Prüfdaten](RECOVERY.md#nur-einen-mandanten-bereitstellen).
+Ein Prüfverzeichnis mit Mandantendaten ist kein Installationskandidat und
+kein routinemäßiger Supportanhang. Beide Befehle installieren oder importieren nichts.
+
 ## Voraussetzungen und Bedienung
 
 1. Eine vertrauenswürdig bereitgestellte ausführbare [install.sh](../../install.sh)
