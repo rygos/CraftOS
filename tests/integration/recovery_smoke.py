@@ -11,7 +11,7 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_scope, assembly_number_scope):
+def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_scope, assembly_number_scope, call):
     sys.path.insert(0, str(ROOT / 'tools'))
     try:
         from recovery.source import Objects, command, database
@@ -191,7 +191,10 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
         operation('drill', offline=True)
         recheck = work / 'short.json'
         write_file(recheck, encode(settings | {'intervalSeconds': 1}))
+        from tenant_export_smoke import prepare_internal_series, compare_internal_exports
+        series, issue_next = prepare_internal_series(call, sites[0], require)
         second = operation('tick', '--policy', recheck)
+        issue_next()
         third = operation('tick', '--policy', recheck)
         require(second['set'] != third['set'] and not path.exists() and not (vault_path / (identifier + '.ok')).exists()
                 and {p.name for p in vault_path.glob('*.cob')} == {second['set'], third['set']}
@@ -237,12 +240,20 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
                 and not (staged / 'crm.property_create_receipt.json').exists(),
                 'Staging restores only scoped business rows and files, excluding credentials and platform accounts')
         scope = json.loads((staged / 'scope.json').read_bytes())
-        require(scope['format'] == 'tenant-2' and scope['profile'] == 'crm-assembly-ledger-1'
+        require(scope['format'] == 'tenant-2' and scope['profile'] == 'crm-assembly-m36-ledger-1'
                 and scope['continuationAuthorized'] is False
                 and all((staged / ('catalog.' + name + '.json')).exists()
                         for name in ('assembly_number_edition', 'assembly_number_floor', 'assembly_number_claim'))
                 and not (staged / 'catalog.assembly_create_receipt.json').exists(),
                 'New portable format names its recorded protected business history, not private receipts')
+        # Export A from the earlier verified backup *after* B already exists.
+        prior_out, prior_stage = work / 'prior-export', work / 'prior-stage'
+        prior_out.mkdir(mode=0o700)
+        operation('export', '--archive', second['set'], '--destination', prior_out, '--transfer-key', key_out,
+                  '--tenant', tenant, offline=True)
+        operation('stage', '--vault', prior_out, '--key', key_out, '--destination', prior_stage,
+                  '--installation', settings['installation'], '--tenant', tenant, offline=True)
+        compare_internal_exports(prior_stage, staged, series, require)
         from tenant_export_smoke import verify_number_exports
         # The real restored full backup and CLI tenant exports above already
         # exercise the complete pipeline. The additional number-specific

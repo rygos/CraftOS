@@ -225,7 +225,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
     web_env.pop('CRAFTOS_DEDICATED_CALENDARS_FILE', None)
     web_env.pop('CRAFTOS_COMPANY_ENTITLEMENTS', None)
     web_env['ASPNETCORE_ENVIRONMENT'] = 'Development'
-    from tenancy_smoke import verify_tenancy
+    from tenancy_smoke import client, verify_tenancy
     accounts = state / 'accounts'
     run([sys.executable, '-B', str(checkout / 'tools/dev_accounts.py')])
     web_env['CRAFTOS_DEV_ACCOUNTS'] = str(accounts / 'accounts.json')
@@ -873,7 +873,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                     verify_dedicated_calendars(host, web_env, sql, require, browser, free_ports, browser_process)
                 if recovery:
                     from recovery_smoke import verify_recovery
-                    verify_recovery(checkout, artifacts / 'Web', sql, require, sites, period_scope, crm_number_scope, assembly_number_scope)
+                    verify_recovery(checkout, artifacts / 'Web', sql, require, sites, period_scope,
+                                    crm_number_scope, assembly_number_scope, client(base, accounts))
                 require(get(base + '/api/v1/auth/providers') == (200, b'[]'),
                         'External identities are unavailable without an explicit provider configuration')
                 if browser:
@@ -1347,6 +1348,8 @@ def main():
     targets = [directory.resolve() for directory in (args.gaeb_samples, args.invoice_samples) if directory]
     if len(set(targets)) != len(targets) or any(t.exists() for t in targets):
         parser.error('Choose separate new directories for synthetic samples.')
+    if args.recovery:
+        run([sys.executable, '-I', '-B', str(ROOT / 'tests/integration/test_tenant_m36.py')])
     if args.browser:
         from local_lab_smoke import verify_lab
         verify_lab()
