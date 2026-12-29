@@ -261,3 +261,59 @@ def verify_number_exports(work, db, manifest, object_files, key, crm_scope, asse
           'bad-private-assembly', success=False)
     stage(assembly, assembly_info, assembly_files | {f'library/{assembly_tenant}/{uuid4()}/{uuid4()}': b'extra'},
           'bad-orphan-object', success=False)
+
+
+def prepare_internal_series(call, site, require):
+    """Use only the already enabled synthetic M36 company and its existing owner."""
+    owner = site['actor']
+    config = site['route'] + '/configuration'
+    current = call(owner, config)
+    values = {'prefix': 'PROBE', 'letterheadId': current['letterheads'][0]['id'], 'profile': 'DE-REGEL-2026.1'}
+    created = call(owner, config + '/series', method='POST',
+                   body=values | {'revision': current['revision'], 'next': 40})
+    first = next(s for s in created['series'] if s['prefix'] == 'PROBE')
+    path = config + '/series/' + first['id']
+    request = {'edition': first['edition'], 'requestId': str(uuid4()), 'date': '2026-04-07',
+               'title': 'Interne Probe', 'netCents': 50}
+    old = call(owner, path + '/documents', method='POST', body=request)
+    rule = {'mode': 'manual', 'separator': '.', 'digits': 4, 'confirmedNext': 100, 'reason': 'Prüfsprung'}
+    changed = call(owner, path, method='PUT',
+                   body=values | {'revision': old['revision'], 'next': 100, 'numbering': rule})
+    active = next(s for s in changed['series'] if s['id'] == first['id'])
+    require(old['document']['number'] == 'PROBE-000040' and active['start'] == active['next'] == 100,
+            'M36 A has an explicit higher edition start before any allocation in that edition')
+
+    def issue_next():
+        body = request | {'edition': active['edition'], 'requestId': str(uuid4()), 'manualNumber': 'PROBE.0100'}
+        issued = call(owner, path + '/documents', method='POST', body=body)
+        require(issued['document']['number'] == 'PROBE.0100'
+                and call(owner, path + '/documents', method='POST', body=body) == issued
+                and call(owner, path + '/documents', method='POST', body=request)['document'] == old['document'],
+                'M36 B issues once and replays both original requests across the edition boundary')
+
+    return active | {'companyId': current['companyId']}, issue_next
+
+
+def compare_internal_exports(before, after, series, require):
+    def read(root, name):
+        return json.loads((root / (name + '.json')).read_bytes())
+
+    def rows(root, table, field='series_id'):
+        return [r for r in read(root, 'tenancy.' + table) if r['company_id'] == series['companyId']
+                and r[field] == series['id']]
+
+    for root, live in [(before, 100), (after, 101)]:
+        scope = read(root, 'scope')
+        head, = rows(root, 'number_series', 'id')
+        editions = sorted(rows(root, 'number_edition'), key=lambda r: r['revision'])
+        docs = sorted(rows(root, 'company_document'), key=lambda r: r['sequence_number'])
+        require(scope['profile'] == PROFILE and scope['continuationAuthorized'] is False
+                and head['next_number'] == live and [e['next_number'] for e in editions] == [40, 100]
+                and editions[-1]['revision'] == series['edition'] and editions[-1]['mode'] == 'manual'
+                and [d['snapshot']['Number'] for d in docs] == (['PROBE-000040'] if live == 100
+                                                               else ['PROBE-000040', 'PROBE.0100']),
+                'Verified M36 archive retains edition start 100 and its own live counter ' + str(live))
+    require(rows(before, 'number_edition') == rows(after, 'number_edition')
+            and rows(before, 'company_document') == [d for d in docs if d['sequence_number'] == 40]
+            and docs[-1]['snapshot']['Edition'] == series['edition'],
+            'The two restored exports preserve historical documents and immutable edition rows')

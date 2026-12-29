@@ -8,8 +8,18 @@ Die Fragezeichen bei Modulen, Briefköpfen und Nummernkreisen zeigen kurze konte
 
 1. Aktivieren Sie **Nummernkreise und Rechenbelege**. Bei „Keine Lizenz“ fehlt die Freischaltung für diese Gesellschaft. Eine Lesefreigabe ersetzt keine Lizenz.
 2. Geben Sie unter **Neuer Briefkopf** bis zu sechs Zeilen mit zusammen höchstens 600 Zeichen ein. Verwenden Sie für die lokale Prüfung nur erfundene Firmendaten. Speichern Sie mit **Briefkopf hinzufügen**.
-3. Wählen Sie **Neuer Nummernkreis** und vergeben Sie ein eindeutiges Präfix, etwa `NW`. Die erste Nummer kann zum Beispiel 41 sein. Wählen Sie den Briefkopf und das für das Belegdatum passende Länderprofil. Wählen Sie **Nummernkreis speichern**.
+3. Wählen Sie **Neuer Nummernkreis** und vergeben Sie ein eindeutiges Präfix, etwa `NW`. Die erste Nummer kann zum Beispiel 41 sein. Wählen Sie den Briefkopf und das für das Belegdatum passende Länderprofil. Prüfen Sie die Vorschau, geben Sie einen Grund an, bestätigen Sie den Startwert und wählen Sie **Nummernkreis speichern**.
 4. Zum Ändern wählen Sie den bestehenden Kreis aus. Das Präfix bleibt fest. Legen Sie für einen anderen Briefkopf eine neue Fassung an und ordnen Sie sie dem Kreis zu. Setzen Sie die nächste Nummer nur bewusst höher, denn übersprungene Nummern werden anschließend nicht mehr vergeben.
+
+## Automatisch oder manuell vergeben
+
+Bei bisherigen Kreisen bleibt **Automatisch** mit Bindestrich und mindestens sechs Stellen erhalten. Die Übersicht zeigt das gespeicherte Muster. Die Vorschau im Formular zeigt Ihre Änderungen vor dem Speichern. Keine Vorschau reserviert eine Nummer.
+
+1. Für einen neuen Testkreis wählen Sie etwa `N-1`, **Manuell**, **Mit Punkt**, fünf Mindeststellen und als nächste Nummer 41. Die Vorschau zeigt `N-1.00041`. Bestätigen und speichern Sie die Fassung.
+2. Beim Erstellen geben Sie die vollständige Nummer einschließlich Großbuchstaben und führender Nullen ein. Mit `N-1.00120` überspringen Sie 41 bis 119 endgültig. Die früheste nächste Nummer lautet `N-1.00121`.
+3. Wechseln Sie bei gleicher Form zu **Automatisch**, bestätigen Sie den Stand 121 und speichern Sie mit einem neuen Grund. Der nächste Beleg erhält `N-1.00121`. Die alten Nummern, Briefköpfe und Regelstände bleiben erhalten.
+
+Die Mindestbreite füllt links mit Nullen auf und schneidet keine Ziffer ab. Nach 999999999 können Sie die Belege weiterhin anzeigen. Für neue Belege brauchen Sie dann ein neues Präfix. Gleichen Sie bei Übernahme oder Wiederherstellung den Startwert vorher mit allen bereits vergebenen Nummern ab. CraftOS kennt keine unbekannten externen Altbestände.
 
 ## Einen Beleg prüfen
 

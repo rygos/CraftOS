@@ -1,9 +1,11 @@
 """An explicitly scoped, encrypted business data export. Never replays sessions or events."""
 import json
+from decimal import Decimal
 from uuid import UUID
 
+from . import tenant_m36
 from .source import sql
-from .vault import Vault, check, digest, encode, pack, private_directory, strict_json, unpack, write_file
+from .vault import RecoveryError, Vault, check, digest, encode, pack, private_directory, strict_json, unpack, write_file
 from .tenant_numbers import (ASSEMBLY, CRM, assembly_history, assembly_structure, crm_history,
                              crm_structure, identifier, keyed, natural)
 
@@ -40,7 +42,8 @@ POST_CRM_TABLES = (
 PRE_CRM_TABLES = tuple(table for table in POST_CRM_TABLES if table not in CRM)
 TABLES = POST_CRM_TABLES + ASSEMBLY
 TRANSFER = 'tenant.cot'
-PROFILE = 'crm-assembly-ledger-1'
+OLD_PROFILE = 'crm-assembly-ledger-1'
+PROFILE = 'crm-assembly-m36-ledger-1'
 
 
 def transfer_vault(directory, key, site, tenant):
@@ -60,9 +63,9 @@ def validate(manifest, files, transfer):
     names = {name for name in files if '/' not in name}
     core = {'format', 'site', 'tenant', 'snapshot'}
     if manifest['format'] == 'tenant-2':
-        check(set(manifest) == core | {'profile'} and manifest['profile'] == PROFILE,
+        check(set(manifest) == core | {'profile'} and manifest['profile'] in (OLD_PROFILE, PROFILE),
               'Unbekanntes Mandantenexport-Profil.')
-        tables, history = TABLES, PROFILE
+        tables, history = TABLES, manifest['profile']
     else:
         check(manifest['format'] == 'tenant-1' and set(manifest) == core,
               'Unbekanntes Mandantenexport-Format.')
@@ -76,14 +79,24 @@ def validate(manifest, files, transfer):
           'Unvollständige oder fremde Mandantendaten.')
     data = {}
     for table in tables:
-        rows = strict_json(files[table + '.json'])
-        check(isinstance(rows, list) and all(isinstance(row, dict) and row[field(table)] == tenant for row in rows),
-              'Fremder Mandant in den Fachdaten.')
-        check(len({encode(row) for row in rows}) == len(rows), 'Doppelte Fachdaten.')
+        internal = history == PROFILE and table == 'tenancy.company_document'
+        try:
+            rows = strict_json(files[table + '.json'])
+            check(isinstance(rows, list) and all(isinstance(row, dict) and row[field(table)] == tenant for row in rows),
+                  'Fremder Mandant in den Fachdaten.')
+            check(len({encode(row) for row in rows}) == len(rows), 'Doppelte Fachdaten.')
+            if internal:
+                # Strict keys, Unicode and finite values above. Preserve original decimal tokens for cents.
+                rows = json.loads(files[table + '.json'], parse_float=Decimal)
+        except (ValueError, ArithmeticError, RecursionError, KeyError) as error:
+            if not internal:
+                raise
+            raise RecoveryError('Ungültige Rechenbeleg-Daten im Mandantenexport.') from error
         data[table] = rows
     check(len(data['tenancy.tenant']) == 1, 'Mandantenstamm fehlt.')
     check(not any(row['private_member_id'] for row in data['scheduling.appointment']),
           'Privattermin im Mandantenexport.')
+    tenant_m36.history(data, legacy=history != PROFILE)
     crm = crm_structure(data)
     assembly = assembly_structure(data)
     if tables != PRE_CRM_TABLES:
@@ -147,6 +160,7 @@ def tenant_data(db, manifest, files, transfer):
           AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE
                 table_schema='documents' AND table_name='document_record' AND column_name='mobile_reservation_id');""") == 't',
           'Mandantenexport benötigt ein freigegebenes Medienprofil.')
+    tenant_m36.check_schema(db, sql)
     entries = {}
     for table in TABLES:
         released = {

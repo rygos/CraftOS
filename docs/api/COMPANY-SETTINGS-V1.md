@@ -11,8 +11,8 @@ Basis `/api/v1/tenants/{tenantId}/organization/companies/{companyId}/configurati
 | `GET` Basis | Gesellschaft, Stand, Module mit getrennter Angabe von `licensed` und `enabled`. Bei aktivem und lizenziertem M36 zusätzlich Briefköpfe, Nummernkreise und Regelkatalog. |
 | `PUT /modules/{module}` | `enabled` als boolescher Pflichtwert. M36 für eigene Nummernkreise und Rechenbelege, M28 für zusätzliche Kopien. Das Abschalten ist auch nach Lizenzverlust möglich. |
 | `POST /letterheads` | `lines` mit bis zu sechs Zeilen und 600 Zeichen. Neue unveränderliche Fassung. |
-| `POST /series`, `PUT /series/{seriesId}` | `prefix`, `next`, `letterheadId`, `profile`. Jede Fassung hält Stand, Startwert, Briefkopf, Regelversion, Prüfnachweis und Fachstatus fest. |
-| `POST /series/{seriesId}/documents` | `edition` aus dem gewählten Kreis, `requestId` als UUID, `date` als Kalenderdatum, `title` mit höchstens 120 Zeichen, `netCents` als ganze Cent. Liefert den aktuellen Stand und den unveränderlichen internen Rechenbeleg. |
+| `POST /series`, `PUT /series/{seriesId}` | `prefix`, `next`, `letterheadId`, `profile`, optional `numbering` wie unten. Jede Fassung hält Stand, Startwert, Briefkopf, Regelversion, Prüfnachweis und Fachstatus fest. |
+| `POST /series/{seriesId}/documents` | `edition` aus dem gewählten Kreis, `requestId` als UUID, `date` als Kalenderdatum, `title` mit höchstens 120 Zeichen, `netCents` als ganze Cent, bei manueller Vergabe zusätzlich `manualNumber` als vollständige Zeichenkette. Liefert den aktuellen Stand und den unveränderlichen internen Rechenbeleg. |
 | `GET /series/{seriesId}/documents` | Bis zu 25 Belege, höchste Nummer zuerst. Mit `?before=` und dem letzten `sequence`-Wert ältere Belege laden. |
 | `GET /archive/{documentId}` | Zusätzlich aktiviertes und lizenziertes M28 erforderlich. Liefert eine Kopie des ursprünglichen Belegs als JSON. |
 
@@ -20,11 +20,25 @@ Erfolg liefert 200. Fehlerhafte Eingaben, fremde Regelversionen und unzulässige
 
 ## Vergabe und Gültigkeit
 
-Ein Kreis gehört zu genau einer Gesellschaft und gilt für die Belegart interner Rechenbeleg. Das Präfix beginnt mit einem ASCII-Buchstaben, enthält höchstens 16 Buchstaben, Ziffern oder Bindestriche und wird großgeschrieben. Es bleibt fest und ist je Gesellschaft eindeutig. Nummern beginnen frühestens bei 1 und enden bei 999999999. Der Zähler wird mit mindestens sechs Stellen angehängt. Eine Erhöhung überspringt Nummern, der neue Startwert steht im Änderungsverlauf. Rücksetzen und automatischer Jahreswechsel sind ausgeschlossen. Für eine getrennte Jahresserie ein neues Präfix wählen.
+Ein Kreis gehört zu genau einer Gesellschaft und gilt für die Belegart interner Rechenbeleg. Das Präfix beginnt mit einem ASCII-Buchstaben, enthält höchstens 16 Buchstaben, Ziffern oder Bindestriche und wird großgeschrieben. Es bleibt fest und ist je Gesellschaft eindeutig. Nummern beginnen frühestens bei 1 und enden bei 999999999. Die bisherige Automatik verwendet einen Bindestrich und mindestens sechs Stellen. Eine Erhöhung überspringt Nummern, der neue Startwert steht im Änderungsverlauf. Rücksetzen und automatischer Jahreswechsel sind ausgeschlossen. Für eine getrennte Jahresserie ein neues Präfix wählen.
 
-Die Ausgabe sperrt den Mandanten, überprüft die Zuordnung erneut und speichert Nummer, unveränderlichen Beleg, Zählerstand und Audit in einer Transaktion. Der Nummernschutz gilt zusätzlich über den eindeutigen Datenbankschlüssel aus Mandant, Gesellschaft, Kreis und laufender Nummer. Eine Wiederholung mit gleicher `requestId` innerhalb der Gesellschaft erhält bei identischem Auftrag den ursprünglichen Beleg. Nummer, Aussteller, Briefkopf und Regelversion werden serverseitig bestimmt. Eine Änderung der Serie wirkt erst auf neue Vergaben. Der Wert `edition` bezeichnet die beim Öffnen gelesene Konfigurationsfassung. Nach einem Wechsel von Regeln, Briefkopf oder Startwert wird eine neue Ausgabe mit veralteter Fassung abgewiesen. Parallele Vergaben mit derselben Fassung bleiben zulässig.
+Für eine explizite Fassung bei `next: 41` enthält der Auftrag zum Beispiel
+
+```json
+{"numbering":{"mode":"manual","separator":".","digits":5,"confirmedNext":41,"reason":"Prüfreihe"}}
+```
+
+- `mode` ist `automatic` oder `manual`, `separator` ist `-` oder `.`. `digits` gibt 1–9 Mindeststellen an. Längere Zahlen bleiben vollständig. `confirmedNext` muss `next` entsprechen. `reason` umfasst nach Trimmen 1–120 Zeichen ohne Steuerzeichen. Die aktuelle Serie liefert Modus, Trennzeichen und Mindeststellen als `mode`, `separator`, `digits` sowie den damaligen Start `start`, den Grund `changeReason` und den laufenden Stand `next`. Ohne `numbering` bleibt das bisherige Format für neue oder durchgehend alte Kreise gültig. Nach expliziter Konfiguration scheitert ein PUT ohne diese Angaben mit 409.
+- Bei manueller Ausgabe ist etwa `N-1.00120` ab `N-1.00041` zulässig. Der letzte Trenner grenzt die reinen Dezimalziffern eindeutig vom Präfix ab. Kein anderer Kreis derselben Gesellschaft kann dieselbe sichtbare Nummer erzeugen. Abweichendes Muster, fehlende manuelle Nummer oder eine Nummer im Automatikmodus ergeben 400. Bereits verbrauchte oder übersprungene Zähler ergeben 409. Auch nach einem Wechsel gilt die nächste freie Zahl als Untergrenze.
+- Nach 999999999 steht `next` auf 1000000000. Neue Vergaben scheitern mit 409. Nur die identische Wiederholung bleibt möglich, einschließlich der ursprünglichen Fassung und der damaligen manuellen Nummer bzw. ihres Fehlens.
+
+Die Ausgabe sperrt den Mandanten, überprüft die Zuordnung erneut und speichert Nummer, unveränderlichen Beleg, Zählerstand und Audit in einer Transaktion. Der Nummernschutz gilt zusätzlich über den eindeutigen Datenbankschlüssel aus Mandant, Gesellschaft, Kreis und laufender Nummer. Eine Wiederholung mit gleicher `requestId` innerhalb der Gesellschaft erhält bei identischem Auftrag den ursprünglichen Beleg. Der Server prüft die Nummer und bestimmt Aussteller, Briefkopf und Regelversion. Eine Änderung der Serie wirkt erst auf neue Vergaben. Der Wert `edition` bezeichnet die beim Öffnen gelesene Konfigurationsfassung. Nach einem Wechsel von Regeln, Briefkopf oder Startwert wird eine neue Ausgabe mit veralteter Fassung abgewiesen. Parallele Vergaben mit derselben Fassung bleiben zulässig.
 
 Beträge werden in der API als ganze Cent innerhalb der exakt darstellbaren Ganzzahlgrenze transportiert. Netto 1 bis 99999999999 Cent. In PostgreSQL werden Netto und Steuer als `numeric(11,2)`, Brutto als `numeric(12,2)` und die Währung EUR gespeichert. Der Dienst verwendet C# `decimal`. Er multipliziert die Nettosumme mit dem Satz in Basispunkten, teilt durch 10000 und rundet einmal auf zwei Nachkommastellen, bei Gleichstand von null weg (`cent-away-from-zero-v1`). Das Beispiel umfasst einen Betrag mit einem Satz. Der Webclient setzt die eingegebenen Euro- und Centziffern zusammen und formatiert gespeicherte Werte ohne eigene Steuerberechnung.
+
+## Migration
+
+Vor dem Wechsel sichern und alte Hostinstanzen stoppen. Den [Migrator](../operations/LOCAL-BACKEND.md) vor dem neuen Host ausführen. `InternalNumbering` ergänzt nur `tenancy.number_edition` um Modus, Trennzeichen, Mindeststellen und Änderungsgrund. Alte Fassungen erhalten `automatic`, `-`, 6 und keinen nachträglich erfundenen Grund. Beleg-Snapshots, Zähler, RLS und Rechte bleiben bestehen. Keine gemischten Hostversionen betreiben. Ein Down würde die Vergabehistorie verlieren und ist gesperrt. Für eine Rückkehr müssen Sicherung und Programmstand zusammenpassen. Vor erneuter Ausgabe später vergebene Nummern separat abgleichen.
 
 ## Länderprofile und Freigabe
 

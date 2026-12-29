@@ -13,7 +13,8 @@ public static class NumberRules
         return prefix.ToUpperInvariant();
     }
 
-    public static string? Format(string prefix, long sequence) =>
+    public static string? Format(string prefix, long sequence, string separator = "-", int digits = 6) =>
         sequence is < 1 or > 999_999_999 || Prefix(prefix) != prefix
-            ? null : prefix + "-" + sequence.ToString("D6", CultureInfo.InvariantCulture);
+            || separator is not ("-" or ".") || digits is < 1 or > 9
+            ? null : prefix + separator + sequence.ToString(CultureInfo.InvariantCulture).PadLeft(digits, '0');
 }
