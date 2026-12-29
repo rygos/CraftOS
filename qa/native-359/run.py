@@ -1,6 +1,6 @@
 """One disposable hosted job. No entry point for a user-selected device."""
 import contextlib, hashlib, json, os, platform, re, shutil, signal, socket
-from session import baseline, call, child, quiet
+from session import baseline, call, child, quiet, deferred_stops
 import sys, tempfile, time, uuid
 from pathlib import Path
 
@@ -152,15 +152,24 @@ def free_ports():
             sock.bind(('127.0.0.1', port))
 
 
-def android(tmp):
+@deferred_stops()
+def android(tmp, expected):
     free_ports()
     try:
-        android_probe(tmp)
+        android_probe(tmp, expected)
     finally:
         free_ports()
 
 
-def android_probe(tmp):
+@contextlib.contextmanager
+def accelerated(expected):
+    import kvm359
+    with kvm359.lease(expected):
+        require('KVM' in call('emulator', '-accel-check'))
+        yield
+
+
+def android_probe(tmp, expected):
     avd = android_sdk(tmp)
     name = 'craftos359_' + uuid.uuid4().hex
     folder = avd/(name+'.avd')
@@ -168,7 +177,6 @@ def android_probe(tmp):
          '-d', 'pixel', '-p', folder, data=b'no\n', limit=120)
     require((folder/'config.ini').is_file() and ('path='+str(folder)) in (avd/(name+'.ini')).read_text().splitlines())
     require(call('emulator', '-list-avds') == name)
-    require('KVM' in call('emulator', '-accel-check'))
     stage('Setup: exclusive ADB and KVM')
     free_ports()
     with child('adb', '-L', 'tcp:127.0.0.1:5037', 'nodaemon', 'server') as server:
@@ -191,10 +199,10 @@ def android_probe(tmp):
         stage('Evidence: APK packages, permissions, instrumentation and DEX')
         analyzer = tmp/'sdk/cmdline-tools/24.0/bin/apkanalyzer'
         manifests(*(call(analyzer, 'manifest', 'print', f) for f in (old, app, test)))
-        for apk_file, expected in [(app, False), (test, True)]:
-            dex(call(analyzer, 'dex', 'packages', '--defined-only', apk_file, limit=120), expected)
+        for apk_file, defines_probe in [(app, False), (test, True)]:
+            dex(call(analyzer, 'dex', 'packages', '--defined-only', apk_file, limit=120), defines_probe)
         require(adb('devices') == 'List of devices attached')
-        with child('emulator', '-avd', name, '-port', '5554', '-no-audio', '-no-window', '-no-metrics',
+        with accelerated(expected), child('emulator', '-avd', name, '-port', '5554', '-no-audio', '-no-window', '-no-metrics',
                    '-no-snapshot', '-no-boot-anim', '-accel', 'on', '-gpu', 'swiftshader',
                    '-cores', '2', '-memory', '2048', '-camera-back', 'none', '-camera-front', 'none') as emu:
             stage('Setup: fresh API 34 AVD')
@@ -319,34 +327,26 @@ def check_event(event):
 
 def main():
     original = baseline()
-    linux = platform.system() == 'Linux'
-    require(platform.machine() == 'x86_64' and platform.system() in ('Linux', 'Darwin'))
+    require(platform.machine() == 'x86_64' and platform.system() == 'Linux')
     require(sys.flags.optimize == 0 and sys.version_info >= (3, 11))
     require(ENV['GITHUB_ACTIONS'] == 'true' and ENV['RUNNER_ENVIRONMENT'] == 'github-hosted')
     require(ENV['GITHUB_REPOSITORY'] == 'rygos/CraftOS' and ENV['GITHUB_EVENT_NAME'] == 'push')
-    require(ENV['GITHUB_WORKFLOW_REF'] == 'rygos/CraftOS/.github/workflows/native-profile-359-f236d80.yml@' + ENV['GITHUB_REF'])
-    require(ENV['GITHUB_REF'] == 'refs/heads/test/native-profile-359-f236d80-once')
+    require(ENV['GITHUB_WORKFLOW_REF'] == 'rygos/CraftOS/.github/workflows/native-profile-359-f236d80-android-run2.yml@' + ENV['GITHUB_REF'])
+    require(ENV['GITHUB_REF'] == 'refs/heads/test/native-profile-359-f236d80-android-run2')
     check_event(json.loads(Path(ENV['GITHUB_EVENT_PATH']).read_text()))
     require(ENV['GITHUB_RUN_ATTEMPT'] == ENV['GITHUB_RUN_NUMBER'] == '1')
     require(call('git', 'rev-parse', 'HEAD') == ENV['GITHUB_SHA'])
     require(not any(ENV.get(k) for k in ('ADB_SERVER_SOCKET', 'ANDROID_SERIAL', 'ANDROID_ADB_SERVER_PORT',
                                         'ANDROID_ADB_SERVER_ADDRESS', 'ADB_VENDOR_KEYS', 'FLUTTER_STORAGE_BASE_URL', 'PUB_HOSTED_URL')))
-    if linux:
-        require(ENV['RUNNER_OS'] == 'Linux' and platform.freedesktop_os_release()['VERSION_ID'] == '24.04')
-        stage('Preflight: existing KVM access required')
-        require(Path('/dev/kvm').is_char_device() and os.access('/dev/kvm', os.R_OK | os.W_OK))
-    else:
-        require(ENV['RUNNER_OS'] == 'macOS' and platform.mac_ver()[0].startswith('15.'))
-        stage('Preflight: Xcode 16.4 and iOS 18.5')
-        ENV['DEVELOPER_DIR'] = '/Applications/Xcode_16.4.app/Contents/Developer'
-        require(Path(ENV['DEVELOPER_DIR']).is_dir())
-        require(call('xcodebuild', '-version').splitlines() == ['Xcode 16.4', 'Build version 16F6'])
-        require(call('xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version') == '18.5')
+    require(ENV['RUNNER_OS'] == 'Linux' and platform.freedesktop_os_release()['VERSION_ID'] == '24.04')
+    import kvm359
+    stage('Preflight: restricted KVM baseline and tools')
+    expected = kvm359.preflight()
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix='native359-', dir=ENV['RUNNER_TEMP']) as scratch:
         tmp = Path(scratch)
-        setup(tmp, linux)
-        (android if linux else ios)(tmp)
+        setup(tmp, True)
+        android(tmp, expected)
     require(not tmp.exists())
     quiet(original)
     stage('PASS: native fixture, teardown and scratch verified')

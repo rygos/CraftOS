@@ -107,13 +107,45 @@ def child(*args, **options):
         finish(p)
 
 
+# Single-threaded Android probe only. Never raise asynchronously inside
+# process acquisition, finish(), ACL changes, or the outer ADB teardown.
+_pending = None
+
+
+def checkpoint():
+    if _pending:
+        raise InterruptedError()
+
+
+@contextlib.contextmanager
+def deferred_stops():
+    global _pending
+    require(_pending is None)
+
+    def stop(*_):
+        global _pending
+        _pending = True
+
+    _pending = False
+    try:
+        with contextlib.ExitStack() as stack:
+            for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
+                stack.callback(signal.signal, sig, signal.signal(sig, stop))
+            yield
+        checkpoint()
+    finally:
+        _pending = None
+
+
 def call(*args, cwd=None, limit=45, data=b''):
+    checkpoint()
     with tempfile.TemporaryFile() as src, tempfile.TemporaryFile() as out:
         src.write(data)
         src.seek(0)
         with child(*args, cwd=cwd, stdin=src, stdout=out) as p:
             deadline = time.monotonic() + limit
             while True:
+                checkpoint()
                 rows = snapshot()
                 members(rows, p.pid)
                 if rows[p.pid].zombie:
@@ -122,5 +154,6 @@ def call(*args, cwd=None, limit=45, data=b''):
                     raise sp.TimeoutExpired(args[0], limit)
                 time.sleep(.5 if limit >= 120 else .1)
         require(p.returncode == 0)
+        checkpoint()
         out.seek(0)
         return out.read().decode().strip()
