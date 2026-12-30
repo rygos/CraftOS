@@ -26,14 +26,15 @@ ROOT = Path(__file__).resolve().parents[2]
 PATH = "/usr/local/bin:/usr/bin:/bin"
 LABEL = "org.craftos.qa.disposable"
 SOURCE = "tools/installer_release.py"
-# Reviewed verifier and launcher at d3102cdd9f2aa733b61555fdf050ea9661326dba.
+# Reviewed verifier at d3102cdd9f2aa733b61555fdf050ea9661326dba.
+# Launcher and pair fixture at 089cc2ce9163ced64ae059a50ded756800e4b69d.
 # Updating the QA inputs requires review and a new explicit pin, never a CLI override.
 PINS = {
     SOURCE: "74c8a286a915aba658c797d86a9cd1f74a3ddfc18d5e37d9ac9c9268c54435a5",
-    "install.sh": "f95384c920a6bd168a1c20e2bfc38426f8b12efc6a71d3bd3b7f6716b44291c9",
+    "install.sh": "ccbe33490334a5554ca397309851788b374cbbe799698d1c7b67b10fa47bd62c",
     "tools/installer_index.py": "630bb8b9d214835e556db698221bece0231678fc6365c7ca97ef068dd8d71ca7",
     "tests/project/test_install_preflight.py": "7a584ee8345c68b2904482de8a1e26c4126128356f747d2e0724cd6c92fbad09",
-    "tests/project/test_install_pair.py": "4f37781bb5f261d1c6965db8f34be70c72015ac812b9be9ed19a50dbd5bc87a6",
+    "tests/project/test_install_pair.py": "d55ac4ed2ca9e4f1e25c53f717ec89c2401ddcabd5567cfe5456ef5ce4ea1f75",
     "tests/integration/test_installer_release.py": "a2cbbb009a02bb14c6e74f9008cfdfa3900177e6360629312adf758e48e9c550",
     "tests/integration/installer_release_verification.py":
         "281cef8f885128a0bcdde1e520cb8a7f9edc498fea1095cfa32029823ba6793d",
