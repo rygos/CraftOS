@@ -1,8 +1,5 @@
-import { useState } from 'react';
-import { assemblyPath, type AssemblyPage } from './assemblies';
-import { extended, type CatalogControls, type Page } from './catalog';
-import type { RecordSummary } from './calculations';
-import type { CustomerPage } from './customers';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { extended, type CatalogControls } from './catalog';
 import { CompanyPicker } from './CompanyPicker';
 import { ArrowLeftRight, Building2, FileText, ListTree, Plus } from 'lucide-react';
 import { EmptyState, Panel, Tag } from './design';
@@ -14,13 +11,14 @@ import { gaebPath, type Drafts, type GaebOffer } from './gaeb';
 import { GaebPanel } from './GaebPanel';
 import { QuoteHistory } from './QuoteHistory';
 import { QuoteEditor } from './QuoteEditor';
-import { quotePath, type Quote, type QuoteList, type QuoteRow, type Resources } from './quotes';
+import { quotePath, type Quote, type QuoteList, type QuoteRow } from './quotes';
+import { quoteSources, type QuoteSources } from './quoteSources';
 import { date, today } from './sales';
-import { formsPath, type CompanyMatches, type Forms, type TemplateCompany } from './templates';
+import type { CompanyMatches, TemplateCompany } from './templates';
 
 type View = { company: TemplateCompany; rows: QuoteList };
 export type QuoteSelection = View & { detail?: Quote };
-type EditorSetup = { resources: Resources; customers: CustomerPage; offer?: GaebOffer };
+type EditorSetup = QuoteSources & { offer?: GaebOffer };
 
 export function QuotePanel({ first, selected, ...controls }: CatalogControls & { first: CompanyMatches; selected?: QuoteSelection }) {
   const { busy, run, api, clear } = controls;
@@ -30,6 +28,9 @@ export function QuotePanel({ first, selected, ...controls }: CatalogControls & {
   const [review, setReview] = useState<{ row: QuoteRow; status: Approval }>();
   const [drafts, setDrafts] = useState<Drafts>();
   const [detail, setDetail] = useState<Quote | undefined>(selected?.detail);
+  const pending = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => pending.current?.abort(), [first, selected, view]);
+
   function load(company: TemplateCompany, more = false) {
     void run(async () => {
       if (!view && !(await api<{ enabled: boolean }>(quoteAvailability(company.id))).enabled) {
@@ -64,15 +65,20 @@ export function QuotePanel({ first, selected, ...controls }: CatalogControls & {
       setReview({ row, status });
     }, 'Freigabestand geladen.');
   }
-  function create(offer?: GaebOffer) {
+  function create(offer?: GaebOffer, after?: string) {
+    if (busy || pending.current || !rows.rights.compose) return;
     void run(async () => {
-      const forms = await api<Forms>(formsPath(company));
-      const customers = await api<CustomerPage>('/crm/customers/search', 'POST', {});
-      const assemblies = rows.rights.assemblies ? await api<AssemblyPage>(assemblyPath) : null;
-      const estimates = rows.rights.estimates ? await api<Page<RecordSummary>>('/sales/estimates') : null;
-      edit({ resources: { company, forms, assemblies, estimates }, customers, offer });
-      setDrafts(undefined);
-    }, 'Quellen geladen.');
+      const request = new AbortController();
+      pending.current = request;
+      try {
+        const result = await quoteSources(api, company, rows.rights, request, after);
+        request.signal.throwIfAborted();
+        edit({ ...result, offer });
+        setDrafts(undefined);
+      } finally {
+        pending.current = null;
+      }
+    }, 'Quellen geprüft.');
   }
   if (drafts) return <GaebPanel first={drafts} controls={controls} company={company}
     close={() => { clear(); setDrafts(undefined); }} compose={rows.rights.compose ? create : undefined} />;
@@ -82,12 +88,16 @@ export function QuotePanel({ first, selected, ...controls }: CatalogControls & {
       {!setup && <button className="craft-link" disabled={busy}
           onClick={() => { clear(); setView(undefined); }}><ArrowLeftRight size={16} aria-hidden="true" />Gesellschaft wechseln</button>}
     </div>}
-    {setup ? (setup.resources.forms.items.length ?
+    {setup ? (setup.kind === 'ready' ?
       <QuoteEditor controls={controls} {...setup} saved={q => { edit(undefined); setDetail(q); }}
         cancel={() => { clear(); edit(undefined); }} /> :
       <Panel icon={FileText} titleId="quote-source" title="Vorlage erforderlich">
-        <p>Erstellen Sie zuerst unter „Dokumentvorlagen“ eine Vorlage für diese Gesellschaft.</p>
-        <button className="craft-link" onClick={() => { clear(); edit(undefined); }}>Zur Angebotsliste</button>
+        {setup.next ? <>
+          <p>Auf dieser Seite ist keine verwendbare Vorlage vorhanden.</p>
+          <button className="craft-action" disabled={busy}
+            onClick={() => create(setup.offer, setup.next!)}>Weitere Vorlagen laden</button>
+        </> : <p>Erstellen Sie zuerst unter „Dokumentvorlagen“ eine Vorlage für diese Gesellschaft.</p>}
+        <button className="craft-link" disabled={busy} onClick={() => { clear(); edit(undefined); }}>Zur Angebotsliste</button>
       </Panel>)
       : detail ? <QuoteHistory item={detail} company={company} show={setDetail} controls={controls}
           rights={rows.rights} back={() => load(company)} />

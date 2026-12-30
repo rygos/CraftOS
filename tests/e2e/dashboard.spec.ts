@@ -108,6 +108,9 @@ test('recovers from a partial overview and a rejected profile update after migra
   await navigate(page, 'Übersicht');
   await expect(page.getByRole('alert')).toContainText('nicht vollständig geladen');
   await expect(page.getByText('internal details')).toHaveCount(0);
+  const shortcuts = page.getByRole('navigation', { name: 'Schnellzugriff' });
+  await expect(shortcuts.getByRole('button')).toHaveCount(5);
+  await expect(button(page, 'Eigene Zeiten öffnen')).toBeEnabled();
   await expect(button(page, 'Einrichtung öffnen')).toBeVisible();
   await page.unroute(summary);
   await button(page, 'Erneut versuchen').click();
@@ -118,4 +121,5 @@ test('recovers from a partial overview and a rejected profile update after migra
   await expect(page.getByRole('alert')).toContainText('nicht erlaubt');
   await expect(page.getByRole('heading', { name: 'Kundenstruktur' })).toHaveCount(0);
   await expect(page.getByLabel('Aktiver Mandant')).toHaveValue('');
+  await expect(shortcuts).toHaveCount(0);
 });

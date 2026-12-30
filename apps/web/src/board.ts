@@ -40,6 +40,22 @@ export function boardUrl(company: string, day = dayInBerlin(new Date()), scale: 
   return calendarPath(company) + '?from=' + from + '&days=' + length;
 }
 
+const validDay = (day: string) => inRange(day) && /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+  Number.isFinite(Date.parse(day)) && shiftDay(day, 0) === day;
+
+// Only the loaded period counts. An edited date takes effect with „Anzeigen“.
+export function planningWindow(page: BoardPage, day: string, hour?: number) {
+  if (!validDay(day) || !validDay(page.from) || !Number.isInteger(page.days) || page.days < 1 || page.days > 31 ||
+      day < page.from || day >= shiftDay(page.from, page.days)) return;
+  if (hour != null && (page.days !== 1 || !Number.isInteger(hour) || hour < 0 || hour > 23)) return;
+  return { day, at: String(hour ?? 9).padStart(2, '0') + ':00', minutes: 60 };
+}
+
+export function planningBranch(branch: string, visible: BoardPage['branches'], current: BoardPage['branches']) {
+  return branch && branch !== 'all' && visible.filter(b => b.id === branch).length === 1 &&
+    current.filter(b => b.id === branch).length === 1 ? branch : '';
+}
+
 export function slots(page: BoardPage, branch: string, term: string) {
   const people = new Map(page.people.map(p => [p.id, p]));
   const sites = new Map(page.branches.map(b => [b.id, b.name]));

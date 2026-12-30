@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { boardUrl, daySlots, neighboring, slots, span, targetFor, type BoardPage } from './board';
+import { boardUrl, daySlots, neighboring, planningBranch, planningWindow, slots, span, targetFor, type BoardPage } from './board';
 
 const page: BoardPage = {
   from: '2032-02-01', days: 29, branches: [{ id: 'hh', name: 'Hamburg' }, { id: 'ki', name: 'Kiel' }],
@@ -42,4 +42,31 @@ test('a protected slot reveals neither the original title nor its destination in
   expect(slots(masked, '', 'Rufdienst')).toEqual([]);
   expect(slots(masked, 'ki', '')).toEqual([]);
   expect(slots(masked, '', '')[0].title).toBe('Belegt');
+});
+
+test('planning uses the displayed day and a whole hour only on the day grid', () => {
+  const day = '2032-02-29';
+  const daily = { ...page, from: day, days: 1 };
+  expect(planningWindow(daily, day, 0)).toEqual({ day, at: '00:00', minutes: 60 });
+  expect(planningWindow(daily, day, 14)).toEqual({ day, at: '14:00', minutes: 60 });
+  expect(planningWindow(page, day)).toEqual({ day, at: '09:00', minutes: 60 });
+  expect(planningWindow(page, day, 14)).toBeUndefined();
+  for (const from of ['', '2032-02-30', 'not a date']) {
+    expect(planningWindow({ ...daily, from }, day)).toBeUndefined();
+  }
+  for (const days of [0, 1.5, 32, NaN]) expect(planningWindow({ ...daily, days }, day)).toBeUndefined();
+  for (const hour of [-1, 1.5, NaN, 24]) expect(planningWindow(daily, day, hour)).toBeUndefined();
+  for (const date of ['', '2032-02-30', '2032-02-28', '2032-03-01']) {
+    expect(planningWindow(daily, date, 14)).toBeUndefined();
+  }
+});
+
+test('only an unambiguous site visible in both scopes can be proposed', () => {
+  const sites = page.branches;
+  expect(planningBranch('ki', sites, [...sites].reverse())).toBe('ki');
+  for (const branch of ['', 'all', 'unknown']) expect(planningBranch(branch, sites, sites)).toBe('');
+  for (const stale of [[], [sites[0]], [{ id: 'new', name: 'Kiel' }], [sites[1], sites[1]]]) {
+    expect(planningBranch('ki', stale, sites)).toBe('');
+    expect(planningBranch('ki', sites, stale)).toBe('');
+  }
 });

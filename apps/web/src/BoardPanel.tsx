@@ -4,7 +4,7 @@ import { ActionButton, EmptyState, Panel, Tag } from './design';
 import type { StockControls } from './stock';
 import { calendarPath, dateLabel, dayInBerlin, deliveries, shiftDay, statuses, timeLabel, tones,
   type CalendarEntry } from './calendar';
-import { boardUrl, inRange, neighboring, scales, slots, type BoardAccess, type BoardPage, type BoardSlot,
+import { boardUrl, inRange, neighboring, planningBranch, planningWindow, scales, slots, type BoardAccess, type BoardPage, type BoardSlot,
   type Scale, type Target } from './board';
 import { BoardGrid } from './BoardGrid';
 import { MoveEditor } from './MoveEditor';
@@ -15,7 +15,7 @@ import './board.css';
 
 type Props = StockControls & { access: BoardAccess; first?: BoardPage };
 type View = { kind: 'overview' } | { kind: 'route' } | { kind: 'move'; slot: BoardSlot; target: Target }
-  | { kind: 'plan'; capacity: ResourcePage }
+  | { kind: 'plan'; capacity: ResourcePage; initialBranch: string }
   | { kind: 'booked' | 'saved' | 'conflict'; entry: CalendarEntry };
 const today = () => dayInBerlin(new Date());
 const readHints = { activity: 'Plantafel wird geladen …', conflict: 'Bitte laden Sie den Stand erneut.',
@@ -47,10 +47,19 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
     }, 'Plantafel geladen.', undefined, readHints);
   }
 
-  function plan() {
+  const canPlan = access.dispatch && access.editDispatch && access.companies.some(c => c.id === company) &&
+    page && Array.isArray(page.qualificationTypes) && !!planningWindow(page, day);
+
+  function plan(hour?: number) {
+    if (busy || !canPlan || !page || view.kind !== 'overview') return;
+    const window = planningWindow(page, day, hour);
+    if (!window) return;
     void run(async () => {
-      const capacity = await api<ResourcePage>(capacityPath(company, { day, at: '09:00', minutes: 60 }));
-      setView({ kind: 'plan', capacity });
+      const capacity = await api<ResourcePage>(capacityPath(company, window));
+      if (!Array.isArray(capacity.qualificationTypes)) throw 403;
+      const current = capacity.window;
+      if (current?.day !== window.day || current.at !== window.at || current.minutes !== window.minutes) throw 409;
+      setView({ kind: 'plan', capacity, initialBranch: planningBranch(branch, page.branches, capacity.branches) });
     }, 'Ressourcen geladen.', undefined, { ...readHints, activity: 'Ressourcen werden geladen …' });
   }
 
@@ -86,9 +95,11 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
     {picker ?? <EmptyState>Für die Plantafel benötigen Sie eine Gesellschaft.</EmptyState>}
   </Panel>;
 
-  if (view.kind === 'plan') return <PlanWork company={{ id: company, name }} page={view.capacity}
+  if (view.kind === 'plan') return canPlan ? <PlanWork initialBranch={view.initialBranch}
+    company={{ id: company, name }} page={view.capacity}
     api={api} busy={busy} run={run} clear={clear} back={() => { clear(); setView({ kind: 'overview' }); }}
-    booked={entry => setView({ kind: 'booked', entry })} reload={() => load(day)} />;
+    booked={entry => setView({ kind: 'booked', entry })} reload={() => load(day)} /> :
+    <EmptyState>Die Einsatzplanung steht nicht mehr zur Verfügung.</EmptyState>;
 
   if (view.kind === 'route') return <RoutePreviewPanel company={company} name={name} day={day}
     api={api} busy={busy} run={run} clear={clear} back={() => { clear(); setView({ kind: 'overview' }); }} />;
@@ -141,7 +152,7 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
         <ActionButton disabled={busy || !inRange(next)} onClick={() => load(next)}>
           Weiter<ChevronRight size={16} aria-hidden="true" /></ActionButton>
       </div>
-      {page.qualificationTypes && <ActionButton disabled={busy} onClick={plan}>Einsatz planen</ActionButton>}
+      {canPlan && <ActionButton disabled={busy} onClick={() => plan()}>Einsatz planen</ActionButton>}
       {access.dispatch && <ActionButton disabled={busy} onClick={() => {
         clear(); setView({ kind: 'route' });
       }}>Routenfolge prüfen</ActionButton>}
@@ -173,7 +184,8 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
       visible.some(s => s.entry.canEdit) &&
         <p className="board-hint">Termin zum Verschieben auswählen oder auf ein neues Ziel ziehen. Die Änderung wird vor dem Speichern angezeigt.</p>}
     <BoardGrid key={company + page.from + scale} from={page.from} days={page.days} scale={scale} slots={visible}
-      busy={busy} openDay={value => load(value, 'day')} choose={(slot, target) => {
+      busy={busy} plan={canPlan && scale === 'day' && page.days === 1 ? plan : undefined}
+      openDay={value => load(value, 'day')} choose={(slot, target) => {
         if (!busy) { clear(); setView({ kind: 'move', slot, target }); }
       }} />
   </Panel>;

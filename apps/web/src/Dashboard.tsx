@@ -1,12 +1,13 @@
 import { useEffect, useEffectEvent, useState } from 'react';
-import { ArrowUpRight, Building2, ChevronDown, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, Building2, CalendarDays, CalendarRange, ChevronDown, ChevronLeft, ChevronRight,
+  Clock3, FolderOpen, HardHat, RefreshCw, type LucideIcon } from 'lucide-react';
 import { Comparison } from './Comparison';
 import { CustomersByKind, Indicators, MyFollowUps, RecentQuotes } from './DashboardWidgets';
 import { formatDay, inSixDays, quoteActivationHint, quoteAvailability, type QuoteOverview, type CustomerCount, type Upcoming } from './dashboard';
 import type { QuoteRow } from './quotes';
 import { today } from './sales';
 import type { CompanyMatches } from './templates';
-import type { Access, Destination, Jump, Tenant } from './workspace';
+import { titles, type Access, type Destination, type Jump, type Tenant } from './workspace';
 
 type Props = {
   tenant: Tenant; access: Access; busy: boolean; user: string;
@@ -41,6 +42,26 @@ function useResource<T>({ read, unavailable }: Props, version: number, path?: st
 function greeting() {
   const hour = new Date().getHours();
   return hour < 5 || hour >= 18 ? 'Guten Abend' : hour < 11 ? 'Guten Morgen' : 'Guten Tag';
+}
+
+function Shortcuts({ access, busy, open }: Pick<Props, 'access' | 'busy' | 'open'>) {
+  const links: { id: Destination; icon: LucideIcon; label?: string }[] = [];
+  if (access.projects || access.orders) {
+    const label = access.projects ? (access.orders ? 'Projekte & Aufträge' : 'Projektakten') : 'Aufträge';
+    links.push({ id: 'projects', icon: HardHat, label });
+  }
+  if (access.board) links.push({ id: 'board', icon: CalendarRange });
+  if (access.ownTimes) links.push({ id: 'ownTimes', icon: Clock3 });
+  if (access.calendar) links.push({ id: 'calendar', icon: CalendarDays });
+  if (access.documents) links.push({ id: 'documents', icon: FolderOpen });
+  if (!links.length) return null;
+  return <nav className="dashboard-actions" aria-label="Schnellzugriff">
+    {links.map(({ id, icon: Icon, label }) =>
+      <button key={id} type="button" className="craft-action" disabled={busy} onClick={() => open(id)}>
+        <Icon size={18} aria-hidden="true" />
+        <span>{label ?? titles[id]}<span className="sr-only"> öffnen</span></span>
+      </button>)}
+  </nav>;
 }
 
 export function Dashboard(props: Props) {
@@ -97,6 +118,7 @@ export function Dashboard(props: Props) {
         </button> : null}
       </div>
     </header>
+    <Shortcuts access={access} busy={busy} open={open} />
     {failed && <div className="feedback" role="alert">
       Die Übersicht konnte nicht vollständig geladen werden.
       <button type="button" className="craft-link" disabled={busy} onClick={reload}>Erneut versuchen</button>
@@ -120,15 +142,15 @@ export function Dashboard(props: Props) {
         Struktur anzeigen <ArrowUpRight size={18} aria-hidden="true" />
       </button>
     </section>}
-    <div className="dashboard-top">
+    {access.quotes && <div className="dashboard-top">
       {overview && <Indicators overview={overview} through={through} queue={due?.data} />}
       <Comparison overview={overview} through={through} />
-    </div>
-    <div className="dashboard-middle">
+    </div>}
+    {(overview || customers?.data) && <div className="dashboard-middle">
       {overview && <RecentQuotes recent={overview.recent} through={through} show={show} busy={busy} />}
       {customers?.data && <CustomersByKind items={customers.data} busy={busy}
         show={kind => open('customers', { area: 'customers', kind })} />}
-    </div>
+    </div>}
     {due?.data && <MyFollowUps queue={due.data} through={through} busy={busy}
       show={customerId => open('customers', { area: 'customers', customerId })} />}
   </div>;

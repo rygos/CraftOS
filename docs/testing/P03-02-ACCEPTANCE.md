@@ -2,6 +2,19 @@
 
 17.12.2026 · [Issue #85](https://github.com/rygos/CraftOS/issues/85) · [Anleitung](../user/ANGEBOTE.md) · [Schnittstelle](../api/QUOTES-V1.md)
 
+## Editor öffnen · [#490](https://github.com/rygos/CraftOS/issues/490)
+
+Der [Quellentest](../../apps/web/src/quoteSources.test.ts) prüft die Reihenfolge, alle vier Kombinationen der optionalen Leserechte, den Abbruch und verspätete Antworten. Der [Browsertest](../../tests/e2e/quote-sources.spec.ts) hält alle drei Folgeantworten zurück, bis alle drei Anfragen eingetroffen sind. Weitere Fälle prüfen den Vorlagenhinweis, GAEB mit nachgeladener Vorlage und eine spätere Ablehnung nach einem ersten Serverfehler. 401 beendet die Sitzung. 403 und 404 heben die Mandantenauswahl auf. Bei mehreren Fehlern haben diese Zugriffsfehler Vorrang.
+
+Lokaler Einzelvergleich in Chromium 160 mit synthetischer API und beiden Quellenrechten. Jede Antwort wurde um 200 ms verzögert. Gemessen wurde vom Klick auf **Angebot erstellen** bis zum Einfügen des Hinweises oder Editors in die Seite.
+
+| Ausgangslage | Basis `8dd4f89f` | Änderung #490 |
+| --- | --- | --- |
+| Keine Vorlage | 4 Anfragen, 902 ms | 1 Anfrage, 224 ms |
+| Verwendbare Vorlage | 4 Anfragen, 885 ms | 4 Anfragen, 497 ms |
+
+Die drei Folgeanfragen begannen 213, 218 und 218 ms nach Eingang der Vorlagenanfrage. Alle 16 verglichenen Eingabe- und Auswahlwerte waren identisch. Der Versuch belegt die Reihenfolge unter kontrollierter Verzögerung. Er liefert keine Aussage zur Latenz mit dem produktiven Dienst oder zur Datenbanklast.
+
 ## Prüfung
 
 | Prüfung | Lokaler Befund |

@@ -9,6 +9,8 @@
 3. Fehlt der Betrieb, wählen Sie „Aktualisieren“. Die Verwaltung kann Sie mit Ihrer Konto-ID aufnehmen. Um einen Betrieb selbst zu starten, wählen Sie „Mandant anlegen“ und anschließend „Einrichtungsassistent“. Über „Übersicht“ gelangen Sie zurück.
 4. Links finden Sie die Bereiche, die Sie mit Ihrem Zugang nutzen können. Auf dem Smartphone öffnen Sie die Navigation über das Menü oben links. Mit Escape oder „Menü schließen“ kehren Sie zurück. Auf dem Desktop können Sie die Leiste über das Symbol neben CraftOS einklappen.
 
+Direkt unter der Begrüßung öffnen Sie je nach Berechtigung Projektakten oder Aufträge, Plantafel, eigene Zeiten, Kalender und Dokumentablage mit einem Klick. Auf schmalen Bildschirmen sparen Sie so das Öffnen des Menüs. Mit Tab wählen Sie das Ziel und mit Enter oder der Leertaste öffnen Sie es. Beim Mandantenwechsel richtet sich der Schnellzugriff nach den Rechten im neuen Betrieb.
+
 ## Drei Wege für den Arbeitsalltag
 
 | Ziel | So geht es |

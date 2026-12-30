@@ -126,3 +126,83 @@ test('allows theme changes when browser storage is unavailable', async ({ page }
   await expect(mode).toBeChecked();
   await expect(page.getByRole('button', { name: 'Verbinden' })).toBeVisible();
 });
+
+test('dashboard opens only current shortcuts directly, without prefetching', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  const north = { id: 'north', name: 'Nord' };
+  const south = { id: 'south', name: 'Süd' };
+  const orders = '/tenants/north/projects/overview?orders=true';
+  let allowed = true;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const requests: string[] = [];
+  await page.route('**/api/v1/**', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname.slice('/api/v1'.length) + url.search;
+    requests.push(request.method() + ' ' + path);
+    switch (path) {
+      case '/users/me': return route.fulfill({ json: { account: { displayName: 'Test' }, theme: 'light', density: 'normal' } });
+      case '/tenants': return route.fulfill({ json: { userId: 'test', tenantIds: ['north', 'south'] } });
+      case '/tenants/choices': return route.fulfill({ json: { items: [north, south], next: null } });
+      case '/tenants/north': return route.fulfill({ json: north });
+      case '/tenants/south': return route.fulfill({ json: south });
+      case '/tenants/north/workspace': return route.fulfill({ json: { customers: allowed, orders: allowed } });
+      case '/tenants/north/crm/customers/summary': return route.fulfill({ json: [] });
+      case '/tenants/south/workspace': return route.fulfill({ json: { calendar: true, board: true } });
+      case orders:
+        await pending;
+        return route.fulfill({ json: { items: [], companies: [], orders: true, listingOrders: true } });
+      case '/tenants/south/scheduling/access': return route.fulfill({ status: 403 });
+      default: return route.abort();
+    }
+  });
+  await page.goto('/mandanten');
+  await page.getByLabel('Lokaler Zugang').fill('synthetic');
+  await page.getByRole('button', { name: 'Verbinden', exact: true }).click();
+  const tenant = page.getByLabel('Aktiver Mandant');
+  await expect(tenant).toBeEnabled();
+  requests.length = 0;
+  await tenant.selectOption('north');
+  const nav = page.getByRole('navigation', { name: 'Schnellzugriff' });
+  const action = nav.getByRole('button', { name: 'Aufträge öffnen' });
+  await expect(nav.getByRole('button')).toHaveCount(1);
+  const customers = page.getByRole('heading', { name: 'Kundenstruktur' });
+  await expect(customers).toBeVisible();
+  await page.getByRole('button', { name: 'Kunden öffnen' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(action).toBeFocused();
+  await expect(action).toHaveCSS('outline-style', 'solid');
+  await expect(action).toBeInViewport({ ratio: 1 });
+  expect(requests.sort()).toEqual([
+    'GET /tenants/north', 'GET /tenants/north/crm/customers/summary', 'GET /tenants/north/workspace'
+  ]);
+  requests.length = 0;
+  try {
+    await action.click();
+    await expect(action).toBeDisabled();
+    await page.keyboard.press('Enter');
+  } finally {
+    release();
+  }
+  const register = page.getByRole('heading', { name: 'Auftragsverzeichnis' });
+  await expect(register).toBeVisible();
+  expect(requests).toEqual(['GET ' + orders]);
+  await tenant.selectOption('south');
+  const board = nav.getByRole('button', { name: 'Plantafel öffnen' });
+  await expect(board).toBeEnabled();
+  await expect(nav.getByRole('button')).toHaveCount(2);
+  await expect(customers).toHaveCount(0);
+  await expect(register).toHaveCount(0);
+  await expect(action).toHaveCount(0);
+  requests.length = 0;
+  await board.press('Enter');
+  await expect(tenant).toHaveValue('');
+  await expect(nav).toHaveCount(0);
+  expect(requests).toEqual(['GET /tenants/south/scheduling/access']);
+  allowed = false;
+  await tenant.selectOption('north');
+  await expect(page.getByRole('button', { name: 'Struktur anzeigen' })).toBeVisible();
+  await expect(customers).toHaveCount(0);
+  await expect(nav).toHaveCount(0);
+});

@@ -8,6 +8,12 @@ Die lokale Disposition sieht innerhalb der freigegebenen Gesellschaft die eigene
 
 Der Filter **Einsatzort** bezieht sich auf das Ziel, nicht den Heimatort. Bei **Hamburg → Kiel** kommt die Person aus Hamburg und arbeitet in Kiel. Der zentrale Zugriff ist für diesen Einsatz nötig. Die Suche findet auch Namen und Personalnummern. Privat belegte Zeiten bleiben ohne Titel und Ziel. Nur sichtbare Belegungen zählen. Bei gefiltertem Ort fallen verdeckte Ziele aus der Auswahl. Die fehlende Anzeige allein belegt keine freie Zeit.
 
+## Aus der Tagesansicht planen
+
+Wählen Sie unter **Tag** die Uhrzeit mit **+**, zum Beispiel **14:00**. Ein Klick, Antippen oder die Eingabetaste öffnet das Formular für den angezeigten Tag um 14:00 Uhr Berliner Zeit. Ein Datum, das Sie erst eingetippt haben, bleibt bis **Anzeigen** unberücksichtigt. Die Schaltfläche **Einsatz planen** oben startet weiterhin um 09:00 Uhr.
+
+Beide Wege übernehmen einen einzeln gefilterten **Einsatzort**, sofern er beim Laden der Ressourcen weiter zur Auswahl steht. Prüfen Sie den Ort im Formular. Bei **Alle erlaubten Orte**, **Ohne Ortsbindung** oder einem entfallenen Ort bleibt das Feld auf **Ohne Ortsbindung**. Wählen Sie die verantwortliche Person selbst. Die Stunde kann bereits belegt sein. Das Öffnen reserviert keine Zeit.
+
 ## Pflichtqualifikation
 
 Mit Buchungs- und Auswahlrecht öffnet **Einsatz planen** die [Ressourcenplanung](RESSOURCEN.md#einsatz-planen) für den angezeigten Tag. Unter **Einsatzbedingungen → Pflichtqualifikation** bei Bedarf eine Art wählen. **Zeiten prüfen** prüft die verantwortliche Person für die gesamte Dauer. Nach **Auswählen** die Zusammenfassung prüfen, **Einsatz buchen** wählen und über **Zur Plantafel** zurückkehren.

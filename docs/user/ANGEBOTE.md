@@ -6,6 +6,8 @@ Im Bereich **Angebote** lassen sich auch [Leistungsverzeichnisse einlesen und ex
 
 ## Gesellschaft und Texte vorbereiten
 
+**Angebot erstellen** und **Ins Angebot übernehmen** prüfen zuerst, ob für die Gesellschaft eine verwendbare Vorlage vorliegt. Wenn die erste Seite nur gesperrte Vorlagen enthält, können Sie mit **Weitere Vorlagen laden** weitersuchen. Erst mit einer verwendbaren Vorlage lädt CraftOS die Kundenauswahl und die freigegebenen Positionsquellen. Kunde und Vorlage wählen Sie selbst.
+
 1. Im gewünschten Mandanten die Gesellschaft einrichten, das Vorlagenmodul aktivieren und einen Briefkopf erfassen. Unter **Dokumentvorlagen** eine deutsche Vorlage veröffentlichen. Die Wortmarke, Akzentfarbe und das optionale Firmenlogo werden in das Angebot übernommen. Das Logo als PNG wählen. Die Vorschau zeigt die auf weißer Fläche eingepasste Grafik.
 2. Für feste Texte den Vorlagentext oder veröffentlichte eigene Felder nutzen. `{{feld.SERVICE}}` setzt beispielsweise den freigegebenen Wert des Felds SERVICE ein. Mit `{{text}}` bleibt Platz für eine Nachricht je Angebot. Eingeschränkte oder gesperrte Werte können nicht in ein Angebot übernommen werden.
 3. Für eine englische Ausgabe eine eigene Vorlage mit übersetzten Texten veröffentlichen. Falls beide Fassungen gleich aussehen sollen, dieselbe Wortmarke, dasselbe Logo, dieselbe Farbe und denselben Briefkopf verwenden. Texte und Feldwerte übersetzt die Anwendung nicht automatisch.
