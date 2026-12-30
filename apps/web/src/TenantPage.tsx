@@ -667,7 +667,8 @@ export function TenantPage() {
     else open(id);
   }
 
-  return <Shell current={id} user={profile.account.displayName} busy={busy || profileBusy || changingTheme} platform={profile.canManageUsers}
+  const navigationBusy = busy || profileBusy || changingTheme;
+  return <Shell current={id} user={profile.account.displayName} busy={navigationBusy} platform={profile.canManageUsers}
     appearance={appearance} choices={choices} select={select} tenant={tenant} access={rights}
     session={Boolean(session)} open={open} logout={logout}>
     {showTitle && <header className="area-heading" data-inline-feedback={inlineFeedback || undefined}>
@@ -713,7 +714,7 @@ export function TenantPage() {
       platformUsers={profile.canManageUsers} prepareUser={prepareUser}
       refresh={() => refresh(tenant?.id)} select={select} more={more} send={send} api={api} run={perform} busy={busy} />}
     {tenant && <Suspense fallback={<p>Bereich wird geladen …</p>}>
-      {id === 'dashboard' && rights && <Dashboard key={tenant.id} tenant={tenant} access={rights} busy={busy}
+      {id === 'dashboard' && rights && <Dashboard key={tenant.id} tenant={tenant} access={rights} busy={navigationBusy}
         user={profile.account.displayName} open={open} read={readScoped} unavailable={unavailable} />}
       {session && id === 'privacy' && <PrivacyPanel run={perform} busy={busy}
         api={(path, method, data) => scoped('/privacy' + path, method, data)} />}
