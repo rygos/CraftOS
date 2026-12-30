@@ -27,6 +27,7 @@ class Fixture {
   final String access =
       'ss_${List.generate(64, (_) => Random.secure().nextInt(16).toRadixString(16)).join()}';
   final List<String> paths = [];
+  final orderLists = <Uri>[];
   final List<String> completedPaths = [];
   Map<String, dynamic>? loginBody;
   bool redirect = false,
@@ -241,6 +242,8 @@ class Fixture {
         await release?.future;
         response.write(body);
       } else if (path.contains('/mobile-orders')) {
+        expect(request.method, 'GET');
+        orderLists.add(request.uri);
         arrived?.complete();
         await release?.future;
         if (oversize) {
@@ -743,6 +746,13 @@ void main() {
         expect(labels.site.name, 'Heizraum West');
         expect(labels.detail.assignment.assignmentId, selected.assignmentId);
         expect(fixture.paths.last, labelsUri.path);
+        final cursor = orders.list(after: id(8));
+        final refreshed = AssignedOrderPage.fromReply(
+          await orders.transport.get(cursor, OrderRequest()),
+          after: id(8),
+        );
+        expect(refreshed.items.single.assignmentId, id(9));
+        expect(fixture.orderLists, [orders.list(), cursor]);
         final before = fixture.paths.length;
         final denied = throwsA(isA<PersonalSessionException>());
         for (final uri in [
@@ -770,6 +780,10 @@ void main() {
         }
         final next = session.selectCompany(id(7));
         expect(orders.isValid, isFalse);
+        for (final transport in [orders.transport, next.transport]) {
+          await expectLater(transport.get(cursor, OrderRequest()), denied);
+        }
+        expect(fixture.orderLists, hasLength(2));
         await expectLater(
           orders.transport.get(labelsUri, OrderRequest()),
           denied,

@@ -40,7 +40,16 @@ von Kunde und Baustelle. P06-02 und die Geräteabnahme bleiben offen.
   löscht angezeigte Listen/Details und bricht aktuelle Abrufe ab. Erst eine
   neue echte persönliche Anmeldung erlaubt eine neue Instanz. Bei den übrigen
   Fehlerzuständen startet eine erneute Abfrage die Liste ab Seite eins.
-  Zurück zur Liste bedeutet ebenfalls einen neuen Abruf.
+- [#487](https://github.com/rygos/CraftOS/issues/487) „Zur Auftragsliste“
+  lädt auch während eines laufenden Detailabrufs die zuletzt gelesene Seite
+  frisch. „Vorherige Seite“ geht genau einen beobachteten Schritt zurück.
+  Nur die Folge der Seitenzeiger bleibt in der sichtbaren Sitzung erhalten.
+  Die Seitenzahl bezeichnet diesen Weg, keine feste Position im aktuellen
+  Gesamtbestand. „Liste neu laden“ beginnt wieder auf Seite eins.
+- Meldet der Server für eine Folgeseite 404 oder liefert sie gültig, aber
+  leer zurück, verwirft die App die Zeiger und lädt einmal mit Hinweis
+  die erste Seite. Keine automatische Wiederholung bei Detailfehlern,
+  401, 403, ungültigen Antworten oder Fehlern auf der ersten Seite.
 - Jeder neue Abruf verwirft den zuvor dargestellten Inhalt. Beim Hintergrund-
   oder Sitzungswechsel, bei Abmeldung oder Entfernen der Ansicht werden
   laufende Anfragen abgebrochen, der temporäre Inhalt verworfen und verspätete
@@ -88,6 +97,10 @@ flutter --suppress-analytics pub get --enforce-lockfile
 flutter --suppress-analytics analyze --no-pub
 flutter --suppress-analytics test --no-pub
 ```
+
+Der [Navigationstest](../../apps/mobile/test/assigned_orders_navigation_test.dart)
+für #487 prüft unter anderem den Rückweg von Seite zwei und einen geänderten
+Folgezeiger nach dem Zurückblättern. Die Laufabnahme steht noch aus.
 
 Die Komponententests prüfen mit einem synthetischen Transport die genaue
 URI-/DTO-Auswertung, Seitengröße, Cursor, mehrere Zuordnungen, Fehler,
