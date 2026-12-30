@@ -30,8 +30,34 @@ void main() {
     await tester.pumpWidget(view(active));
     await nextPage(tester, transport, 1);
     await answer(tester, transport.calls.last, page([summary(26), summary(27)]));
-    expect(find.bySemanticsLabel(RegExp('Zeile 2 · Stand 1')), findsOneWidget);
-    await tester.tap(find.text('Zeile 2 · Stand 1'));
+    // The list just went from the end of 25 rows to two. Let the viewport
+    // and its semantics settle only after the page request has completed.
+    final semantics = tester.ensureSemantics();
+    final second = find.text('Zeile 2 · Stand 1');
+    try {
+      await tester.pumpAndSettle();
+      expect(find.text('Seite 2'), findsOneWidget);
+      expect(find.text('Auftrag A-01'), findsNWidgets(2));
+      expect(find.text('Zeile 1 · Stand 1'), findsOneWidget);
+      expect(second, findsOneWidget);
+      await tester.ensureVisible(second);
+      await tester.pumpAndSettle();
+      final visits = <int>{};
+      for (final row in ['Zeile 1 · Stand 1', 'Zeile 2 · Stand 1']) {
+        expect(find.text(row).hitTestable(), findsOneWidget);
+        final label = find.bySemanticsLabel(RegExp(RegExp.escape(row)));
+        expect(label, findsOneWidget);
+        final node = tester.getSemantics(label);
+        expect(node, isSemantics(isButton: true, hasTapAction: true));
+        expect(node.getSemanticsData().label, contains('Auftrag A-01'));
+        visits.add(node.id);
+      }
+      expect(visits, hasLength(2));
+      expect(transport.calls, hasLength(2));
+    } finally {
+      semantics.dispose();
+    }
+    await tester.tap(second);
     await tester.pump();
     expect(transport.calls.last.uri, active.labels(id(27)));
     await answer(tester, transport.calls.last, orderLabels(27));
