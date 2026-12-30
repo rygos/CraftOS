@@ -8,7 +8,7 @@ if (!/^\d{4,5}$/.test(port) || Number(port) < 1024 || Number(port) > 65535) {
 const origin = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
-  testMatch: 'design.spec.ts',
+  testMatch: ['design.spec.ts', 'supplier-help.spec.ts', 'demand-warehouse-pattern-468.spec.ts'],
   forbidOnly: true,
   workers: 1,
   retries: 0,
