@@ -56,6 +56,7 @@ public sealed class MediaDocumentReviewTests
         internal byte[]? Input { get; private set; }
         internal byte[]? Borrowed { get; private set; }
         internal bool Mutate { get; init; }
+        internal Action? BeforeReturn { get; init; }
         public Task<ScanOutcome> Check(byte[] content, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
@@ -63,6 +64,7 @@ public sealed class MediaDocumentReviewTests
             Input = content.ToArray();
             Borrowed = content;
             if (Mutate) content[0] ^= 1;
+            BeforeReturn?.Invoke();
             return Task.FromResult(verdict);
         }
     }
@@ -76,6 +78,7 @@ public sealed class MediaDocumentReviewTests
         internal List<StorageAddress> Reads { get; } = [];
         internal bool Unavailable { get; init; }
         internal bool Corrupt { get; init; }
+        internal Func<byte[], byte[]>? ReadResponse { get; init; }
         internal Action? AfterPut { get; init; }
         internal Action<byte[]>? AfterRead { get; init; }
         internal byte[]? Borrowed { get; private set; }
@@ -94,7 +97,7 @@ public sealed class MediaDocumentReviewTests
             var contents = await File.ReadAllBytesAsync(PathFor(key), ct);
             if (Corrupt) contents[^1] ^= 1;
             AfterRead?.Invoke(Borrowed!);
-            return contents;
+            return ReadResponse is null ? contents : ReadResponse(contents);
         }
         public void Dispose() => root.Delete(true);
     }
@@ -149,6 +152,72 @@ public sealed class MediaDocumentReviewTests
         Assert.Empty(objects.Reads);
         Assert.Equal(f.Bytes, f.Pending.Quarantine.Content);
         Assert.Equal(MediaAcceptanceStage.Received, f.Received.Stage);
+    }
+
+    private static void AssertScanStopped(Fixture f, Scanner scanner, Files objects)
+    {
+        Assert.Equal(1, scanner.Calls);
+        Assert.Equal(f.Bytes, scanner.Input);
+        Assert.Empty(objects.Writes);
+        Assert.Empty(objects.Reads);
+        Assert.Equal(f.Binding, f.Received.Reservation);
+        Assert.Equal(MediaAcceptanceStage.Received, f.Received.Stage);
+        Assert.Equal(f.Bytes, f.Pending.Quarantine.Content);
+    }
+
+    [Fact]
+    public async Task ScannerExceptionPropagatesBeforeObjectAccess()
+    {
+        var f = new Fixture();
+        using var objects = new Files();
+        var failure = new InvalidOperationException("Synthetic scanner failure");
+        var scanner = new Scanner(ScanOutcome.Clean) { BeforeReturn = () => throw failure };
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            f.Work.Inspect(scanner, objects, TestContext.Current.CancellationToken));
+        Assert.Same(failure, error);
+        AssertScanStopped(f, scanner, objects);
+    }
+
+    [Fact]
+    public async Task UnknownScanOutcomeConflictsBeforeObjectAccess()
+    {
+        var f = new Fixture();
+        using var objects = new Files();
+        var scanner = new Scanner((ScanOutcome)int.MaxValue);
+        var error = await Assert.ThrowsAsync<ModuleException>(() =>
+            f.Work.Inspect(scanner, objects, TestContext.Current.CancellationToken));
+        Assert.Equal(Failure.Conflict, error.Failure);
+        AssertScanStopped(f, scanner, objects);
+    }
+
+    [Fact]
+    public async Task CancellationDuringScanOverridesCleanVerdictBeforeObjectAccess()
+    {
+        var f = new Fixture();
+        using var objects = new Files();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var scanner = new Scanner(ScanOutcome.Clean) { BeforeReturn = cancel.Cancel };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => f.Work.Inspect(scanner, objects, cancel.Token));
+        AssertScanStopped(f, scanner, objects);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NullOrShortResponseAfterFileReadIsUnavailable(bool missing)
+    {
+        var f = new Fixture();
+        // Simulate a broken port returning null despite its non-nullable contract.
+        using var objects = new Files { ReadResponse = bytes => missing ? null! : bytes[..^1] };
+        var result = await f.Work.Inspect(new Scanner(ScanOutcome.Clean), objects, TestContext.Current.CancellationToken);
+        Assert.Equal([f.Binding.Address], objects.Writes);
+        Assert.Equal([f.Binding.Address], objects.Reads);
+        Assert.Equal(ScanOutcome.Unavailable, result.State);
+        Assert.Null(result.Stored);
+        Assert.Equal(f.Binding, result.Reservation);
+        Assert.Equal(f.Binding, f.Received.Reservation);
+        Assert.Equal(MediaAcceptanceStage.Received, f.Received.Stage);
+        Assert.Equal(f.Bytes, f.Pending.Quarantine.Content);
     }
 
     [Theory]
