@@ -6,6 +6,7 @@ import 'package:craftos_mobile/offline/order_package.dart';
 import 'package:craftos_mobile/offline/order_package_metadata.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'order_package_storage_test.dart' as storage;
 import 'order_package_test.dart' show Fixture, content, id, ref, scope;
 
 // Exact OfflineOrderPacketTests.ManifestMatchesIndependentSharedDartGoldenVector.
@@ -57,7 +58,83 @@ void _reject({Uint8List? order, Uint8List? checklist, OfflineOrderManifest? pinn
   );
 }
 
+void _withReopenedPackage(
+  Uint8List checklist,
+  void Function(OfflineOrderManifest, Uint8List, Uint8List) verify,
+) {
+  final m = _manifest(_order, checklist);
+  final docs = Fixture();
+  final f = storage.Fixture();
+  try {
+    f.initialize();
+    f.transaction((db) {
+      f.stage(db, m, supplied: [
+        f.item(m, 'order', _order),
+        f.item(m, 'checklist', checklist),
+        f.item(m, OfflineOrderManifest.documentKey(id(30)), docs.a),
+        f.item(m, OfflineOrderManifest.documentKey(id(32)), docs.b),
+      ]);
+    });
+
+    // The first transaction committed and closed its SQLCipher connection.
+    f.transaction((db) {
+      storage.ready(f.inspect(db, m), m); // Byte completeness only.
+      Uint8List stored(String key) => db.select(
+        'SELECT bytes FROM offline_package_object '
+        'WHERE generation=? AND manifest_digest=? AND object_key=?',
+        [m.generation, m.digest, key],
+      ).single['bytes'] as Uint8List;
+
+      final orderBytes = stored('order');
+      final checklistBytes = stored('checklist');
+      expect(orderBytes, orderedEquals(_order));
+      expect(checklistBytes, orderedEquals(checklist));
+      verify(m, orderBytes, checklistBytes);
+      f.unchangedPending(db);
+    });
+  } finally {
+    f.close();
+  }
+}
+
 void main() {
+  test('reopened SQLCipher package decodes the exact V1 golden metadata', () {
+    _withReopenedPackage(_checklist, (m, order, checklist) {
+      expect(m.digest,
+          'afc8ea0ea5ee0eb75c0ed9e9a083db9612be3a7fc322d1a2806120b07c5ba13b');
+      final result = decodeOfflineOrderMetadata(
+        manifest: m,
+        orderBytes: order,
+        checklistBytes: checklist,
+      );
+      expect(result.scope, scope());
+      expect(result.orderNumber, 'AU-42');
+      final list = result.checklist;
+      expect(list.version.listId, id(21));
+      expect(list.version.revision, 3);
+      expect(list.version.templateId, id(22));
+      expect(list.version.templateRevision, 2);
+      expect(list.version.kind, ChecklistKind.installation);
+      expect(list.fields.map((field) => field.id), [id(23), id(24)]);
+      expect(list.sheets.map((s) => (s.documentId, s.versionId, s.version)), [
+        (id(30), id(31), 1),
+        (id(32), id(33), 2),
+      ]);
+      expect(list.sheets.map((s) => s.digest),
+          m.documents.map((d) => d.content.digest));
+    });
+  });
+
+  test('reopened SQLCipher package is byte-complete but 101 fields fail decoding', () {
+    final oversized = _change(_checklist, (c) {
+      c[6] = List.generate(101, (i) => [id(100 + i), 'Inspect', 1, true]);
+    });
+    _withReopenedPackage(oversized, (m, order, checklist) {
+      expect(m.checklistContent, ref(oversized));
+      _reject(order: order, checklist: checklist, pinned: m);
+    });
+  });
+
   test('V1 decodes into descriptive data only, in manifest order', () {
     final manifest = _manifest(_order, _checklist);
     expect(manifest.digest, 'afc8ea0ea5ee0eb75c0ed9e9a083db9612be3a7fc322d1a2806120b07c5ba13b');
