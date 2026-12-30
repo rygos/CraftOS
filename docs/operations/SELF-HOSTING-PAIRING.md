@@ -85,6 +85,31 @@ Die Sperre auf dem Zustandsordner gilt für kooperierende Aufrufe. Metadaten
 vor und nach dem Vergleich erkennen beobachtbare Änderungen. Das ist keine
 atomare Absicherung gegen fremde Schreiber oder Änderungen nach der Prüfung.
 
+## Zwei private Kandidatenablagen gemeinsam prüfen
+
+Vor einem geplanten Wechsel die bisherige Ablage A samt Sicherungskopie,
+Karte und Medien unverändert behalten. Den synthetischen Kandidaten B in
+einem zweiten eigenen Ordner [privat ablegen](SELF-HOSTING-STAGING.md).
+Für den gemeinsamen Vergleich an den obigen Befehl alle drei Optionen
+anhängen (die letzte bisherige Zeile mit einem Rückstrich fortsetzen):
+
+```bash
+  --next-state-dir "$NEXT_STATE" --next-revision "$NEXT_REVISION" \
+  --expected-next-index-sha256 "$EXPECTED_NEXT_INDEX_SHA256"
+```
+
+Revision und Index-SHA-256 für B unabhängig vorgeben. Beide müssen von A
+abweichen. Installations-ID, Engine-Typ und Port müssen übereinstimmen.
+Ohne Zusatzoptionen prüft der Befehl nur A. Mit unvollständigen Angaben
+oder belegter Sperre bricht er ab. Er hält die Sperre auf B während des
+gesamten Inventarvergleichs von A und vergleicht danach erneut die
+Metadaten von B. Das schützt nur gegenüber kooperierenden Aufrufen.
+
+Ein Treffer für B betrifft nur die acht Dateien der Kandidatenablage.
+Medien, Signaturen, zulässige Versionsfolge, Kompatibilität und tatsächliche
+Wiederherstellbarkeit bleiben separat zu prüfen. Der Vergleich startet
+nichts, schreibt keinen Kontrollstand fort und erlaubt keinen Wechsel.
+
 ## Festes Vergleichsformat für Tests
 
 Die [Testdaten](../../tests/project/test_install_pair.py) bilden das Format

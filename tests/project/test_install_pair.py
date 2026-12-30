@@ -4,12 +4,13 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 import unittest
 
 if __package__:
-    from .test_install_preflight import INSTALL, REVISION, InstallerFixture, free_port, sha
+    from .test_install_preflight import INSTALL, REVISION, InstallerFixture, candidate, free_port, sha
 else:
-    from test_install_preflight import INSTALL, REVISION, InstallerFixture, free_port, sha
+    from test_install_preflight import INSTALL, REVISION, InstallerFixture, candidate, free_port, sha
 
 
 SET = "01798351999000000000-1234567812344123a123123456789abc.cob"
@@ -28,13 +29,8 @@ def encoded(lines):
     return ("\n".join(lines) + "\n").encode("ascii")
 
 
-class PairInventoryTests(InstallerFixture):
-    def setUp(self):
-        super().setUp()
-        opts = {**self.plan_options(), "https-port": free_port()}
-        result = self.invoke(command="stage", **opts)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.engine_log = self.log.read_bytes()
+class PairFixture(InstallerFixture):
+    def prepare_inventory(self, opts):
         self.media = self.root / "media copy"
         self.archive = self.root / "archive copy"
         self.records = self.root / "protected card"
@@ -101,6 +97,15 @@ class PairInventoryTests(InstallerFixture):
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertEqual(result.stdout, "")
         self.assertTrue(result.stderr)
+
+class PairInventoryTests(PairFixture):
+    def setUp(self):
+        super().setUp()
+        opts = {**self.plan_options(), "https-port": free_port()}
+        result = self.invoke(command="stage", **opts)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.engine_log = self.log.read_bytes()
+        self.prepare_inventory(opts)
 
     def test_private_inventory_is_repeatable_without_source_or_engine(self):
         for directory in (self.backend, self.web, self.root / "candidate bundle"):
@@ -317,6 +322,117 @@ class PairInventoryTests(InstallerFixture):
                 self.rejected()
                 self.assertEqual(path.read_bytes(), original + b"x")
                 path.write_bytes(original)
+
+
+class ChangeCopiesTests(PairFixture):
+    def setUp(self):
+        super().setUp()
+        # Inert transferred bytes only. No port, source checkout or engine at verification time.
+        self.log.touch()
+        self.engine_log = b""
+        self.next_state = self.root / "second stage"
+        self.next_state.mkdir(mode=0o700)
+        self.next_revision = "c" * 40
+        self.installation = "09f34ea9-9508-45e8-946f-f5ffbf8f6df5"
+        first = self.copy(self.state, REVISION)
+        self.prepare_inventory({"installation": self.installation, "https-port": 8443,
+                                "expected-index-sha256": first})
+        self.next_options = {"next-state-dir": self.next_state, "next-revision": self.next_revision,
+                             "expected-next-index-sha256": self.copy(self.next_state, self.next_revision)}
+        self.pins.update(self.next_options)
+
+    def copy(self, state, revision):
+        root = state / "candidate"
+        root.mkdir(mode=0o700)
+        for folder, kind, suffix in (("backend", "backend-linux-amd64", "oci.tar"), ("web", "web", "tar.gz")):
+            target = root / folder
+            target.mkdir(mode=0o700)
+            candidate(target, kind, suffix, revision)
+            for path in target.iterdir():
+                path.chmod(0o600)
+        index = subprocess.check_output([sys.executable, "-B", str(INSTALL.parent / "tools/installer_index.py"),
+                                         "generate", "--root", str(root), "--revision", revision], timeout=5)
+        private(root / "candidate.index", index)
+        private(root / "installation.v1", encoded([
+            "format=craftos-install-stage-v1", "profile=candidate-only", "platform=linux/amd64",
+            f"installation={self.installation}", "engine=podman", "https_port=8443",
+            f"revision={revision}", f"index_sha256={sha(index)}",
+        ]))
+        return sha(index)
+
+    def test_offline_repeatable_and_original_pair_still_independent(self):
+        script = self.root / "install.sh"
+        shutil.copy2(INSTALL, script)
+        tools = self.root / "minimal"
+        tools.mkdir(mode=0o700)
+        for cmd in ("bash", "uname", "realpath", "stat", "cmp", "sha256sum", "flock"):
+            (tools / cmd).symlink_to(shutil.which(cmd))
+        before = self.snapshot()
+        for _ in range(2):
+            result = self.verify(script=script, env={"PATH": str(tools)})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Kandidatenablage B", result.stdout)
+            self.assertIn("kein Restore und kein Wechsel", result.stdout)
+            self.assertEqual(before, self.snapshot())
+        shutil.rmtree(self.next_state)
+        self.rejected()
+        self.assertEqual(self.verify(**dict.fromkeys(self.next_options)).returncode, 0)
+
+    def test_requires_both_independent_sets_without_alias_or_fallback(self):
+        for field in self.next_options:
+            self.rejected(**{field: None})
+        self.rejected(command="verify-stage", **dict.fromkeys((
+            "installer-revision", "backup", "snapshot-unix", "media-dir", "card", "expected-card-sha256")))
+        alias = self.root / "alias"
+        alias.symlink_to(self.next_state, target_is_directory=True)
+        for field, value in (("next-state-dir", alias), ("next-state-dir", self.state),
+                             ("next-revision", REVISION), ("next-revision", "d" * 40),
+                             ("expected-next-index-sha256", self.pins["expected-index-sha256"]),
+                             ("expected-next-index-sha256", "d" * 64)):
+            with self.subTest(field=field):
+                self.rejected(**{field: value})
+        self.rejected(extra=("--next-revision", self.next_revision))
+        self.rejected(**{"state-dir": self.next_state, "next-state-dir": self.state})
+
+    def test_both_bindings_and_backup_bytes_are_checked(self):
+        root = self.next_state / "candidate"
+        binding = root / "installation.v1"
+        original = binding.read_bytes()
+        for part in (self.installation, "podman", "8443"):
+            binding.write_bytes(original.replace(part.encode(), b"other"))
+            self.rejected()
+        binding.write_bytes(original)
+        for path in (root / "web" / f"craftos-web-{self.next_revision}.tar.gz", self.backup,
+                     self.state / "candidate" / "installation.v1", self.card):
+            data = path.read_bytes()
+            path.write_bytes(data + b"x")
+            before = self.snapshot()
+            self.rejected()
+            self.assertEqual(self.snapshot(), before)
+            path.write_bytes(data)
+        private(self.next_state / ".pending", b"unfinished")
+        self.rejected()
+
+    def test_busy_either_side_and_change_in_b_while_reading_a_stop(self):
+        for state in (self.state, self.next_state):
+            fd = os.open(state, os.O_RDONLY)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                self.rejected()
+            finally:
+                os.close(fd)
+        binding = self.next_state / "candidate" / "installation.v1"
+        tool = self.bin / "sha256sum"
+        tool.write_text(
+            "#!/bin/sh\nset -eu\n"
+            f"if [ /proc/self/fd/0 -ef {shlex.quote(str(self.backup))} ]; then\n"
+            f"  for dir in {shlex.quote(str(self.state))} {shlex.quote(str(self.next_state))}; do\n"
+            '    if flock -n -E 93 "$dir" true; then exit 1; else [ "$?" -eq 93 ]; fi\n'
+            "  done\n"
+            f"  printf x >> {shlex.quote(str(binding))}\nfi\nexec {shlex.quote(shutil.which('sha256sum'))}\n")
+        tool.chmod(0o700)
+        self.rejected()
+        self.assertTrue(binding.read_bytes().endswith(b"x"))
 
 
 if __name__ == "__main__":
