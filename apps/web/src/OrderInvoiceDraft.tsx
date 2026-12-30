@@ -12,21 +12,30 @@ export function OrderInvoiceDraft({ api, run, clear, busy, item, current }: Pick
 }) {
   const [file, setFile] = useState<FileState | null>();
   const pending = useRef<AbortController | null>(null);
-  useLayoutEffect(() => () => pending.current?.abort(), []);
+  useLayoutEffect(() => () => {
+    const controller = pending.current;
+    pending.current = null;
+    controller?.abort();
+  }, []);
 
-  function toggle() {
+  async function toggle() {
+    if (busy || pending.current) return;
     if (file !== undefined) {
       clear();
       setFile(undefined);
       return;
     }
-    void run(async () => {
-      const controller = new AbortController();
-      pending.current = controller;
-      const draft = await orderDraft(api, item, current, controller.signal);
-      controller.signal.throwIfAborted();
-      setFile(draft);
-    }, 'Rechnungsvorgang geprüft.', 'Bitte Rechnungsadresse und Einheiten der Vertragspositionen prüfen.');
+    const controller = new AbortController();
+    pending.current = controller;
+    try {
+      await run(async () => {
+        const draft = await orderDraft(api, item, current, controller.signal);
+        controller.signal.throwIfAborted();
+        if (pending.current === controller) setFile(draft);
+      }, 'Rechnungsvorgang geprüft.', 'Bitte Rechnungsadresse und Einheiten der Vertragspositionen prüfen.');
+    } finally {
+      if (pending.current === controller) pending.current = null;
+    }
   }
 
   return <div className="crm-stack billing-area">

@@ -57,7 +57,7 @@ Unter **Aufträge → Vertrag** finden Sie [Vertragsstände, Nachträge und Sich
 
 ## Leistungen abrechnen
 
-Bei einem Auftrag aus einem angenommenen Angebot öffnen Sie unter **Aufträge → Vertrag → Rechnungsentwurf ansehen** den gespeicherten Entwurf zum geltenden Vertragsstand. Sie benötigen Leserechte für Angebot, Auftrag, Vertrag und Rechnung. Der Einstieg setzt einen aktiven Kunden, einen Vertrag in Euro und keinen offenen Nachtrag voraus. **Zurück zum Vertrag** schließt die Anzeige. Das Öffnen erstellt, genehmigt oder versendet keine Rechnung.
+Bei einem Auftrag aus einem angenommenen Angebot öffnen Sie unter **Aufträge → Vertrag → Rechnungsentwurf ansehen** den gespeicherten Entwurf zum geltenden Vertragsstand. Sie benötigen Leserechte für Angebot, Auftrag, Vertrag und Rechnung. Der Einstieg erscheint bei einem aktiven Kunden mit Vertrag in Euro, wenn die geöffnete Vertragsakte keinen offenen Nachtrag zeigt. Vor der Anzeige prüft CraftOS nochmals den zuletzt angenommenen Vertragsstand und den Empfänger. Ein inzwischen begonnener Nachtrag wird erst beim Aktualisieren der Vertragsakte sichtbar. **Zurück zum Vertrag** schließt die Anzeige. Das Öffnen erstellt, genehmigt oder versendet keine Rechnung.
 
 Unter **Vertrieb → Rechnungen** können Sie einen Auftrag mit vereinbartem Vertragsstand [abrechnen](RECHNUNGEN.md). Die Auswahl übernimmt die Leistungspositionen und den geprüften Empfänger. Die Projektwerte für Plan und Ist bleiben separat.
 

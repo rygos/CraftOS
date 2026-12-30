@@ -21,7 +21,7 @@ function example(n: number) {
   const contract = { order: { ...row, title: row.name }, versions: [edition], revision: 1, changes: [], rights: {} };
   const order = { companyId, customerId, orderId: row.id, number: row.number, title: row.name, edition: 1,
     contractId: edition.id, net: work.net, lines: work.lines, agreedDate: work.delivery };
-  const source = { order, recipient: { party, route, current: true }, fileId: id(30 + n) as string | null };
+  const source = structuredClone({ order, recipient: { party, route, current: true }, fileId: id(30 + n) as string | null });
   const file = { id: source.fileId, revision: 3, status: 'draft', invoices: [], approval: null,
     terms: { subject: 'Leistung ' + n, order: { ...order }, route, serviceDate: work.delivery, months: 0,
       rule: { revision: 1, version: 'A', paymentDays: 14, seller: { name: 'Nord', address } },
@@ -45,6 +45,7 @@ async function orders(page: Page, denial?: number | 'hidden') {
   const root = response.url().slice(0, -'/projects/overview'.length);
   const first = example(1), selected = example(2);
   const list = '/projects/overview?orders=true';
+  const control: { holdSource?: Promise<void>; holdFile?: Promise<void>; sourceFailure?: number } = {};
   const reads: string[] = [], unexpected: string[] = [];
   await page.route('**/api/v1/**', async route => {
     const request = route.request();
@@ -55,9 +56,15 @@ async function orders(page: Page, denial?: number | 'hidden') {
         companies: [{ id: id(1), name: 'Nord' }], items: [first.row, selected.row], next: null } });
       for (const entry of [first, selected]) {
         if (path === entry.agreement) return route.fulfill({ json: entry.contract });
-        if (path === entry.lookup) return route.fulfill({ json: entry.source });
-        if (path === entry.detail) return typeof denial === 'number'
-          ? route.fulfill({ status: denial }) : route.fulfill({ json: entry.file });
+        if (path === entry.lookup) {
+          await control.holdSource;
+          return control.sourceFailure
+            ? route.fulfill({ status: control.sourceFailure }) : route.fulfill({ json: entry.source });
+        }
+        if (path === entry.detail) {
+          await control.holdFile;
+          return typeof denial === 'number' ? route.fulfill({ status: denial }) : route.fulfill({ json: entry.file });
+        }
       }
     }
     unexpected.push(request.method());
@@ -67,7 +74,7 @@ async function orders(page: Page, denial?: number | 'hidden') {
   await expect(button('Vertrag öffnen für AU-2')).toBeVisible();
   expect(reads).toEqual([list]);
   reads.length = 0;
-  return { button, first, selected, reads, unexpected, list };
+  return { button, first, selected, reads, unexpected, list, control };
 }
 
 test('opens only the linked draft in two actions and rechecks it on reopen after migration', async ({ page }) => {
@@ -86,7 +93,7 @@ test('opens only the linked draft in two actions and rechecks it on reopen after
   const view = page.locator('.billing-area');
   await expect(page.locator('#order-invoice-draft')).toBeFocused();
   expect(actions).toEqual(['Vertrag', show]);
-  expect(reads).toEqual([selected.agreement, selected.lookup, selected.detail]);
+  expect(reads).toEqual([selected.agreement, selected.lookup, selected.detail, selected.lookup]);
   for (const text of ['Leistung 2', 'AU-2 · Vertrag 1', 'Musterwerft', 'Rahmen 2', '2,5 m', 'Entwurf · Stand 3 · nicht ausgestellt']) {
     await expect(view).toContainText(text);
   }
@@ -106,8 +113,8 @@ test('opens only the linked draft in two actions and rechecks it on reopen after
   await button(show).click();
   await expect(view).toContainText('Leistung 1');
   await expect(view).toContainText('1,5 m');
-  expect(reads).toEqual([selected.agreement, selected.lookup, selected.detail, selected.lookup, selected.detail,
-    list, first.agreement, first.lookup, first.detail]);
+  expect(reads).toEqual([selected.agreement, selected.lookup, selected.detail, selected.lookup, selected.lookup, selected.detail,
+    list, first.agreement, first.lookup, first.detail, first.lookup]);
   expect(unexpected).toEqual([]);
 });
 
@@ -148,3 +155,84 @@ for (const failure of ['hidden', 'company', 401, 403, 404, 409] as const) {
     expect(unexpected).toEqual([]);
   });
 }
+
+test('two same-turn activations share one pending read and cannot reopen a closed draft after migration', async ({ page }) => {
+  const { button, selected, reads, unexpected, control } = await orders(page);
+  await button('Vertrag öffnen für AU-2').click();
+  const gate = Promise.withResolvers<void>();
+  control.holdFile = gate.promise;
+  const clicks = await button(show).evaluate((element: HTMLButtonElement) => {
+    let count = 0;
+    element.addEventListener('click', () => count++);
+    element.click();
+    element.click();
+    return count;
+  });
+  try {
+    expect(clicks).toBe(2);
+    await expect.poll(() => reads).toEqual([selected.agreement, selected.lookup, selected.detail]);
+    await expect(button(show)).toBeDisabled();
+    await expect(page.locator('#order-invoice-draft')).toHaveCount(0);
+  } finally {
+    gate.resolve();
+  }
+  await expect(page.locator('#order-invoice-draft')).toBeVisible();
+  await button(close).click();
+  await expect(button(show)).toBeVisible();
+  await expect(page.locator('#order-invoice-draft')).toHaveCount(0);
+  expect(reads).toEqual([selected.agreement, selected.lookup, selected.detail, selected.lookup]);
+  expect(unexpected).toEqual([]);
+});
+
+for (const change of ['contract', 'recipient', 'file', 401, 403, 404, 409] as const) {
+  test('rejects source change during the file read: ' + change + ' after migration', async ({ page }) => {
+    const { button, selected, reads, unexpected, control } = await orders(page);
+    await button('Vertrag öffnen für AU-2').click();
+    const gate = Promise.withResolvers<void>();
+    control.holdFile = gate.promise;
+    await button(show).click();
+    try {
+      await expect.poll(() => reads).toEqual([selected.agreement, selected.lookup, selected.detail]);
+      await expect(page.locator('#order-invoice-draft')).toHaveCount(0);
+      if (change === 'contract') selected.source.order.contractId = id(99);
+      else if (change === 'recipient') selected.source.recipient.route.revision++;
+      else if (change === 'file') selected.source.fileId = id(99);
+      else control.sourceFailure = change;
+    } finally {
+      gate.resolve();
+    }
+    await expect(page.getByRole('alert')).toContainText(change === 401 ? 'abgelaufen' : change === 403 ? 'nicht erlaubt'
+      : change === 404 ? 'Mandant nicht verfügbar' : 'Stand hat sich geändert');
+    await expect(page.locator('#contract-current')).toHaveCount([401, 403, 404].includes(Number(change)) ? 0 : 1);
+    await expect(page.locator('#order-invoice-draft')).toHaveCount(0);
+    expect(reads).toEqual([selected.agreement, selected.lookup, selected.detail, selected.lookup]);
+    expect(unexpected).toEqual([]);
+  });
+}
+
+test('leaving the agreement cancels the pending read before a late source can open a file after migration', async ({ page }) => {
+  const { button, selected, reads, unexpected, control } = await orders(page);
+  await button('Vertrag öffnen für AU-2').click();
+  const gate = Promise.withResolvers<void>();
+  control.holdSource = gate.promise;
+  try {
+    // Both events arrive before React commits the disabled controls.
+    await button(show).evaluate((element, history) => {
+      (element as HTMLButtonElement).click();
+      (history as HTMLButtonElement).click();
+    }, await button('Verlauf').elementHandle());
+    await expect(page.locator('#contract-editions')).toBeVisible();
+    await expect(button('Vertrag')).toBeEnabled();
+  } finally {
+    gate.resolve();
+  }
+  await button('Vertrag').click();
+  await expect(button(show)).toBeVisible();
+  // Cancellation may precede delivery of the initial request to Playwright.
+  expect(reads).not.toContain(selected.detail);
+  const previous = reads.length;
+  await button(show).click();
+  await expect(page.locator('#order-invoice-draft')).toBeVisible();
+  expect(reads.slice(previous)).toEqual([selected.lookup, selected.detail, selected.lookup]);
+  expect(unexpected).toEqual([]);
+});
