@@ -8,6 +8,8 @@ import { orderGrantPath, orderPath, type ProjectControls, type RegisterItem } fr
 import { date, when } from './sales';
 import { ChangeActions } from './ChangeActions';
 import { ChangeStatus, Comparison, WorkSummary } from './ContractComparison';
+import { OrderInvoiceDraft } from './OrderInvoiceDraft';
+import { draftEligible } from './orderDraft';
 import { ContractEditor } from './ContractEditor';
 
 const ContractSecurities = lazy(() => import('./ContractSecurities').then(m => ({ default: m.ContractSecurities })));
@@ -50,8 +52,8 @@ function HistoryList({ data }: { data: ContractFile }) {
 
 const parts = { agreement: 'Vertrag', history: 'Verlauf', security: 'Sicherheiten' };
 type Part = keyof typeof parts;
-export function ContractWorkspace({ initial, back, item, grants, basis, ...controls }: ProjectControls & {
-  initial: ContractFile; back: () => void; item: RegisterItem; grants: Grant[]; basis?: Conversion;
+export function ContractWorkspace({ initial, back, item, grants, basis, invoiceScope, ...controls }: ProjectControls & {
+  initial: ContractFile; back: () => void; item: RegisterItem; grants: Grant[]; basis?: Conversion; invoiceScope?: string;
 }) {
   const [data, setData] = useState(initial);
   const [links, setLinks] = useState(grants);
@@ -121,6 +123,9 @@ export function ContractWorkspace({ initial, back, item, grants, basis, ...contr
         caption={current.reference + ' · ' + when(current.occurredAt)}
         actions={canEdit && <button className="craft-action primary" disabled={busy} onClick={() => { clear(); editing(true); }}>
           <Plus aria-hidden="true" size={16} />Neuer Nachtrag</button>}>
+        {invoiceScope && draftEligible(item, data) && <OrderInvoiceDraft
+          key={[invoiceScope, item.companyId, item.customerId, item.id, current.id, data.revision, generation].join(':')}
+          item={item} current={current} api={api} run={run} clear={clear} busy={busy} />}
         <WorkSummary label={'Stand ' + current.number} work={current.work} />
         {last && <details><summary>Letzter Nachtrag · {last.sheet.title} · {changeStates[last.status]}</summary>
           <Comparison item={last} /><Reference item={last} />
