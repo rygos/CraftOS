@@ -61,6 +61,20 @@ exit "$STATUS"
                 self.check_stage(b'private\nCraftOS-Routing-Failure: ' + phase + b'\nprivate\n',
                                  b'CraftOS-Routing-Stage: reported_phase=' + phase + b'\n')
 
+    def test_download_slots_keep_legacy_phase(self):
+        for slot in (b'one', b'two', b'three', b'four', b'five', b'six'):
+            with self.subTest(slot=slot):
+                marker = b'CraftOS-Routing-Failure: prepare.download.' + slot + b'\n'
+                self.check_stage(marker, b'CraftOS-Routing-Stage: reported_phase=prepare.download reported_slot=' + slot + b'\n')
+                self.check_stage(marker + marker)
+                self.check_stage(b'CraftOS-Routing-Failure: prepare.download\n' + marker)
+                self.check_stage(marker[:-1])
+                self.check_stage(marker + b'x' * 65536)
+        for phase in (b'prepare.download.seven', b'prepare.download.', b'prepare.download.1',
+                      b'prepare.index.one', b'prepare.verify.one', b'compile.ninja.one',
+                      b'prepare.download.attacker', b'prepare.download.one.two'):
+            self.check_stage(b'CraftOS-Routing-Failure: ' + phase + b'\n')
+
     def test_silent_on_missing_ambiguous_injected_or_oversized(self):
         other = b'CraftOS-Routing-Failure: compile.verify\n'
         for index, log in enumerate((

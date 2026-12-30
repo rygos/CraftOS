@@ -67,7 +67,10 @@ def lab_start_failure(output, returncode):
     stage = next(iter(stages)) if len(stages) == 1 else 'unknown'
     code = returncode if type(returncode) is int and -255 <= returncode <= 255 else 'unknown'
     cause = routing_failure_cause(output) if stage == 'routing-build' else None
-    suffix = f', routing_phase={cause}' if cause else ''
+    phase, slot = routing_failure_parts(cause)
+    suffix = f', routing_phase={phase}' if phase else ''
+    if slot:
+        suffix += f', routing_slot={slot}'
     return f'Lab stopped before readiness (exit={code}, stage={stage}{suffix})'
 
 
@@ -77,8 +80,21 @@ def routing_failure_cause(output):
                   if line.startswith('CraftOS-Lab-RoutingCause:')]
     if len(candidates) != 1:
         return None
-    match = re.fullmatch(r'CraftOS-Lab-RoutingCause: (prepare\.(?:setup|index|install|sources|download|verify|headers)|compile\.(?:extract|configure|ninja|verify))', candidates[0])
-    return match[1] if match else None
+    match = re.fullmatch(r'CraftOS-Lab-RoutingCause: (prepare\.(?:setup|index|install|sources|download(?:\.(?:one|two|three|four|five|six))?|verify|headers)|compile\.(?:extract|configure|ninja|verify))', candidates[0])
+    if not match:
+        return None
+    cause = match[1]
+    if (cause.startswith('prepare.download.') and len(output) > 65536
+            and output[-65537] != '\n' and output[-65536:].startswith(candidates[0])):
+        return 'prepare.download'
+    return cause
+
+
+def routing_failure_parts(cause):
+    # The parser allowlist is the authority for both compatibility fields.
+    if cause in tuple(f'prepare.download.{slot}' for slot in ('one', 'two', 'three', 'four', 'five', 'six')):
+        return 'prepare.download', cause.rsplit('.', 1)[1]
+    return cause, None
 
 
 # Only exact, fixed launcher phases; no captured output, arguments or paths.

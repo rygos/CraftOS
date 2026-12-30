@@ -122,12 +122,16 @@ if $routing; then
             > "$scratch/router.log" 2>&1 || {
                 # Preserve only a single exact phase marker in the bounded final
                 # log window, even if cleanup removes the private build log.
-                tail -c 65536 "$scratch/router.log" | awk '
+                tail -c 65536 "$scratch/router.log" | awk -v clipped="$(wc -c < "$scratch/router.log")" '
                     index($0, "CraftOS-Lab-RoutingCause:") { invalid=1 }
                     index($0, "CraftOS-Routing-Failure:") {
                         count++
-                        if ($0 ~ /^CraftOS-Routing-Failure: (prepare\.(setup|index|install|sources|download|verify|headers)|compile\.(extract|configure|ninja|verify))$/) marker=$2
-                        else invalid=1
+                        if ($0 ~ /^CraftOS-Routing-Failure: (prepare\.(setup|index|install|sources|download(\.(one|two|three|four|five|six))?|verify|headers)|compile\.(extract|configure|ninja|verify))$/) {
+                            marker=$2
+                            # The first record can begin mid-line after a cut.
+                            if (NR == 1 && clipped > 65536 && marker ~ /^prepare\.download\./)
+                                marker="prepare.download"
+                        } else invalid=1
                     }
                     END { if (count == 1 && !invalid) print "CraftOS-Lab-RoutingCause: " marker }' >&2 || true
                 # A child log cannot impersonate the launcher-normalized marker,
