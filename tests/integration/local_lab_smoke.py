@@ -55,7 +55,7 @@ LAB_START_FAILURES = {
 }
 
 
-def lab_start_failure(output, returncode):
+def lab_start_failure(output, returncode, *, complete=True):
     stages = set()
     for line in output[-65536:].splitlines():
         if line in LAB_START_FAILURES:
@@ -68,6 +68,8 @@ def lab_start_failure(output, returncode):
     code = returncode if type(returncode) is int and -255 <= returncode <= 255 else 'unknown'
     cause = routing_failure_cause(output) if stage == 'routing-build' else None
     phase, slot = routing_failure_parts(cause)
+    if not complete or len(output) > 65536:
+        slot = None
     suffix = f', routing_phase={phase}' if phase else ''
     if slot:
         suffix += f', routing_slot={slot}'
@@ -84,8 +86,9 @@ def routing_failure_cause(output):
     if not match:
         return None
     cause = match[1]
-    if (cause.startswith('prepare.download.') and len(output) > 65536
-            and output[-65537] != '\n' and output[-65536:].startswith(candidates[0])):
+    if cause.startswith('prepare.download.') and (len(output) > 65536 or
+            output.count('CraftOS-Lab-RoutingCause') != 1 or
+            candidates[0] not in output.split('\n')[:-1]):
         return 'prepare.download'
     return cause
 
@@ -114,9 +117,21 @@ def lab_phase(output):
     return 'unknown'
 
 
-def lab_tail(log):
+def lab_tail(log, *, include_completeness=False):
     size = os.fstat(log.fileno()).st_size
-    return os.pread(log.fileno(), min(size, 65536), max(0, size - 65536)).decode(errors='replace')
+    data = os.pread(log.fileno(), min(size, 65536), max(0, size - 65536))
+    text = data.decode(errors='replace')
+    if not include_completeness:
+        return text
+    # Slot attribution requires an intact whole launcher log, unlike the
+    # legacy phase report. The byte limit matters for multibyte UTF-8 logs.
+    complete = size <= 65536 and len(data) == size and os.fstat(log.fileno()).st_size == size
+    if complete:
+        try:
+            data.decode(errors='strict')
+        except UnicodeDecodeError:
+            complete = False
+    return text, complete
 
 
 def stop_lab(process, *, startup_failed, timeout=60):
@@ -601,7 +616,8 @@ def verify_lab(engine_name='podman', *, browser=True):
                             observation.report(first)
                         if routing_observation:
                             routing_observation.failure_report()
-                        raise RuntimeError(lab_start_failure(lab_tail(log), code))
+                        tail, complete = lab_tail(log, include_completeness=True)
+                        raise RuntimeError(lab_start_failure(tail, code, complete=complete))
                     budget.observe(now, lab_phase(output))
                     if observation:
                         observation.poll(output)

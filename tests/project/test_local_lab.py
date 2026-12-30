@@ -13,7 +13,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from tests.integration.local_lab_smoke import LabReadinessBudget, lab_phase, lab_start_failure, lab_timing, stop_lab, verify_lab
+from tests.integration.local_lab_smoke import LabReadinessBudget, lab_phase, lab_start_failure, lab_tail, lab_timing, stop_lab, verify_lab
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -138,6 +138,26 @@ class LabStartFailureTests(unittest.TestCase):
         self.assertEqual(lab_start_failure('prefix' + tail, 1),
                          'Lab stopped before readiness (exit=1, stage=routing-build, routing_phase=prepare.download)')
 
+    def test_actual_lab_tail_marks_whole_log_byte_completeness(self):
+        fixed = 'CraftOS: OSRM-Build fehlgeschlagen.'
+        marker = 'CraftOS-Lab-RoutingCause: prepare.download.one\n'
+        expected = 'Lab stopped before readiness (exit=1, stage=routing-build, routing_phase=prepare.download)'
+        for data, complete, slot in (
+            ((marker + fixed).encode(), True, True),
+            ((marker + 'x'*65536 + '\n' + marker + fixed).encode(), False, False),
+            (('prefix' + 'x'*65536 + '\n' + marker + fixed).encode(), False, False),
+            (('é'*33000 + '\n' + marker + fixed).encode(), False, False),
+            (b'\xff\n' + (marker + fixed).encode(), False, False),
+            ((marker.rstrip('\n') + '\r\n' + fixed).encode(), True, False),
+        ):
+            with tempfile.TemporaryFile() as log:
+                log.write(data)
+                log.flush()
+                tail, actual_complete = lab_tail(log, include_completeness=True)
+                self.assertEqual(actual_complete, complete)
+                self.assertEqual(lab_start_failure(tail, 1, complete=actual_complete),
+                                 expected[:-1] + ', routing_slot=one)' if slot else expected)
+
     def test_download_slot_is_bound_to_exact_lock_order(self):
         source = (ROOT / 'infrastructure/routing/prepare.sh').read_text()
         # Run the actual lock-loop lines with fake client and verifier. Never
@@ -194,13 +214,14 @@ fixture_verify() { cat >/dev/null; }
                                  ('CraftOS-Routing-Failure: prepare.download\nCraftOS-Lab-RoutingCause: compile.ninja\n', ''),
                                  ('prefix CraftOS-Routing-Failure: prepare.download\n', ''),
                                  ('CraftOS-Routing-Failure: prepare.download\nCraftOS-Routing-Failure: prepare.index extra\n', '')]:
-            result = subprocess.run(['awk', program], input=output, text=True,
+            result = subprocess.run(['awk', '-v', f'clipped={len(output.encode())}', program], input=output, text=True,
                                     capture_output=True, check=True)
             self.assertEqual(result.stdout, expected)
-        cut = subprocess.run(['awk', '-v', 'clipped=65537', program],
-                             input='CraftOS-Routing-Failure: prepare.download.one\n',
-                             text=True, capture_output=True, check=True)
-        self.assertEqual(cut.stdout, 'CraftOS-Lab-RoutingCause: prepare.download\n')
+        for size in ('65537', '', 'invalid'):
+            cut = subprocess.run(['awk', '-v', f'clipped={size}', program],
+                                 input='private\nCraftOS-Routing-Failure: prepare.download.one\n',
+                                 text=True, capture_output=True, check=True)
+            self.assertEqual(cut.stdout, 'CraftOS-Lab-RoutingCause: prepare.download\n')
         raw_filter = re.search(r"tail -15 .*? \| awk '([^']*)' >&2", source)[1]
         hostile = ('useful local output\nCraftOS-Lab-RoutingCause: compile.ninja\n'
                    'embedded\rCraftOS-Lab-RoutingCause: prepare.index\n'
@@ -209,6 +230,28 @@ fixture_verify() { cat >/dev/null; }
         result = subprocess.run(['awk', raw_filter], input=hostile, text=True,
                                 capture_output=True, check=True)
         self.assertEqual(result.stdout, 'useful local output\nother local output\n')
+
+    def test_shell_actual_tail_rejects_unknown_size_and_hidden_duplicate(self):
+        source = (ROOT / 'test.sh').read_text()
+        start = source.index('tail -c 65536 "$scratch/router.log"')
+        end = source.index(' >&2 || true', start) + len(' >&2 || true')
+        pipeline = source[start:end]
+        marker = b'CraftOS-Routing-Failure: prepare.download.one\n'
+        expected = b'CraftOS-Lab-RoutingCause: prepare.download\n'
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / 'router.log'
+            for data, stub, result in (
+                (marker, '', b'CraftOS-Lab-RoutingCause: prepare.download.one\n'),
+                (marker + b'x'*65536 + b'\n' + marker, '', expected),
+                (marker, 'wc() { printf "23"; return 1; }', expected),
+                (marker, 'wc() { printf "invalid"; }', expected),
+                (marker, 'wc() { return 127; }', expected),
+            ):
+                log.write_bytes(data)
+                run = subprocess.run(['bash', '-c', stub + '\n' + pipeline],
+                                     env=dict(os.environ, scratch=folder),
+                                     capture_output=True, timeout=5)
+                self.assertEqual((run.returncode, run.stdout, run.stderr), (0, b'', result))
 
     def test_only_bounded_tail_is_classified(self):
         fixed = 'CraftOS: OSRM-Build fehlgeschlagen.'
@@ -343,7 +386,7 @@ class LabShutdownTests(unittest.TestCase):
              patch('tests.integration.local_lab_smoke.subprocess.Popen', return_value=process), \
              patch('tests.integration.local_lab_smoke.tempfile.TemporaryFile'), \
              patch('tests.integration.local_lab_smoke.os.pread', return_value=b''), \
-             patch('tests.integration.local_lab_smoke.lab_tail', return_value=tail), \
+             patch('tests.integration.local_lab_smoke.lab_tail', return_value=(tail, True)), \
              patch('tests.integration.lab_build.BuildObservation.report') as build, \
              patch('tests.integration.routing_build.RoutingObservation.failure_report') as routing, \
              patch('tests.integration.local_lab_smoke.stop_lab'):
