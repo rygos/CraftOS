@@ -1,0 +1,203 @@
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { ActionButton } from './design';
+import type { ProtectedApi } from './SignInPanel';
+import type { ProjectFile, ProjectIndex } from './projects';
+import { booked, checkReceipt, choices, command, directory, directoryPath, employeeLabel, filePath,
+  previewPath, verified, type Booking, type Candidate, type Choice, type DispatchContext,
+  type Preview, type Project } from './dispatchSelection';
+
+// Future board integration must invalidate this lease before changing the authenticated
+// account, tenant, permissions, company or booked outcome. Never supply a token here.
+export type BookingSession = {
+  tenantId: string; actorId: string; companyId: string;
+  generation: number; expiresAt: number; signal: AbortSignal; current: () => boolean; api: ProtectedApi;
+};
+type Props = { context: DispatchContext; session: BookingSession; busy: boolean };
+type Selection = { project: Project; task: Choice; preview: Preview };
+type Step = { kind: 'start' } | { kind: 'projects'; items: Project[]; next: string | null }
+  | { kind: 'tasks'; project: Project; items: Choice[] }
+  | ({ kind: 'people'; selected?: Candidate; changed: boolean } & Selection)
+  | ({ kind: 'confirm'; selected: Candidate } & Selection)
+  | { kind: 'stop'; message: string; denied: boolean }
+  | { kind: 'done'; message: string };
+
+const verbs = { none: 'Freigeben', withdrawn: 'Erneut freigeben', current: 'Freigabe entziehen',
+  'replacement-required': 'Zuordnung ersetzen' };
+const states = { none: 'Noch nicht zugeordnet', withdrawn: 'Entzogen', current: 'Bereits freigegeben',
+  'replacement-required': 'Andere Zuordnung aktiv' };
+
+export function BookedDispatch(props: Props) {
+  const { context, session } = props;
+  const booking = booked(context);
+  const until = Math.min(session.expiresAt, Date.parse(context.outcome.entry.endUtc));
+  if (!booking || context.tenantId !== session.tenantId || context.actorId !== session.actorId ||
+      context.companyId !== session.companyId || !Number.isSafeInteger(session.generation) || !Number.isFinite(until) ||
+      !session.current() || session.signal.aborted || Date.now() >= until) return null;
+  const key = [context.tenantId, context.actorId, context.companyId, session.generation, until,
+    booking.appointmentId, booking.allocationRevision, booking.branchId, booking.lead].join(':');
+  return <DispatchSteps key={key} {...props} booking={booking} until={until} />;
+}
+
+function DispatchSteps({ context, session, busy, booking, until }: Props & { booking: Booking; until: number }) {
+  const [step, setStep] = useState<Step>({ kind: 'start' });
+  const [pending, setPending] = useState('');
+  const [expired, setExpired] = useState(false);
+  const flight = useRef<AbortController | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const id = useId();
+  const company = context.companyId;
+  const label = (person: Candidate) => {
+    const name = employeeLabel(context.page, booking, person);
+    if (step.kind !== 'people' && step.kind !== 'confirm') return name;
+    return step.preview.candidates.some(other => other !== person &&
+      employeeLabel(context.page, booking, other) === name) ? name + ' · ' + person.employeeId : name;
+  };
+  const active = () => !expired && !session.signal.aborted && session.current() && Date.now() < until;
+  const disabled = busy || !!pending;
+
+  useLayoutEffect(() => {
+    function expire() {
+      flight.current?.abort();
+      setExpired(true);
+    }
+    const timer = window.setTimeout(expire, Math.max(0, until - Date.now()));
+    session.signal.addEventListener('abort', expire, { once: true });
+    return () => {
+      session.signal.removeEventListener('abort', expire);
+      window.clearTimeout(timer);
+      flight.current?.abort();
+    };
+  }, [session.signal, until]);
+
+  useLayoutEffect(() => {
+    if (step.kind !== 'start') heading.current?.focus();
+  }, [step.kind]);
+
+  async function run(activity: string, work: (signal: AbortSignal) => Promise<Step>, writing = false) {
+    if (disabled || flight.current || !active()) return;
+    const controller = new AbortController();
+    flight.current = controller;
+    const signal = controller.signal;
+    setPending(activity);
+    try {
+      const next = await work(signal);
+      if (!signal.aborted && active()) setStep(next);
+    } catch (reason) {
+      if (signal.aborted || !active()) return;
+      const denied = reason === 401 || reason === 403 || reason === 404;
+      const message = reason === 401 ? 'Sitzung abgelaufen. Bitte erneut anmelden.'
+        : reason === 403 ? 'Für diese Zuordnung fehlt die Berechtigung.'
+        : reason === 404 ? 'Der Einsatz oder die Aufgabe ist nicht mehr verfügbar.'
+        : reason === 409 ? 'Der Stand hat sich geändert. Bitte Buchung und Projekt neu prüfen.'
+        : writing ? 'Ergebnis unklar. Prüfen Sie den aktuellen Stand vor jeder weiteren Änderung.'
+        : 'Der Stand konnte nicht sicher geprüft werden.';
+      setStep({ kind: 'stop', message, denied });
+    } finally {
+      if (!signal.aborted) {
+        flight.current = null;
+        setPending('');
+      }
+    }
+  }
+
+  function projects(after?: string) {
+    void run('Projekte werden geladen …', async signal => {
+      const index = await session.api<ProjectIndex>(directoryPath(company, after), 'GET', undefined, signal);
+      return { kind: 'projects', ...directory(index, company, after) };
+    });
+  }
+
+  function tasks(project: Project) {
+    void run('Aufgaben werden geladen …', async signal => {
+      const record = await session.api<ProjectFile>(filePath(project), 'GET', undefined, signal);
+      return { kind: 'tasks', project, items: choices(record, company, project) };
+    });
+  }
+
+  async function inspect(project: Project, task: Choice, signal: AbortSignal, changed = false): Promise<Extract<Step, { kind: 'people' }>> {
+    if (signal.aborted || !active()) throw 401;
+    const result = await session.api<unknown>(previewPath(company, booking, project, task), 'GET', undefined, signal);
+    return { kind: 'people', project, task, preview: verified(result, booking, project, task), changed };
+  }
+
+  function confirm() {
+    if (step.kind !== 'confirm') return;
+    const { project, task, preview, selected } = step;
+    void run('Zuordnung wird geprüft …', async signal => {
+      // A previous selection never authorizes a changed account, booking or stream head.
+      const fresh = await inspect(project, task, signal, true);
+      if (signal.aborted || !active()) throw 401;
+      const current = fresh.preview.candidates.find(c => c.employeeId === selected.employeeId);
+      if (!current || fresh.preview.teamId !== preview.teamId || current.userId !== selected.userId ||
+          current.headRevision !== selected.headRevision || current.headState !== selected.headState) return fresh;
+      const { path, body } = command(company, booking, project, task, fresh.preview, current);
+      try {
+        const result = await session.api<unknown>(path, 'POST', body, signal);
+        checkReceipt(result, body);
+      } catch (reason) {
+        if (reason !== 409) throw reason;
+        return inspect(project, task, signal, true);
+      }
+      return { kind: 'done', message: body.withdraw ? 'Freigabe entzogen.' : 'Auftrag freigegeben.' };
+    }, true);
+  }
+
+  if (!active()) return null;
+  return <section aria-labelledby={id} className="org-unit" style={{ overflowWrap: 'anywhere' }}>
+    <h3 ref={heading} tabIndex={-1} id={id}>Mobiler Auftrag</h3>
+    <div role="status" aria-live="polite">{pending || (step.kind === 'done' ? step.message : '')}</div>
+    {step.kind === 'start' && <>
+      <p>Die Berechtigung wird für die gewählte Aufgabe geprüft.</p>
+      <div><ActionButton disabled={disabled} onClick={() => projects()}>Zuordnung prüfen</ActionButton></div>
+    </>}
+    {step.kind === 'projects' && <>
+      <strong>Kunde und Projekt wählen</strong>
+      {!step.items.length && <p>Keine offenen Projekte auf dieser Seite.</p>}
+      {step.items.map(p => <div key={p.id}><ActionButton disabled={disabled} onClick={() => tasks(p)}>
+        {p.customer} · {p.number} · {p.name}</ActionButton></div>)}
+      {step.next && <div><ActionButton disabled={disabled} onClick={() => projects(step.next!)}>
+        Weitere Projekte</ActionButton></div>}
+    </>}
+    {step.kind === 'tasks' && <>
+      <strong>{step.project.customer} · {step.project.number} · {step.project.name}</strong>
+      <span>Offene Aufgabe wählen</span>
+      {!step.items.length && <p>Keine offene Aufgabe mit Auftragsbezug.</p>}
+      {step.items.map(task => <div key={task.taskId}><ActionButton disabled={disabled}
+        onClick={() => void run('Berechtigung wird geprüft …', signal => inspect(step.project, task, signal))}>
+        {task.label}
+      </ActionButton></div>)}
+    </>}
+    {(step.kind === 'people' || step.kind === 'confirm') && <>
+      <strong>{step.project.customer} · {step.project.number} · {step.project.name}</strong>
+      <span>{step.task.label}</span>
+    </>}
+    {step.kind === 'people' && <>
+      {step.changed && <p role="alert">Stand geändert. Bitte prüfen Sie die neue Auswahl und bestätigen Sie erneut.</p>}
+      {!step.preview.candidates.length ? <p>Für diese Aufgabe ist keine gebuchte Person verfügbar.</p> :
+        <fieldset disabled={disabled} style={{ minInlineSize: 0 }}>
+          <legend>Eine gebuchte Person wählen</legend>
+          {step.preview.candidates.map(person => <div key={person.employeeId}><label>
+            <input type="radio" name={id} checked={step.selected === person}
+              onChange={() => setStep({ ...step, selected: person })} />
+            {label(person)} · {states[person.headState]}
+          </label></div>)}
+        </fieldset>}
+      {step.selected && <div><ActionButton disabled={disabled} onClick={() => {
+        if (step.selected && active()) setStep({ ...step, kind: 'confirm', selected: step.selected });
+      }}>Zur Bestätigung</ActionButton></div>}
+    </>}
+    {step.kind === 'confirm' && <>
+      <strong>{label(step.selected)}</strong>
+      <p>{step.selected.headState === 'current' ? 'Die Person verliert die Freigabe für diesen Einsatz.'
+        : step.selected.headState === 'replacement-required' ? 'Die bisherige Zuordnung dieser Person wird ersetzt.'
+        : 'Nur diese Person erhält die Freigabe.'}</p>
+      <div className="org-actions">
+        <ActionButton disabled={disabled} onClick={confirm}>{verbs[step.selected.headState]}</ActionButton>
+        <ActionButton disabled={disabled} onClick={() => setStep({ kind: 'start' })}>Abbrechen</ActionButton>
+      </div>
+    </>}
+    {step.kind === 'stop' && <p role="alert">{step.message}</p>}
+    {(step.kind === 'tasks' || step.kind === 'people' || step.kind === 'done' || (step.kind === 'stop' && !step.denied)) &&
+      <div><ActionButton disabled={disabled} onClick={() => projects()}>Projekte neu laden</ActionButton></div>}
+  </section>;
+}
