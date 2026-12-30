@@ -19,7 +19,7 @@ def reported_phase(log):
         return None
     match = re.search(rb'(?m)^CraftOS-Routing-Failure: ([a-z.]{1,32})\n', log)
     if match and match.start() >= len(log) - 65536:
-        return routing_failure_cause('CraftOS-Lab-RoutingCause: ' + match[1].decode('ascii'))
+        return routing_failure_cause('CraftOS-Lab-RoutingCause: ' + match[1].decode('ascii') + '\n')
     return None
 
 
