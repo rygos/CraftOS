@@ -10,6 +10,8 @@ import { ProjectServices } from './ProjectServices';
 import { ProjectPlan } from './ProjectPlan';
 import { missing, projectPath, type FileControls, type ProjectControls, type ProjectFile } from './projects';
 import { field, when } from './sales';
+import { checkProject } from './customerProjects';
+import './projects.css';
 
 function Finish({ record, busy, change, archived }: FileControls) {
   const hints = missing(record);
@@ -49,8 +51,8 @@ const sections = { plan: 'Planung', schedule: 'Terminplan', values: 'Soll und Is
   documents: 'Dokumente', inspections: 'Abnahmen & Mängel', finish: 'Abschluss' };
 type Section = keyof typeof sections;
 
-export function ProjectWorkspace({ initial, back, customer, archived, ...controls }: ProjectControls & {
-  initial: ProjectFile; back: () => void; customer: string; archived: boolean;
+export function ProjectWorkspace({ initial, back, customer, archived, fromCustomer = false, ...controls }: ProjectControls & {
+  initial: ProjectFile; back: () => void; customer: string; archived: boolean; fromCustomer?: boolean;
 }) {
   const { api, busy, clear, run } = controls;
   const [record, setRecord] = useState(initial);
@@ -68,6 +70,7 @@ export function ProjectWorkspace({ initial, back, customer, archived, ...control
   function load(site: string | null, refresh = false) {
     void run(async () => {
       const data = await api<ProjectFile>(path + (site ? '?siteId=' + site : ''));
+      if (fromCustomer) checkProject(data, initial.project, site);
       if (refresh && part === 'documents') setDocs(await api<DocumentPage>('/documents?projectId=' + project.id));
       else if (part === 'documents' || part === 'finish' && (site || data.partial || !data.rights.costs || !data.rights.time) ||
         part === 'services' && !data.rights.costs || part === 'inspections' && !data.inspections) select('plan');
@@ -91,14 +94,15 @@ export function ProjectWorkspace({ initial, back, customer, archived, ...control
       select(section);
     }, 'Projektdokumente geladen.');
   }
-  const props: FileControls = { ...controls, archived, record, path, change };
+  // Child panels use this lock only for edits. Keep the actual archive status in the heading.
+  const props: FileControls = { ...controls, archived: archived || fromCustomer, record, path, change };
   const done = packages.filter(p => p.done).length;
   return <div className="crm-stack project-area">
     <Panel titleId="project-file" title={project.name} icon={HardHat} focusOnOpen
-      caption={<>{project.number} · {customer} · Stand {record.revision}{' '}
+      caption={<>{project.number} · {customer} · {fromCustomer && 'Leseansicht · '}Stand {record.revision}{' '}
         <Tag tone={closed ? 'success' : 'neutral'}>{closed ? 'Abgeschlossen' : archived ? 'Kunde archiviert' : 'In Arbeit'}</Tag></>}
       actions={<div className="org-actions project-tools">
-        <button className="craft-link" disabled={busy} onClick={back}><ArrowLeft size={16} aria-hidden="true" />Projektakten</button>
+        <button className="craft-link" disabled={busy} onClick={back}><ArrowLeft size={16} aria-hidden="true" />{fromCustomer ? 'Zum Kundenprofil' : 'Projektakten'}</button>
         <button className="craft-link" disabled={busy} onClick={() => load(siteId, true)}><RefreshCw size={15} aria-hidden="true" />Akte aktualisieren</button>
       </div>}>
       <div className="project-strip">

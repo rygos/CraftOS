@@ -11,6 +11,12 @@
 
 Eine bereits vergebene Nummer bleibt auch nach dem Archivieren gesperrt. Bei einem Konflikt die Eingabe prüfen. Hat jemand das Profil zwischenzeitlich geändert, den Entwurf abbrechen, **Profil aktualisieren** wählen und die Änderung mit den aktuellen Daten wiederholen.
 
+## Projektakte ansehen
+
+Öffnen Sie im **Kundenstamm** das Profil und wählen Sie **Projekte des Kunden**. Die Liste zeigt die bereits freigegebenen Projekte dieses Kunden mit Nummer, Name und Gesellschaft. Wählen Sie das gewünschte Projekt für die Leseansicht aus. **Zum Kundenprofil** lädt dasselbe Profil neu. Ihre Suchfilter für die Kundenliste bleiben erhalten.
+
+Der Einstieg setzt Projektleserecht voraus. Schließen Sie eine laufende Kundenbearbeitung oder einen Dublettenvergleich zuerst ab. Änderungen an der Akte sind weiterhin über [Projekte & Aufträge](PROJEKTE.md) möglich.
+
 ## Kontakte pflegen
 
 Unter **Kunde bearbeiten** zuerst mit **Kontakte finden** nach Name, E-Mail oder Telefonnummer suchen. Ein Treffer lässt sich mit **Verknüpfen** übernehmen. Sonst **Neuer Kontakt** auswählen und einen Namen eingeben. E-Mail und Telefon sind freiwillig. Bis zu 32 Kontakte können gleichzeitig einem Kunden zugeordnet sein. Beim Bearbeiten einer Zuordnung wird erst mit **Kunde speichern** geschrieben.
