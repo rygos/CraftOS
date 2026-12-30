@@ -15,11 +15,12 @@ final _checklist = content('["CraftOS offline checklist metadata v1","00000000-0
 
 OfflineOrderManifest _manifest(Uint8List order, Uint8List checklist, {
   bool teamPresent = true,
+  int generation = 20,
 }) {
   final f = Fixture();
   return OfflineOrderManifest(
     scope: scope(teamPresent: teamPresent),
-    generation: id(20),
+    generation: id(generation),
     downloadGrantRevision: 4,
     checklist: (list: id(21), revision: 3, template: id(22), templateRevision: 2),
     orderContent: ref(order),
@@ -58,22 +59,28 @@ void _reject({Uint8List? order, Uint8List? checklist, OfflineOrderManifest? pinn
   );
 }
 
+List<OfflinePackageObject> _objects(
+  storage.Fixture f, OfflineOrderManifest m, Uint8List checklist,
+) {
+  final docs = Fixture();
+  return [
+    f.item(m, 'order', _order),
+    f.item(m, 'checklist', checklist),
+    f.item(m, OfflineOrderManifest.documentKey(id(30)), docs.a),
+    f.item(m, OfflineOrderManifest.documentKey(id(32)), docs.b),
+  ];
+}
+
 void _withReopenedPackage(
   Uint8List checklist,
   void Function(OfflineOrderManifest, Uint8List, Uint8List) verify,
 ) {
   final m = _manifest(_order, checklist);
-  final docs = Fixture();
   final f = storage.Fixture();
   try {
     f.initialize();
     f.transaction((db) {
-      f.stage(db, m, supplied: [
-        f.item(m, 'order', _order),
-        f.item(m, 'checklist', checklist),
-        f.item(m, OfflineOrderManifest.documentKey(id(30)), docs.a),
-        f.item(m, OfflineOrderManifest.documentKey(id(32)), docs.b),
-      ]);
+      f.stage(db, m, supplied: _objects(f, m, checklist));
     });
 
     // The first transaction committed and closed its SQLCipher connection.
@@ -97,7 +104,150 @@ void _withReopenedPackage(
   }
 }
 
+void _assessmentTests() {
+  late storage.Fixture f;
+  final m = _manifest(_order, _checklist);
+  const denied = OfflinePackageMetadataState.unavailable;
+  const readable = OfflinePackageMetadataState.interpretable;
+  const incomplete = OfflinePackageMetadataState.incomplete;
+
+  setUp(() {
+    f = storage.Fixture();
+    f.initialize();
+    f.transaction((db) => f.stage(db, m, supplied: _objects(f, m, _checklist)));
+  });
+  tearDown(() => f.close());
+
+  void check(
+    OfflineOrderManifest target, OfflinePackageMetadataState expected, {
+    OfflinePackageAuthority? Function()? current,
+    DateTime Function()? clock,
+    OfflinePackageStoreEvidence? Function()? binding,
+  }) {
+    f.transaction((db) {
+      db.execute('PRAGMA query_only=ON');
+      final result = assessStoredOfflineOrderMetadata(
+        db: db, manifest: target,
+        currentAuthority: current ?? () => f.authority(target),
+        trustedNow: clock ?? () => storage.now,
+        currentBinding: binding ?? () => f.binding,
+      );
+      expect(result, (
+        state: expected,
+        generation: expected == readable ? target.generation : null,
+        manifestDigest: expected == readable ? target.digest : null,
+      ));
+      expect(db.autocommit, isFalse);
+      expect(db.select('SELECT total_changes() AS n').single['n'], 0);
+      f.unchangedPending(db);
+    });
+  }
+
+  test('one sample pair on reopen, no fallback or semantic byte downgrade', () {
+    final calls = <String>[];
+    check(m, readable,
+      current: () { calls.add('authority'); return f.authority(m); },
+      clock: () { calls.add('clock'); return storage.now; },
+      binding: () { calls.add('binding'); return f.binding; },
+    );
+    expect(calls, ['authority', 'clock', 'binding', 'authority', 'clock', 'binding']);
+
+    final invalid = _change(_checklist, (c) => c[2] = 4);
+    final next = _manifest(_order, invalid, generation: 40);
+    check(next, incomplete);
+    f.transaction((db) {
+      f.stage(db, next, supplied: _objects(f, next, invalid));
+      expect(assessStoredOfflineOrderMetadata(
+        db: db, manifest: next, currentAuthority: () => f.authority(next),
+        trustedNow: () => storage.now, currentBinding: () => f.binding,
+      ).state, denied);
+    });
+    f.transaction((db) => storage.ready(f.inspect(db, next), next));
+    check(next, OfflinePackageMetadataState.uninterpretable);
+    var reads = 0;
+    check(next, denied, current: () => ++reads == 1 ? f.authority(next) : null);
+    expect(reads, 2);
+    check(m, readable);
+  });
+
+  // Second synthetic generation, preserving the schema and immutable first
+  // generation. The intact control exercises exactly the same insert path.
+  for (final variant in ['intact', 'no marker', 'missing', 'short', 'wrong hash']) {
+    test('reopened SQLCipher generation with $variant', () {
+      final next = _manifest(_order, _checklist, generation: 40);
+      final key = OfflineOrderManifest.documentKey(id(32));
+      f.transaction((db) {
+        db.execute('''
+          INSERT INTO offline_package_manifest
+          SELECT ?,?,replace(identity_json,?,?),object_count,expected_bytes
+          FROM offline_package_manifest WHERE generation=?
+        ''', [next.generation, next.digest, m.generation, next.generation, m.generation]);
+        for (final item in _objects(f, next, _checklist)) {
+          var bytes = item.bytes;
+          if (item.key == key) {
+            if (variant == 'missing') continue;
+            if (variant == 'short') bytes = bytes.sublist(1);
+            if (variant == 'wrong hash') bytes = Fixture().a;
+          }
+          db.execute('INSERT INTO offline_package_object VALUES(?,?,?,?)',
+              [next.generation, next.digest, item.key, bytes]);
+        }
+        if (variant != 'no marker') {
+          db.execute('INSERT INTO offline_package_commit VALUES(?,?)',
+              [next.generation, next.digest]);
+        }
+      });
+      check(next, variant == 'intact' ? readable : incomplete);
+    });
+  }
+
+  test('duplicate document cannot replace a required object', () {
+    final next = _manifest(_order, _checklist, generation: 40);
+    final items = _objects(f, next, _checklist);
+    items[3] = items[2];
+    expect(() => f.transaction((db) => f.stage(db, next, supplied: items)),
+        throwsFormatException);
+    check(next, incomplete);
+    check(m, readable);
+  });
+
+  test('exact scope, generation and current grant are required', () {
+    check(m, denied, current: () => f.authority(m, assignment: scope(branch: id(91))));
+    check(m, denied, current: () => f.authority(
+        _manifest(_order, _checklist, generation: 40)));
+    f.replaceSyntheticGrant();
+    check(m, denied, current: () => f.authority(m, revision: 4));
+    check(m, readable);
+  });
+
+  test('late loss, clock, expiry, revision, boot and binding changes win', () {
+    for (final lateSample in [
+      f.authority(m, active: false),
+      f.authority(m, continuous: false),
+      f.authority(m, revision: 5),
+      f.authority(m, expires: storage.grantExpiration),
+      f.authority(m, assignment: scope(assignmentRevision: 8)),
+    ]) {
+      var samples = 0;
+      check(m, denied, current: () => ++samples == 1 ? f.authority(m) : lateSample);
+      expect(samples, 2);
+    }
+    for (final time in [storage.now, storage.expiration]) {
+      var clocks = 0;
+      check(m, denied, clock: () => ++clocks == 1
+          ? storage.now.add(const Duration(microseconds: 1)) : time);
+      expect(clocks, 2);
+    }
+    var bindings = 0;
+    check(m, denied, binding: () => ++bindings == 1 ? f.binding : f.evidence(lockEpoch: 1));
+    expect(bindings, 2);
+    check(m, readable);
+  });
+}
+
 void main() {
+  group('protected V1 assessment', _assessmentTests);
+
   test('reopened SQLCipher package decodes the exact V1 golden metadata', () {
     _withReopenedPackage(_checklist, (m, order, checklist) {
       expect(m.digest,

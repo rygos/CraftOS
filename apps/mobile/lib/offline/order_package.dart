@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'order_package_metadata.dart' show decodeOfflineOrderMetadata;
+
 part 'order_package_storage.dart';
 
 /// The exact trusted assignment and device-profile snapshot, not an authority.

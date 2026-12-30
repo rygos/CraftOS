@@ -477,21 +477,94 @@ OfflinePackageStatus inspectStoredOfflineOrderPackage({
   required OfflinePackageAuthority? Function() currentAuthority,
   required DateTime Function() trustedNow,
   required OfflinePackageStoreEvidence? Function() currentBinding,
+}) => _observeStored(
+  db, manifest, currentAuthority, trustedNow, currentBinding,
+  checkMetadata: false,
+).bytes;
+
+enum OfflinePackageMetadataState {
+  unavailable,
+  incomplete,
+  uninterpretable,
+  interpretable,
+}
+
+/// Technical observation only. No payload or permission to use the package.
+/// Only a successful V1 assessment identifies a generation.
+typedef OfflinePackageAssessment = ({
+  OfflinePackageMetadataState state,
+  String? generation,
+  String? manifestDigest,
+});
+
+/// Same caller-owned protected transaction and final native checks as
+/// [inspectStoredOfflineOrderPackage]. Never combine two independent reads.
+OfflinePackageAssessment assessStoredOfflineOrderMetadata({
+  required Database db,
+  required OfflineOrderManifest manifest,
+  required OfflinePackageAuthority? Function() currentAuthority,
+  required DateTime Function() trustedNow,
+  required OfflinePackageStoreEvidence? Function() currentBinding,
 }) {
-  const unavailable = OfflinePackageStatus._(OfflinePackageState.unavailable);
-  const incomplete = OfflinePackageStatus._(OfflinePackageState.incomplete);
+  final result = _observeStored(
+    db, manifest, currentAuthority, trustedNow, currentBinding,
+    checkMetadata: true,
+  );
+  final state = switch (result.bytes.state) {
+    OfflinePackageState.unavailable => OfflinePackageMetadataState.unavailable,
+    OfflinePackageState.incomplete => OfflinePackageMetadataState.incomplete,
+    OfflinePackageState.complete => result.decoded
+        ? OfflinePackageMetadataState.interpretable
+        : OfflinePackageMetadataState.uninterpretable,
+  };
+  return (
+    state: state,
+    generation: result.decoded ? result.bytes.generation : null,
+    manifestDigest: result.decoded ? result.bytes.manifestDigest : null,
+  );
+}
+
+({OfflinePackageStatus bytes, bool decoded}) _observeStored(
+  Database db,
+  OfflineOrderManifest manifest,
+  OfflinePackageAuthority? Function() currentAuthority,
+  DateTime Function() trustedNow,
+  OfflinePackageStoreEvidence? Function() currentBinding, {
+  required bool checkMetadata,
+}) {
+  const unavailable = (
+    bytes: OfflinePackageStatus._(OfflinePackageState.unavailable),
+    decoded: false,
+  );
+  const incomplete = (
+    bytes: OfflinePackageStatus._(OfflinePackageState.incomplete),
+    decoded: false,
+  );
   if (_stagingConnections[db] == true) return unavailable;
   final before = _storageSample(
     db, manifest, currentAuthority, trustedNow, currentBinding,
   );
   if (before == null) return unavailable;
   var complete = false;
+  var decoded = false;
   try {
     if (_packageSchema(db, create: false)) {
-      complete = _complete(manifest, _storedReadback(db, manifest));
+      final stored = _storedReadback(db, manifest);
+      complete = _complete(manifest, stored);
+      if (complete && checkMetadata) {
+        // Private copies from this readback only. No callback between the
+        // complete object/commit check and the synchronous V1 decoder.
+        decodeOfflineOrderMetadata(
+          manifest: manifest,
+          orderBytes: stored.objects.singleWhere((o) => o.key == 'order').bytes,
+          checklistBytes: stored.objects.singleWhere((o) => o.key == 'checklist').bytes,
+        );
+        decoded = true;
+      }
     }
   } catch (_) {
-    // Wrong, absent or damaged private storage remains incomplete.
+    // A decoder failure leaves byte completeness intact. All outcomes still
+    // require the final authority, clock and binding sample below.
   }
   if (!_sameStorageSample(
     before,
@@ -502,9 +575,12 @@ OfflinePackageStatus inspectStoredOfflineOrderPackage({
     return unavailable;
   }
   if (!complete) return incomplete;
-  return OfflinePackageStatus._(
-    OfflinePackageState.complete,
-    generation: manifest.generation,
-    manifestDigest: manifest.digest,
+  return (
+    bytes: OfflinePackageStatus._(
+      OfflinePackageState.complete,
+      generation: manifest.generation,
+      manifestDigest: manifest.digest,
+    ),
+    decoded: decoded,
   );
 }
