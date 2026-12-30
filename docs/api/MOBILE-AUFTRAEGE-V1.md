@@ -16,6 +16,23 @@ Basispfad `/api/v1/tenants/{tenantId}/scheduling/companies/{companyId}/mobile-or
 
 Die bestehenden Eigentümerregeln gelten weiterhin. Die Disposition braucht die eigene aktive Niederlassung oder die bereits bestehende Berechtigung `scheduling.dispatch.central`. Auch zentrale Disposition darf Buchung und Person nur innerhalb **derselben Gesellschaft und Niederlassung** verbinden. Die allgemeinen CRM- und Projektansichten behalten ihren bisherigen Umfang. Die mobilen Einzelrechte gewähren keinen Zugriff auf diese Ansichten.
 
+## Vorschau für genau eine Buchung und eine Aufgabe
+
+`GET /appointments/{appointmentId}/dispatch-preview-v1?allocationRevision={n}&customerId={uuid}&projectId={uuid}&projectRevision={n}&taskId={uuid}`
+
+Die persönliche Sitzung braucht alle zehn oben für die Zuordnung genannten Rechte. Der Eigentümerzugriff ist für diesen Leseweg ausgeschlossen. Der Aufruf verwendet die gezeigte Parameterreihenfolge, positive dezimale Revisionen, kleingeschriebene UUIDs mit Bindestrichen und keinen Body. Die Niederlassung und das optionale Team kommen aus der aktuellen Buchung. Eine direkte Buchung verlangt zusätzlich die persönliche Aufgabenverantwortung. Die Vorschau prüft maximal 50 ursprünglich gebuchte Personen. Bei größerer oder widersprüchlicher Besetzung bricht sie vollständig ab.
+
+Die Antwort enthält `appointmentId`, `allocationRevision`, `branchId`, `teamId` (bei Einzelbuchung null), `customerId`, `projectId`, `projectRevision`, `taskId`, `packageId`, `orderId`, `siteId` und `candidates`. Jeder aktuell geeignete Eintrag liefert ausschließlich `employeeId`, `userId`, `headRevision` und `headState`.
+
+| Stand | Bedeutung |
+| --- | --- |
+| `none` | Kein früherer Stand für diese Person und Buchung in der Niederlassung, Revision 0 |
+| `withdrawn` | Letzter Stand entzogen, mit seiner tatsächlichen Revision |
+| `current` | Letzter aktiver Stand entspricht allen aktuellen Bezügen |
+| `replacement-required` | Letzter aktiver Stand weicht ab, frühere Bezüge bleiben verborgen |
+
+Eine leere Kandidatenliste gibt niemanden frei. Auch nach einer erfolgreichen Vorschau ist die Auswahl einer einzelnen Person mit dem bestehenden POST erforderlich. Dabei entspricht `revision` dem gezeigten `headRevision`. Der Server prüft alle Voraussetzungen erneut. Bei veralteten Revisionen (409) muss die Disposition den Stand neu prüfen. Ein fehlender, privater oder abgesagter Termin sowie eine nicht verfügbare Aufgabe liefern keine Zuordnungsdaten.
+
 ## Zuweisen, ersetzen oder entziehen
 
 `POST /appointments/{appointmentId}/employees/{employeeId}` akzeptiert genau einen Befehl für eine Buchung und eine Person. Alle Kennungen sind UUIDs. Die Besetzung verweist auf die [Ressourcenbuchung](RESSOURCEN-V1.md) derselben Terminrevision. Die Projektakte bestätigt die Kette aus Aufgabe, Paket, Auftrag und Baustelle im angegebenen Stand.

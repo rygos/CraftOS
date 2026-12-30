@@ -23,8 +23,17 @@ public sealed record MobileOrderLabel(string Name, long Revision);
 public sealed record MobileOrderLabelsDetail(int SchemaVersion, long ProjectRevision, MobileOrderItem Assignment,
     MobileOrderLabel Customer, MobileOrderLabel Site);
 
+public sealed record DispatchSelection(long AllocationRevision, Guid CustomerId, Guid ProjectId,
+    long ProjectRevision, Guid TaskId);
+public sealed record DispatchCandidate(Guid EmployeeId, Guid UserId, long HeadRevision, string HeadState);
+public sealed record DispatchPreview(Guid AppointmentId, long AllocationRevision, Guid BranchId, Guid? TeamId,
+    Guid CustomerId, Guid ProjectId, long ProjectRevision, Guid TaskId, Guid PackageId, Guid OrderId, Guid SiteId,
+    DispatchCandidate[] Candidates);
+
 public interface IMobileOrders
 {
+    Task<DispatchPreview> Preview(Guid tenant, Guid company, Guid appointment, DispatchSelection selection,
+        CancellationToken ct);
     Task<MobileOrderList> List(Guid tenant, Guid company, Guid? after, CancellationToken ct);
     Task<MobileOrderDetail> Detail(Guid tenant, Guid company, Guid assignmentId, CancellationToken ct);
     Task<MobileOrderLabelsDetail> Labels(Guid tenant, Guid company, Guid assignmentId, CancellationToken ct);
@@ -70,6 +79,7 @@ public interface IMobileOrderSource
         Func<MobileTaskRelease[], Task<T>> read, CancellationToken ct);
     bool IsSession { get; }
     Task CheckSession(CancellationToken ct);
+    Task<Guid?> ResolveExactUser(Guid tenant, Guid company, Guid membership, CancellationToken ct);
     Task<bool> Active(Guid tenant, Guid company, Guid user, Guid membership, CancellationToken ct);
     Task<T> WithProject<T>(Guid tenant, Guid company, Guid customer, Guid project, bool assigning,
         Func<long, MobileTasks, Task<T>> action, CancellationToken ct);

@@ -48,6 +48,20 @@ public static class SchedulingEndpoints
             IMobileOrders service, CancellationToken ct) => service.Detail(tenantId, companyId, assignmentId, ct));
         mobile.MapGet("/{assignmentId:guid}/labels-v1", (Guid tenantId, Guid companyId, Guid assignmentId,
             IMobileOrders service, CancellationToken ct) => service.Labels(tenantId, companyId, assignmentId, ct));
+        mobile.MapGet("/appointments/{appointmentId:guid}/dispatch-preview-v1", async Task<IResult> (Guid tenantId, Guid companyId,
+            Guid appointmentId, long allocationRevision, Guid customerId, Guid projectId, long projectRevision,
+            Guid taskId, HttpRequest request, IMobileOrders service, CancellationToken ct) =>
+        {
+            var features = request.HttpContext.Features;
+            var query = FormattableString.Invariant($"?allocationRevision={allocationRevision}&customerId={customerId:D}&projectId={projectId:D}&projectRevision={projectRevision}&taskId={taskId:D}");
+            var path = $"/api/v1/tenants/{tenantId:D}/scheduling/companies/{companyId:D}/mobile-orders/appointments/{appointmentId:D}/dispatch-preview-v1";
+            if (request.Method != "GET" ||
+                features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestBodyDetectionFeature>()?.CanHaveBody is not false ||
+                features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestFeature>()?.RawTarget != path + query)
+                return Results.BadRequest();
+            return Results.Ok(await service.Preview(tenantId, companyId, appointmentId,
+                new(allocationRevision, customerId, projectId, projectRevision, taskId), ct));
+        });
         mobile.MapPost("/appointments/{appointmentId:guid}/employees/{employeeId:guid}", (Guid tenantId, Guid companyId,
             Guid appointmentId, Guid employeeId, ChangeMobileOrder input, IMobileOrders service, CancellationToken ct) =>
             service.Change(tenantId, companyId, appointmentId, employeeId, input, ct));

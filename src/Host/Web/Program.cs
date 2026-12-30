@@ -476,6 +476,7 @@ internal sealed class DatabaseReadiness(IServiceScopeFactory scopeFactory) : IHe
                     AND personnel.transfer_workplace_head_grants_ok()
                     AND scheduling.calendar_grants_ok()
                     AND scheduling.resources_grants_ok()
+                    AND pg_catalog.to_regclass('scheduling.mobile_dispatch_head') IS NOT NULL
                     AND scheduling.mobile_orders_grants_ok()
                     AND time_tracking.own_grants_ok()
                     AND time_tracking.allocation_grants_ok()

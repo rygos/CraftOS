@@ -12,6 +12,9 @@ internal sealed class MobileOrderSource(RequestActor actor, IActiveSession sessi
 
     public Task CheckSession(CancellationToken ct) => session.Check(ct);
 
+    public Task<Guid?> ResolveExactUser(Guid tenant, Guid company, Guid membership, CancellationToken ct) =>
+        binding.ResolveExactUser(tenant, company, membership, ct);
+
     public async Task<bool> Active(Guid tenant, Guid company, Guid user, Guid membership, CancellationToken ct) =>
         await binding.Matches(tenant, company, user, membership, ct) && await accounts.IsEnabled(actor.UserId, user, ct);
 
