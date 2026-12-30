@@ -554,9 +554,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                         and journal == tenancy_before and all(entry not in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
                 users = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors', 'IdentityAuditView', 'PersonalPrivacy', 'OfflineDevices', 'AdministrativeDisplayNames', 'PersonalSessionGenerations', 'PeriodTransferVoteProof']
-                        and users[:-1] == identity_before and all(entry not in first.stdout for entry in identity_before)
-                        and users[-1] in first.stdout, 'Identity preserves early committed generations and applies only the late transfer proof after TimeTracking')
+                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors', 'IdentityAuditView', 'PersonalPrivacy', 'OfflineDevices', 'AdministrativeDisplayNames', 'PersonalSessionGenerations', 'PeriodTransferVoteProof', 'PermissionVersionGuard']
+                        and users[:-2] == identity_before and all(entry not in first.stdout for entry in identity_before)
+                        and all(entry in first.stdout for entry in users[-2:]),
+                        'Identity preserves early generations and applies the proof and revision guard after TimeTracking')
                 require(sql("""SELECT count(*) FROM pg_class WHERE relnamespace = 'identity'::regnamespace
                             AND relname IN ('account','account_audit') AND relrowsecurity
                             AND relforcerowsecurity AND relowner = 'craftos_identity_owner'::regrole""").stdout.strip() == '2',
