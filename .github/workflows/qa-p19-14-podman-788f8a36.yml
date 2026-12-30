@@ -1,0 +1,95 @@
+# Review copy only. Sole addition permitted at .github/workflows/qa-p19-14-podman-788f8a36.yml
+# after independent approval of the exact activation tree and an unused one-run ref.
+name: qa-p19-14-podman-788f8a36
+
+on:
+  push:
+    branches: ['chore/p19-14-podman-788f8a36-411']
+
+permissions:
+  contents: read
+
+jobs:
+  podman:
+    if: >-
+      github.repository == 'rygos/CraftOS' &&
+      github.event.repository.visibility == 'public' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/chore/p19-14-podman-788f8a36-411' &&
+      github.run_number == '1' && github.run_attempt == '1' &&
+      toJSON(github.event.created) == 'false' && toJSON(github.event.deleted) == 'false' && toJSON(github.event.forced) == 'false' &&
+      github.event.before == '03274b1f1564605914e5ca017a33e8b4005deca9' &&
+      github.event.after == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 7
+          persist-credentials: false
+          set-safe-directory: false
+          clean: false
+      - name: Check the approved source and run the isolated Podman suite once
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_ACTIONS" == true && "$GITHUB_EVENT_NAME" == push ]]
+          [[ "$GITHUB_REPOSITORY" == rygos/CraftOS && "$GITHUB_REF" == refs/heads/chore/p19-14-podman-788f8a36-411 ]]
+          [[ "$GITHUB_RUN_NUMBER" == 1 && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 ]]
+          [[ "${ImageVersion:?Missing runner image version}" == 20261129.29.1 && "$HOME" == /home/runner ]]
+          export GIT_NO_REPLACE_OBJECTS=1
+          [[ $EUID -ne 0 && -d .git && ! -L .git && ! -e .git/info/grafts && ! -L .git/info/grafts ]]
+          [[ ! -e .git/objects/info/alternates && ! -L .git/objects/info/alternates ]]
+          replacements=$(/usr/bin/git --no-replace-objects for-each-ref --format='%(refname)' refs/replace/)
+          [[ -z "$replacements" ]]
+          [[ "$(/usr/bin/git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(/usr/bin/git show -s --format=%P HEAD)" == 03274b1f1564605914e5ca017a33e8b4005deca9 ]]
+          [[ "$(/usr/bin/git rev-parse 'HEAD~1^{tree}')" == 33203e0f9e230a88f72b38e28612aad4c7ef8984 ]]
+          [[ "$(/usr/bin/git show -s --format=%P HEAD^)" == 788f8a36c00bb31c2a069efa2625f4e5e56d0f76 ]]
+          [[ "$(/usr/bin/git rev-parse 'HEAD~2^{tree}')" == dfeb192f98567910cf3d2b37fe0ab8e9095e09ab ]]
+          workflow=.github/workflows/qa-p19-14-podman-788f8a36.yml
+          template=tests/integration/installer_release_podman.yml.in
+          [[ "$(/usr/bin/git ls-tree --format='%(objectmode)' HEAD -- "$workflow")" == 100644 ]]
+          [[ "$(/usr/bin/git ls-tree --format='%(objectmode)' HEAD -- install.sh)" == 100755 && -x install.sh ]]
+          /usr/bin/git show "HEAD^:$template" |
+            /usr/bin/sed 's/@QA[_]HEAD@/03274b1f1564605914e5ca017a33e8b4005deca9/g;s/@QA[_]TREE@/33203e0f9e230a88f72b38e28612aad4c7ef8984/g' |
+            /usr/bin/cmp - "$workflow"
+          /usr/bin/bash -n install.sh
+          changed=$(/usr/bin/git diff --no-renames --name-status HEAD^ HEAD)
+          [[ "$changed" == $'A\t.github/workflows/qa-p19-14-podman-788f8a36.yml' ]]
+          state=$(/usr/bin/git --no-optional-locks status --porcelain --ignored --untracked-files=all)
+          [[ -z "$state" ]]
+          /usr/bin/sha256sum --strict --check - <<'PINS'
+          99c952ec893e59d1026e2c76785b755c4244aeea9066a3f71d3fc9c7c1fe83c4  tests/integration/installer_release_hosted.py
+          4c7035fdcafdb0d6a57d94df70d511b62e00380bf00cf9a5fbb11baa88ab72a1  tests/integration/installer_release_native.py
+          693c3d8ed7951bc58ca46374eedbd694e76ff7987b06c8016242b6ee3bc37168  tests/integration/test_installer_release_hosted.py
+          bc5eff036d93998a56c673039abcc88f9353fbd8b16c74be66b6a2e5a67af739  tools/installer_verifier.py
+          54b3dde5ff7dc04bffb3e30d2a07271f2469b27e800302f2996810b34aef1ad5  tests/project/test_installer_verifier.py
+          PINS
+          function hosted_python() {
+            /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$HOME" \
+            GITHUB_RUN_NUMBER="$GITHUB_RUN_NUMBER" GITHUB_ACTIONS="$GITHUB_ACTIONS" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" \
+            GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_REF="$GITHUB_REF" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
+            RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" RUNNER_OS="$RUNNER_OS" RUNNER_ARCH="$RUNNER_ARCH" \
+            ImageVersion="${ImageVersion:?}" /usr/bin/python3 -I -B "$@"
+          }
+          # Exact 60 ordered CLI outcomes, both archive measurements and cleanup.
+          # pipefail also requires successful exit from the authenticated native runner.
+          receipt=$(hosted_python tests/integration/installer_release_hosted.py | /usr/bin/sha256sum)
+          [[ "$receipt" == 'aa736d30f6fa45dfdb702f3ceff5141ad1e6f7913006d89596ffc55215758936  -' ]]
+          hosted_python - <<'POST'
+          import sys
+          sys.path.insert(0, "tests/integration")
+          import installer_release_hosted as h
+          h.check_context()
+          h.check_checkout()
+          h.check_identity()
+          h.check_tools()
+          h.check_packages()
+          h.check_engine()
+          h.check_checkout()
+          print("PASS", h.SOURCE, h.TREE, h.EXPECTED["ImageVersion"], "Podman 4.9.3 linux/amd64 rootless")
+          print("60 unchanged cases (8 accepted, 52 rejected), 57 observed exits, 3 no-start, cleanup and empty inventory")
+          POST
+          printf 'Receipt SHA-256 %s\n' "${receipt%% *}"
