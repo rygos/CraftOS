@@ -16,13 +16,21 @@ internal static class AccountScope
             if (holdAccountStatus)
                 await db.Database.ExecuteSqlAsync(
                     $"SELECT pg_advisory_xact_lock_shared(hashtext('craftos.account_status'), hashtext({actor.UserId.ToString("N")}))", ct);
-            var account = await db.LockAccount(actor.UserId, ct);
-            var now = DateTime.UtcNow;
-            if (!await db.Set<AccessGrant>().AnyAsync(g => g.Id == actor.AccessId && g.UserId == account.Id
-                && g.TenantId == null && g.Digest == actor.AccessDigest && g.RevokedAt == null && g.ExpiresAt > now
-                && g.AbsoluteEnd > now, ct)) throw new AccountException(AccountError.Unauthorized);
-            return await action(account);
+            return await action(await db.LockSession(actor, ct));
         }, ct);
+    }
+
+    // Use inside the actor's existing Identity transaction, including a tenant-locked edit.
+    internal static async Task<UserAccount> LockSession(this IdentityDbContext db, ILoginActor actor, CancellationToken ct)
+    {
+        if (actor.Kind != AccessKind.Session || db.Database.CurrentTransaction is null)
+            throw new AccountException(AccountError.Forbidden);
+        var account = await db.LockAccount(actor.UserId, ct);
+        var now = DateTime.UtcNow;
+        if (!await db.Set<AccessGrant>().AnyAsync(g => g.Id == actor.AccessId && g.UserId == account.Id
+            && g.TenantId == null && g.Digest == actor.AccessDigest && g.RevokedAt == null && g.ExpiresAt > now
+            && g.AbsoluteEnd > now, ct)) throw new AccountException(AccountError.Unauthorized);
+        return account;
     }
 
     internal static Task<T> Run<T>(this IdentityDbContext db, Guid actorId, bool manage,

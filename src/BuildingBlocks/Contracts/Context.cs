@@ -22,7 +22,14 @@ public sealed class ModuleActor(Guid tenantId, Guid userId, Guid membershipId, b
     public Guid MembershipId { get; } = membershipId;
     public bool Owner => owner;
     public IReadOnlyList<ModuleCompany> Companies { get; } = companies ?? [];
-    public bool Can(string permission) => owner || permissions.Contains(permission);
+    // These four decisions require live personal evidence. Neither ownership
+    // nor a generic module permission snapshot can authorize them.
+    public bool Can(string permission) => permission switch
+    {
+        "timetracking.transfer.payroll.original.vote" or "timetracking.transfer.payroll.new.vote" or
+        "timetracking.transfer.projects.original.vote" or "timetracking.transfer.projects.new.vote" => false,
+        _ => owner || permissions.Contains(permission)
+    };
 }
 
 // The host keeps the verified membership stable for the duration of the callback.
