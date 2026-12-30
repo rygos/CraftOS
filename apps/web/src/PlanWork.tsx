@@ -12,7 +12,8 @@ import './resources.css';
 
 type Props = Omit<ResourceContext, 'access'> & Omit<StockControls, 'file'> & {
   initialBranch?: string;
-  back: () => void; booked: (entry: CalendarEntry, slot: WorkWindow) => void; reload: () => void;
+  back: () => void; booked: (entry: CalendarEntry, slot: WorkWindow, work: WorkRequest, requestId: string) => void;
+  reload: () => void;
 };
 
 type Preview = Suggestions & { work: WorkRequest; selected?: Proposal; requestId: string };
@@ -75,7 +76,7 @@ export function PlanWork({ company, page, initialBranch = '', back, booked, run,
       const row = await api<CalendarEntry>(source + '/book', 'POST', {
         title, work: view.work, window, requestId: view.requestId
       });
-      booked(row, window);
+      booked(row, window, view.work, view.requestId);
     }, 'Buchung geprüft.', undefined, {
       activity: 'Einsatz wird gebucht …',
       conflict: 'Bedingungen geändert. Bitte prüfen Sie die Zeitfenster erneut.',

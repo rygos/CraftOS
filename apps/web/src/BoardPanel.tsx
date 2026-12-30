@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { CalendarRange, Check, CheckCircle2, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { ActionButton, EmptyState, Panel, Tag } from './design';
 import type { StockControls } from './stock';
@@ -9,19 +9,44 @@ import { boardUrl, inRange, neighboring, planningBranch, planningWindow, scales,
 import { BoardGrid } from './BoardGrid';
 import { MoveEditor } from './MoveEditor';
 import { RoutePreviewPanel } from './RoutePreviewPanel';
-import { capacityPath, type ResourcePage } from './resources';
+import { BookedDispatch, type BookingSession } from './BookedDispatch';
+import type { BoardSession } from './boardSession';
+import { capacityPath, type ResourcePage, type WorkRequest } from './resources';
 import { PlanWork } from './PlanWork';
 import './board.css';
 
-type Props = StockControls & { access: BoardAccess; first?: BoardPage };
+type Props = StockControls & { access: BoardAccess; first?: BoardPage; dispatch?: BoardSession };
 type View = { kind: 'overview' } | { kind: 'route' } | { kind: 'move'; slot: BoardSlot; target: Target }
-  | { kind: 'plan'; capacity: ResourcePage; initialBranch: string }
-  | { kind: 'booked' | 'saved' | 'conflict'; entry: CalendarEntry };
+  | { kind: 'plan'; capacity: ResourcePage; initialBranch: string; exit: AbortController;
+      forBooking?: (endUtc: string) => BookingSession }
+  | { kind: 'booked'; entry: CalendarEntry; work: WorkRequest; session?: BookingSession }
+  | { kind: 'saved' | 'conflict'; entry: CalendarEntry };
 const today = () => dayInBerlin(new Date());
 const readHints = { activity: 'Plantafel wird geladen …', conflict: 'Bitte laden Sie den Stand erneut.',
   interrupted: 'Verbindung unterbrochen. Versuchen Sie es erneut.' };
 
-export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
+// End the entire protected view with its personal lease, including the booking
+// result. A later, independently authenticated board starts with an empty view.
+export function BoardPanel(props: Props) {
+  const { dispatch } = props;
+  const [ended, setEnded] = useState(false);
+  useLayoutEffect(() => {
+    if (!dispatch) return;
+    const close = () => setEnded(true);
+    dispatch.signal.addEventListener('abort', close, { once: true });
+    const timer = window.setTimeout(close, Math.max(0, dispatch.deadline - Date.now()));
+    return () => {
+      dispatch.signal.removeEventListener('abort', close);
+      window.clearTimeout(timer);
+    };
+  }, [dispatch]);
+  if (dispatch && (ended || !dispatch.current())) return <EmptyState>Bitte öffnen Sie die Plantafel erneut.</EmptyState>;
+  return <BoardContent {...props} />;
+}
+
+function BoardContent({ access, first, api, busy, run, clear, dispatch }: Props) {
+  const booking = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => booking.current?.abort(), []);
   const [company, setCompany] = useState(first ? access.companies[0].id : '');
   const [page, setPage] = useState(first);
   const [view, setView] = useState<View>({ kind: 'overview' });
@@ -32,12 +57,21 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
   const [term, setTerm] = useState('');
   const name = access.companies.find(c => c.id === company)?.name ?? '';
 
+  const [uncertain, setUncertain] = useState(false);
+  useLayoutEffect(() => {
+    setUncertain(dispatch?.displayCompany(company) ?? false);
+  }, [dispatch, company]);
+  const warning = uncertain && dispatch?.current() &&
+    <p role="alert">Änderung möglicherweise gespeichert. Vor erneutem Versuch den aktuellen Stand prüfen.</p>;
+
   function load(value: string, next = scale, id = company, keepDraft = false) {
     if (busy || !inRange(value)) return;
+    booking.current?.abort();
     void run(async () => {
       const current = await api<BoardPage>(boardUrl(id, value, next));
       if (company !== id || view.kind !== 'overview') { setTerm(''); setBranch(''); }
       else if (branch && branch !== 'all' && !current.branches.some(b => b.id === branch)) setBranch('');
+      if (company !== id) setUncertain(false);
       setCompany(id);
       setPage(current);
       setDay(value);
@@ -59,7 +93,13 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
       if (!Array.isArray(capacity.qualificationTypes)) throw 403;
       const current = capacity.window;
       if (current?.day !== window.day || current.at !== window.at || current.minutes !== window.minutes) throw 409;
-      setView({ kind: 'plan', capacity, initialBranch: planningBranch(branch, page.branches, capacity.branches) });
+      booking.current?.abort();
+      const exit = booking.current = new AbortController();
+      // Capture the company and generation before PlanWork opens. Never rebind a late booking.
+      const forBooking = dispatch?.current()
+        ? (endUtc: string) => dispatch.bind(company, endUtc, exit.signal) : undefined;
+      setView({ kind: 'plan', capacity, exit, forBooking,
+        initialBranch: planningBranch(branch, page.branches, capacity.branches) });
     }, 'Ressourcen geladen.', undefined, { ...readHints, activity: 'Ressourcen werden geladen …' });
   }
 
@@ -97,8 +137,16 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
 
   if (view.kind === 'plan') return canPlan ? <PlanWork initialBranch={view.initialBranch}
     company={{ id: company, name }} page={view.capacity}
-    api={api} busy={busy} run={run} clear={clear} back={() => { clear(); setView({ kind: 'overview' }); }}
-    booked={entry => setView({ kind: 'booked', entry })} reload={() => load(day)} /> :
+    api={api} busy={busy} run={run} clear={clear}
+    back={() => { view.exit.abort(); clear(); setView({ kind: 'overview' }); }}
+    booked={(entry, slot, work, requestId) => {
+      if (view.exit.signal.aborted || booking.current !== view.exit) return;
+      const session = entry.seriesId === requestId && entry.plan?.zone === 'Europe/Berlin' &&
+        entry.plan.day === slot.day &&
+        entry.plan.at === slot.at && entry.plan.minutes === slot.minutes &&
+        view.capacity.branches.some(b => b.id === work.branchId) ? view.forBooking?.(entry.endUtc) : undefined;
+      setView({ kind: 'booked', entry, work, session });
+    }} reload={() => load(day)} /> :
     <EmptyState>Die Einsatzplanung steht nicht mehr zur Verfügung.</EmptyState>;
 
   if (view.kind === 'route') return <RoutePreviewPanel company={company} name={name} day={day}
@@ -126,6 +174,16 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
         {row.receipt && <span>{deliveries[row.receipt.status]}</span>}
         {row.plan?.status === 'cancelled' && <p>Der Termin ist abgesagt und belegt keine Zeit mehr.</p>}
       </div>
+      {warning}
+      {view.kind === 'booked' && canPlan && dispatch && view.session &&
+        <BookedDispatch busy={busy} session={view.session}
+          unconfirmed={() => {
+            dispatch.remember(company);
+            if (dispatch.current()) setUncertain(true);
+          }} context={{
+          actorId: dispatch.actorId, tenantId: dispatch.tenantId, owner: dispatch.owner,
+          companyId: company, access, rights: dispatch.rights, page, outcome: view
+        }} />}
       <div className="org-actions"><ActionButton disabled={busy} onClick={() => load(validDay)}>Zur Plantafel</ActionButton></div>
     </Panel>;
   }
@@ -144,6 +202,7 @@ export function BoardPanel({ access, first, api, busy, run, clear }: Props) {
           {scale === mode && <Check size={16} aria-hidden="true" />}{scales[mode]}
         </ActionButton>)}
     </div>}>
+    {warning}
     <div className="record-tools">
       <div className="org-actions">
         <ActionButton disabled={busy || !inRange(prev)} onClick={() => load(prev)}>
