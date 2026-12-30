@@ -46,7 +46,7 @@ export function DocumentUpload({ folder, team, busy, run, api, saved, cancel }: 
 
 type Editor = Props & { row: DocumentEntry; open: (folder: Folder) => void; members: string[] };
 type ProjectReader = Pick<CatalogControls, 'run' | 'busy' | 'file'> & {
-  row: DocumentEntry; project: string; back: () => void;
+  row: DocumentEntry; project: string; signal: AbortSignal; back: () => void;
 };
 
 export function DocumentView(props: Editor | ProjectReader) {
@@ -71,7 +71,9 @@ export function DocumentView(props: Editor | ProjectReader) {
   }
   function download() {
     void run(async () => {
-      saveFile(await file(base + '/versions/' + row.file.id + '/content'), row.file.fileName);
+      const content = await file(base + '/versions/' + row.file.id + '/content');
+      if ('project' in props) props.signal.throwIfAborted();
+      saveFile(content, row.file.fileName);
     }, 'Download gestartet.');
   }
   return <div className="work-pair">
