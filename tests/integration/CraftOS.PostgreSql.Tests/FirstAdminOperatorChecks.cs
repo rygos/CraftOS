@@ -310,7 +310,7 @@ public sealed partial class ReferenceMigrationTests
             await time.Database.MigrateAsync("20261223210500_PeriodTransferProofReferences", ct);
             Assert.Equal(time.Database.GetMigrations().ToArray(), (await time.Database.GetAppliedMigrationsAsync(ct)).ToArray());
             await Exec(setup, "RESET ROLE; SET ROLE craftos_identity_owner", ct);
-            await identity.Database.MigrateAsync("20261223211000_PeriodTransferVoteProof", ct);
+            await identity.Database.MigrateAsync("20261230132000_PermissionVersionGuard", ct);
             Assert.Equal(identity.Database.GetMigrations().ToArray(), (await identity.Database.GetAppliedMigrationsAsync(ct)).ToArray());
             await Exec(setup, "RESET ROLE", ct);
         }

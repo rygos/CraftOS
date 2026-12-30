@@ -64,7 +64,7 @@ internal static class IdentityGenerationChecks
         Require((await signin.Authenticate(old.Access, ct))?.AccessId == old.SessionId, "actual legacy activation and personal auth before schema");
         await Role("RESET ROLE; SET ROLE craftos_identity_owner");
         await db.Database.MigrateAsync("20261223161000_PersonalSessionGenerations", ct);
-        Assert.Equal(new[] { "20261223211000_PeriodTransferVoteProof" },
+        Assert.Equal(new[] { "20261223211000_PeriodTransferVoteProof", "20261230132000_PermissionVersionGuard" },
             (await db.Database.GetPendingMigrationsAsync(ct)).ToArray());
         Require(!db.Database.HasPendingModelChanges(), "SQL-only generation migration leaves EF model consistent");
         Require(await Bool("SELECT identity.personal_session_generation_grants_ok()"), "actual generation readiness contract");

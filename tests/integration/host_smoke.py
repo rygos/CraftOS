@@ -554,9 +554,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                         and journal == tenancy_before and all(entry not in first.stdout for entry in journal),
                         'Tenancy migration has its own idempotent journal')
                 users = sql('SELECT "MigrationId" FROM identity.__ef_migrations_history ORDER BY "MigrationId"').stdout.splitlines()
-                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors', 'IdentityAuditView', 'PersonalPrivacy', 'OfflineDevices', 'AdministrativeDisplayNames', 'PersonalSessionGenerations', 'PeriodTransferVoteProof']
-                        and users[:-1] == identity_before and all(entry not in first.stdout for entry in identity_before)
-                        and users[-1] in first.stdout, 'Identity preserves early committed generations and applies only the late transfer proof after TimeTracking')
+                require([entry.split('_', 1)[1] for entry in users] == ['InitialIdentity', 'LoginAccess', 'PermissionPolicies', 'LoginFactors', 'IdentityAuditView', 'PersonalPrivacy', 'OfflineDevices', 'AdministrativeDisplayNames', 'PersonalSessionGenerations', 'PeriodTransferVoteProof', 'PermissionVersionGuard']
+                        and users[:-2] == identity_before and all(entry not in first.stdout for entry in identity_before)
+                        and all(entry in first.stdout for entry in users[-2:]),
+                        'Identity preserves early generations and applies the proof and revision guard after TimeTracking')
                 require(sql("""SELECT count(*) FROM pg_class WHERE relnamespace = 'identity'::regnamespace
                             AND relname IN ('account','account_audit') AND relrowsecurity
                             AND relforcerowsecurity AND relowner = 'craftos_identity_owner'::regrole""").stdout.strip() == '2',
@@ -664,6 +665,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 sql('ALTER TABLE billing.issued_invoice NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness detects unprotected invoice originals')
                 sql('ALTER TABLE billing.issued_invoice FORCE ROW LEVEL SECURITY')
+                from permission_guard_smoke import verify_permission_guard, verify_permission_readiness
+                verify_permission_guard(sql, require)
+                verify_permission_readiness(sql, lambda: get(base + '/health/ready')[0], require)
                 sql('ALTER TABLE identity.account NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness detects missing account row security')
                 sql('ALTER TABLE identity.account FORCE ROW LEVEL SECURITY')
