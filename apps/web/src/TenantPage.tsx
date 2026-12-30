@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useRef, useState, type FormEvent } from 'react';
+import { Fragment, lazy, Suspense, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Feedback } from './design';
 import { AccessPage } from './AccessPage';
@@ -12,6 +12,7 @@ import type { WarehouseIndex, WarehouseStart, WarehouseView } from './warehouses
 import type { TimePage } from './ownTimes';
 import type { StaffAccess, StaffPage } from './staff';
 import type { CalendarAccess, CalendarPage } from './calendar';
+import { BoardSessions, type BoardSession } from './boardSession';
 import type { BoardAccess, BoardPage } from './board';
 import type { ResourceAccess, ResourcePage } from './resources';
 import type { StockAccess, StockErrors, StockPage } from './stock';
@@ -60,7 +61,7 @@ type Place =
   | { id: 'ownTimes'; Panel: typeof import('./OwnTimePanel').OwnTimePanel; companies: CompanyMatches; first?: TimePage }
   | { id: 'staff'; Panel: typeof import('./StaffPanel').StaffPanel; access: StaffAccess; first?: StaffPage }
   | { id: 'calendar'; Panel: typeof import('./CalendarPanel').CalendarPanel; access: CalendarAccess; first?: CalendarPage }
-  | { id: 'board'; Panel: typeof import('./BoardPanel').BoardPanel; access: BoardAccess; first?: BoardPage }
+  | { id: 'board'; Panel: typeof import('./BoardPanel').BoardPanel; access: BoardAccess; first?: BoardPage; dispatch?: BoardSession }
   | { id: 'resources'; Panel: typeof import('./ResourcePanel').ResourcePanel; access: ResourceAccess; first?: ResourcePage }
   | { id: 'stock'; Panel: typeof import('./StockPanel').StockPanel; access: StockAccess; first?: StockPage }
   | { id: 'purchases'; Panel: typeof import('./PurchasesPanel').PurchasesPanel; access: PurchaseAccess; first?: Board }
@@ -83,6 +84,8 @@ const messages: Record<number, string> = {
 
 export function TenantPage() {
   const access = useRef('');
+  const [board] = useState(() => new BoardSessions());
+  useLayoutEffect(() => () => board.invalidate(), [board]);
   const [session, setSession] = useState<Session>();
   const [accessRevision, setAccessRevision] = useState(0);
   const [account, setAccount] = useState<Account>();
@@ -104,6 +107,7 @@ export function TenantPage() {
   const setup = place.id === 'organization' ? place.setup : undefined;
 
   function clearSelection() {
+    board.invalidate();
     setPlace({ id: 'tenants' });
     setRights(undefined);
     setTenant(undefined);
@@ -132,12 +136,14 @@ export function TenantPage() {
   }
 
   function setLogin(current: Session) {
+    board.invalidate();
     access.current = current.access;
     setSession(current);
   }
 
   async function logout() {
     if (busy) return;
+    board.invalidate();
     if (!session) { disconnect(); return; }
     setBusy(true);
     let ended = false;
@@ -176,12 +182,12 @@ export function TenantPage() {
     return response.status === 204 ? undefined as T : response.json();
   }
 
-  async function requestData(path: string, method: string, body?: object, cancellation?: AbortSignal) {
+  async function requestData(path: string, method: string, body?: object, cancellation?: AbortSignal, bearer = access.current) {
     const timeout = AbortSignal.timeout(path.includes('/documents') || path.includes('/transfers/datanorm/') ? 65000 : 12000);
     const response = await fetch(`/api/v1${path}`, {
       method, redirect: 'error', credentials: path.startsWith('/auth/sso/') ? 'same-origin' : 'omit', cache: 'no-store',
       signal: cancellation ? AbortSignal.any([timeout, cancellation]) : timeout,
-      headers: { ...(access.current ? { Authorization: `Bearer ${access.current}` } : {}), 'Content-Type': 'application/json' },
+      headers: { ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}), 'Content-Type': 'application/json' },
       body: body && JSON.stringify(body)
     });
     if (!response.ok) throw response.status;
@@ -344,6 +350,7 @@ export function TenantPage() {
   }
 
   function show(view: Tenant) {
+    board.invalidate();
     setTenant(view);
     setChoices(current => {
       const choice = { id: view.id, name: view.name };
@@ -409,6 +416,7 @@ export function TenantPage() {
   }
 
   function signIn(mode: Mode, values: FormData) {
+    board.invalidate();
     void perform(async () => {
       const data = Object.fromEntries(values);
       if (mode === 'recover') {
@@ -424,6 +432,8 @@ export function TenantPage() {
 
   function connect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    board.invalidate();
+    setSession(undefined);
     access.current = String(new FormData(event.currentTarget).get('access')).trim();
     event.currentTarget.reset();
     refresh();
@@ -480,12 +490,14 @@ export function TenantPage() {
 
   function prepareUser() {
     if (busy || profileBusy || changingTheme || !profile?.canManageUsers) return;
+    board.invalidate();
     clear();
     setPlace({ id: 'profile', prepareUser: true });
   }
 
   function open(id: Destination, jump?: Jump) {
     if (busy || profileBusy) return;
+    board.invalidate();
     clear();
     if (id === 'tenants') { refresh(tenant?.id); return; }
     if (id === 'profile' || id === 'security' || id === 'portal') { setPlace({ id }); return; }
@@ -582,11 +594,18 @@ export function TenantPage() {
         break;
       case 'board':
         void perform(async () => {
-          const [{ BoardPanel }, access] = await Promise.all([
+          const current = session?.access === access.current ? session : undefined;
+          const dispatch = board.capture(current, tenant, account, profile?.account.id, rights, requestData, () => {
+            disconnect();
+            setError(messages[401]);
+          });
+          const [{ BoardPanel }, boardAccess] = await Promise.all([
             import('./BoardPanel'), scoped<BoardAccess>('/scheduling/access')]);
-          const first = access.companies.length === 1
-            ? await scoped<BoardPage>((await import('./board')).boardUrl(access.companies[0].id)) : undefined;
-          setPlace({ id, Panel: BoardPanel, access, first });
+          if (dispatch && !dispatch.current()) return;
+          const first = boardAccess.companies.length === 1
+            ? await scoped<BoardPage>((await import('./board')).boardUrl(boardAccess.companies[0].id)) : undefined;
+          if (dispatch && !dispatch.current()) return;
+          setPlace({ id, Panel: BoardPanel, access: boardAccess, first, dispatch });
         }, 'Plantafel geladen.');
         break;
       case 'resources':
@@ -748,7 +767,8 @@ export function TenantPage() {
       {place.id === 'ownTimes' && <place.Panel key={tenant.id} {...controls} companies={place.companies} first={place.first} />}
       {place.id === 'staff' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
       {place.id === 'calendar' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
-      {place.id === 'board' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
+      {place.id === 'board' && <place.Panel key={tenant.id + ':' + place.dispatch?.generation}
+        {...controls} access={place.access} first={place.first} dispatch={place.dispatch} />}
       {place.id === 'resources' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
       {place.id === 'stock' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first}
         showWarehouse={(company, warehouse) => open('warehouses', { area: 'warehouses', company, warehouse })} />}
