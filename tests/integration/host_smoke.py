@@ -665,6 +665,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 sql('ALTER TABLE billing.issued_invoice NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness detects unprotected invoice originals')
                 sql('ALTER TABLE billing.issued_invoice FORCE ROW LEVEL SECURITY')
+                from permission_guard_smoke import verify_permission_guard, verify_permission_readiness
+                verify_permission_guard(sql, require)
+                verify_permission_readiness(sql, lambda: get(base + '/health/ready')[0], require)
                 sql('ALTER TABLE identity.account NO FORCE ROW LEVEL SECURITY')
                 require(get(base + '/health/ready')[0] == 503, 'Readiness detects missing account row security')
                 sql('ALTER TABLE identity.account FORCE ROW LEVEL SECURITY')

@@ -104,6 +104,8 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
                             ('craftos_time_tracking_owner', 'time_tracking.period_transfer_vote_journal_grants_ok()')):
             require(query(name, f'SET ROLE {role}; SELECT {guard}').splitlines()[-1] == 't',
                     'Restored exact owner-scoped transfer metadata contract remains intact')
+        require(query(name, 'SET ROLE craftos_host_runtime; SELECT identity.permission_grants_ok()').splitlines()[-1] == 't',
+                'Restored permission revision policy and runtime ACL remain intact')
         for guard in ('time_tracking.period_transfer_vote_journal_structure_ok()',
                       'time_tracking.period_transfer_vote_journal_grants_ok()',
                       'identity.period_transfer_vote_proof_grants_ok()'):
