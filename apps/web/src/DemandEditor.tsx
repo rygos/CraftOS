@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Boxes, PackageSearch, Search } from 'lucide-react';
 import { extended, type Page } from './catalog';
 import { ActionButton, EmptyState, Panel } from './design';
+import { ContextHelp } from './ContextHelp';
 import { field } from './sales';
 import { decimal } from './prices';
 import { suppliersPath, type SupplierSummary, type SupplyItem } from './suppliers';
@@ -105,18 +106,27 @@ export function DemandEditor({ data, board, cancel, receive, name, company, api,
         if (source !== 'plan') submit(event.currentTarget);
       }}>
         <div className="crm-fields">
-          <label>Art des Bedarfs<select value={source} disabled={busy} onChange={event => {
-            const value = event.currentTarget.value;
-            if (value === 'stock' || value === 'plan' || value === 'project') {
-              clear(); setSource(value); setProjectId(''); setPlan(undefined); setPlanId('');
-            }
-          }}>
-            <option value="stock">Lager</option>
-            {projects && <option value="project">Projekt</option>}
-            {projects && board.access.rights.plans && <option value="plan">Aus Planung</option>}
-          </select></label>
+          <div className="context-help-field-heading">
+            <label>Art des Bedarfs<select value={source} disabled={busy} onChange={event => {
+              const value = event.currentTarget.value;
+              if (value === 'stock' || value === 'plan' || value === 'project') {
+                clear(); setSource(value); setProjectId(''); setPlan(undefined); setPlanId('');
+              }
+            }}>
+              <option value="stock">Lager</option>
+              {projects && <option value="project">Projekt</option>}
+              {projects && board.access.rights.plans && <option value="plan">Aus Planung</option>}
+            </select></label>
+            <ContextHelp topic="Art des Bedarfs" text={[
+              'Lager: Geben Sie Lagerkürzel, Menge und Einheit ein.',
+              projects && 'Projekt: Wählen Sie ein offenes Projekt und geben Sie Menge und Einheit ein.',
+              projects && board.access.rights.plans &&
+                'Aus Planung: Wählen Sie eine verfügbare Planposition im Projekt und bestätigen Sie die vorgegebene Menge.',
+              'Ein Bedarf ändert keinen Bestand, löst keine Bestellung aus und gibt keinen Versand frei.'
+            ].filter(Boolean).join(' ')} />
+          </div>
           {source === 'stock' ? <label>Lagerkürzel<input name="warehouse" required readOnly={busy} maxLength={48}
-            pattern="[A-Za-z0-9][A-Za-z0-9._\\/\\-]*" title="Kürzel wie HH-01, ohne Leerzeichen" /></label>
+            pattern="[A-Za-z0-9][A-Za-z0-9._\/\-]{0,47}" title="Kürzel wie HH-01, ohne Leerzeichen" /></label>
             : <label>Projekt<select value={projectId} disabled={busy} required onChange={event => chooseProject(event.currentTarget.value)}>
               <option value="">Projekt wählen…</option>
               {projects?.items.map(p => <option value={p.projectId} key={p.projectId}>{p.number} · {p.name}</option>)}
@@ -149,8 +159,11 @@ export function DemandEditor({ data, board, cancel, receive, name, company, api,
             <label>Einheit<input readOnly={busy} name="unit" maxLength={16} required list="purchase-units" /></label>
             <datalist id="purchase-units">{['STK', 'M', 'M²', 'KG', 'L'].map(unit => <option key={unit}>{unit}</option>)}</datalist>
           </>}
-          <label>Einzelpreis netto in EUR<input readOnly={busy} name="price" inputMode="decimal" required
-            pattern="[0-9]{1,12}([,.][0-9]{1,2})?" /></label>
+          <div className="context-help-field-heading">
+            <label>Einzelpreis netto in EUR<input readOnly={busy} name="price" inputMode="decimal" required
+              pattern="[0-9]{1,12}([,.][0-9]{1,2})?" /></label>
+            <ContextHelp topic="Einzelpreis netto in EUR" text="Geben Sie den Nettopreis pro Einheit vor Abzug eines Rahmenrabatts ein." />
+          </div>
           <label>Benötigt bis<input name="needed" type="date" readOnly={busy} min="1900-01-01" max="9998-12-31" required /></label>
         </div>
         {material && <div className="purchase-release" key={material.id}>
