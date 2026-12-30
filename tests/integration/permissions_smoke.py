@@ -8,14 +8,15 @@ from uuid import uuid4
 import json
 
 
-def verify_permissions(base, call, sql, require):
+def verify_permissions(base, call, sql, require, hold_tenant_writes, wait_for_queued):
     person = call('a', collection='users', method='POST', expected=201,
                   body={'handle': 'planung.test', 'displayName': 'Planung'})
     uid = person['id']
     code = call('a', '/' + uid + '/activation', collection='users', method='POST')['code']
     login = {'handle': person['handle'], 'password': token_urlsafe(27), 'device': 'Planung'}
-    access = call(None, '/activate', collection='auth', method='POST',
-                  body={'code': code, 'password': login['password'], 'device': login['device']})['access']
+    personal = call(None, '/activate', collection='auth', method='POST',
+                  body={'code': code, 'password': login['password'], 'device': login['device']})
+    access = personal['access']
     tenant = call('a', method='POST', expected=201, body={'requestId': str(uuid4()), 'name': 'Projektteam'})
     path = '/' + tenant['id']
     other = call('b')['userId']
@@ -137,4 +138,7 @@ def verify_permissions(base, call, sql, require):
     require(from_network('127.0.0.2', 'users/me') == 200 and
             sql("SELECT count(*) FROM identity.network_audit").stdout.strip() == '3',
             'An authorized administrator can restore network admission with an audit trail')
-    return code, access, login['password']
+    from transfer_vote_permissions_smoke import verify_transfer_permissions
+    token = verify_transfer_permissions(call, sql, require, hold_tenant_writes, wait_for_queued, personal,
+                                        uid, other, assignments + other, bindings[other])
+    return code, access, login['password'], token

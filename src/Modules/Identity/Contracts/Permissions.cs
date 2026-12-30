@@ -26,6 +26,10 @@ public static class PermissionNames
     public const string SubmitOwnPeriod = "timetracking.self.submit";
     public const string ReadPeriods = "timetracking.periods.read";
     public const string DecidePeriods = "timetracking.periods.decide";
+    public const string VotePayrollOriginal = "timetracking.transfer.payroll.original.vote";
+    public const string VotePayrollNew = "timetracking.transfer.payroll.new.vote";
+    public const string VoteProjectsOriginal = "timetracking.transfer.projects.original.vote";
+    public const string VoteProjectsNew = "timetracking.transfer.projects.new.vote";
     public const string ReceivePayrollPeriods = "payroll.periods.receive";
     public const string ReceiveProjectPeriods = "projects.periods.receive";
     public const string ReadCompanyCalendar = "scheduling.company.read";
@@ -195,7 +199,10 @@ public static class PermissionNames
     public const string ReadAssets = "assets.components.read";
     public const string EditAssets = "assets.components.edit";
 
-    public static bool Known(string? value) => value is RenameTenant or EditGroups
+    public static bool DirectTransferVote(string? value) => value is
+        VotePayrollOriginal or VotePayrollNew or VoteProjectsOriginal or VoteProjectsNew;
+
+    public static bool Known(string? value) => DirectTransferVote(value) || value is RenameTenant or EditGroups
         or ReadStaff or EditStaff or LinkStaffAccounts or ReadAbsences or EditAbsences
         or ReadWorkModels or EditWorkModels or EvaluateOwnDay
         or ReadWorkWarnings or AcknowledgeWorkWarnings

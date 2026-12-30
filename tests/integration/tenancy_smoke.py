@@ -190,7 +190,7 @@ def verify_tenancy(base, directory, sql, require, hold_tenant_writes):
     from fields_smoke import verify_fields
     verify_fields(call, sql, require)
     from permissions_smoke import verify_permissions
-    checked += verify_permissions(base, call, sql, require)
+    checked += verify_permissions(base, call, sql, require, hold_tenant_writes, wait_for_queued)
     from factors_smoke import verify_factors
     checked += verify_factors(call, sql, require)
     from audit_smoke import verify_audit
