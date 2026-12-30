@@ -15,6 +15,37 @@ Die [private Ablage](SELF-HOSTING-STAGING.md) und ihr
 eine externe Bestandskarte samt Sicherungskopie. Es nimmt keine Signaturprüfung
 vor. `verify-release` öffnet weder Bestandskarte noch Sicherung.
 
+## Getrennter Prüfcontainer für den synthetischen Entwurf
+
+Für [#411](https://github.com/rygos/CraftOS/issues/411) ist die getrennte
+Vorabbereitstellung gewählt. Der [Identitätsvergleich](../../tools/installer_verifier.py)
+läuft ausschließlich im Entwicklungsprüfstand. Er ist noch nicht an
+`install.sh` angeschlossen. Auf dem Zielhost entsteht keine Python-Abhängigkeit.
+
+Der Betreiber legt die Prüferidentität vor Erhalt des Pakets fest und
+bezieht die aktuellen Sollwerte für den Vorgang unabhängig von der Lieferung.
+Dazu gehören lokale Engine, SHA-256 von
+Startskript, Prüferquelle, Laufzeitschicht, OCI-Konfiguration, einzelnem
+Plattformmanifest und Herkunftsbeleg sowie die sieben Argumente des Prüfers.
+Die Konfigurations-ID ist das erste dieser Argumente. Der Herkunftsbeleg
+bindet die geprüften Komponenten an die Prüfsumme des getrennten Baunachweises.
+Keinen Sollwert aus dem Paket oder dem beobachteten Iststand ableiten.
+
+Das synthetische Profil vergleicht kanonische JSON-Bytes für Linux/amd64,
+eine undurchsichtige unkomprimierte Testschicht und eine exakt rekonstruierte
+USTAR-Schicht für `/opt/craftos/verify.py`. Die Testschicht und der Baunachweis
+dürfen je höchstens 1 MiB umfassen. Die normalisierte Beobachtung vor dem
+Start muss zu den effektiven lokalen Identitäten, Schutzvorgaben und allen
+Argumenten passen. Die [Tests](../../tests/project/test_installer_verifier.py)
+verwenden ausschließlich synthetische Beobachtungen.
+
+Der Vergleich führt nichts aus. Er belegt weder die Herkunft des Nachweises
+noch die tatsächliche Engine-Konfiguration, die Laufzeitpakete oder die
+Aktualität des externen Kontrollstands. Er ersetzt keine der nachfolgenden
+Prüfungen. Vor einem Einsatz fehlen eine unabhängig geprüfte Erhebung am
+konkreten lokalen Image und am erzeugten Container, der sichere Übergang
+zum Start sowie Widerruf, Ersatz und die Betriebsnachweise.
+
 ## Was unabhängig vorliegen muss
 
 1. Separat geprüfte [install.sh](../../install.sh), vertrauenswürdige lokale
@@ -265,8 +296,8 @@ Das dort kurzzeitig erzeugte Testimage darf nicht für den Betrieb verwendet wer
    Startskript außerhalb der Paketlieferung verankern. Erneuerung und
    Widerruf des Prüfers selbst sowie Offline-Wiederbereitstellung auf
    einem leeren Ersatzsystem testen.
-2. Alternativ ein separat verwahrtes und verifiziertes schreibgeschütztes
-   Prüfmedium mit eigener Laufzeit und Prüfer verwenden. Die Lieferung
+2. Als zurückgestellte Alternative ein separat verwahrtes und verifiziertes
+   schreibgeschütztes Prüfmedium mit eigener Laufzeit und Prüfer verwenden. Die Lieferung
    nur lesend zuführen. Die Übergabe des Ergebnisses an die Installation
    an genau dieselben Bytes und den aktuellen Prüfstand binden. Auch hier
    bleiben Aktualisierung und Widerruf des Prüfmediums erforderlich.
