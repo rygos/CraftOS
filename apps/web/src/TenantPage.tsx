@@ -740,7 +740,7 @@ export function TenantPage() {
     {(id === 'tenants' || id === 'dashboard') && tenant?.canManage &&
       <TenantOnboardingInvitation tenant={tenant} justCreated={id === 'tenants' && newTenantPrompt === tenant.id}
         busy={busy} start={() => open('wizard')} later={() => setNewTenantPrompt(undefined)} />}
-    {id === 'tenants' && <TenantAdministration account={account} displayName={profile.account.displayName}
+    {id === 'tenants' && <TenantAdministration personal={!!session} account={account} displayName={profile.account.displayName}
       tenant={tenant} revision={accessRevision} choices={choices} created={created} update={show}
       platformUsers={profile.canManageUsers} prepareUser={prepareUser}
       refresh={() => refresh(tenant?.id)} select={select} more={more} send={send} api={api} run={perform} busy={busy} />}

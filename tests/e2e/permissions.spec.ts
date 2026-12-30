@@ -51,7 +51,9 @@ test('delegates an action and withdraws it for an active account after migration
     await page.keyboard.press('Escape');
     await expect(roleHelp).toBeFocused();
     await expect(roleHelp).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('[name^="timetracking.transfer."]')).toHaveCount(0);
     await button(page, 'Neue Rolle').click();
+    await expect(page.locator('[value^="timetracking.transfer."]')).toHaveCount(0);
     await page.getByLabel('Rollenname').fill('Koordination');
     await button(page, 'Hilfe: Rolle bearbeiten').click();
     await expect(page.getByLabel('Rollenname')).toHaveValue('Koordination');

@@ -11,7 +11,7 @@ import { choiceName, initials, type Account, type Choices, type Tenant } from '.
 type Controls = {
   run: (action: () => Promise<void>, success: string) => Promise<void>;
   api: ProtectedApi; send: ProtectedApi; busy: boolean; account: Account; tenant?: Tenant;
-  choices: Choices; revision: number; displayName: string;
+  choices: Choices; revision: number; personal: boolean; displayName: string;
   platformUsers: boolean; prepareUser: () => void;
   select: (id: string) => void; refresh: () => void; more: () => void;
   update: (view: Tenant) => void; created: (view: Tenant) => Promise<void>;
@@ -69,7 +69,7 @@ export function TenantAdministration(props: Controls) {
       </Panel>
     </div>
     {tenant && <div className="settings-access">
-      {tenant.canManage && <Permissions key={'rights:' + tenant.id + ':' + tenant.revision} api={send} run={run}
+      {tenant.canManage && <Permissions personal={props.personal} key={'rights:' + tenant.id + ':' + tenant.revision} api={send} run={run}
         busy={busy} tenantId={tenant.id} />}
       {tenant.canManage && <AuditPanel key={tenant.id} tenantId={tenant.id} api={send} run={run} busy={busy} />}
       <ApiTokens key={'tokens:' + tenant.id + ':' + props.revision} api={send} run={run} busy={busy} tenantId={tenant.id} />

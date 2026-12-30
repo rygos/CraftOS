@@ -101,6 +101,7 @@ test('direct account preparation keeps activation and selected tenant membership
 
     // Tenant ownership by an ordinary platform account does not grant global account administration.
     await connect(reader, 'b');
+    const readerId = await reader.getByTestId('account-id').innerText();
     await field(reader, 'Neuer Mandantenname').fill('Eigene Werkstatt ' + randomUUID().slice(0, 8));
     await button(reader, 'Mandant anlegen').click();
     await expect(reader.getByRole('status')).toHaveText('Mandant angelegt.');
@@ -111,5 +112,26 @@ test('direct account preparation keeps activation and selected tenant membership
     await button(page, 'Zur Mandantenverwaltung').click();
     const row = page.getByRole('listitem').filter({ has: page.getByText(userId, { exact: true }) });
     await expect(row.getByRole('button', { name: /^Entfernen:/ })).toBeVisible();
+
+    // Reuse the already established personal session. Only its own tenant has an editor.
+    await field(individual, 'Neuer Mandantenname').fill('Übergaben ' + randomUUID().slice(0, 8));
+    await button(individual, 'Mandant anlegen').click();
+    await expect(individual.getByRole('status')).toHaveText('Mandant angelegt.');
+    await field(individual, 'Konto-ID des neuen Mitglieds').fill(readerId);
+    await button(individual, 'Mitglied hinzufügen').click();
+    await button(individual, 'Rollen und Rechte').click();
+    const votes = individual.locator('select[name^="timetracking.transfer."]');
+    await expect(votes).toHaveCount(4);
+    await button(individual, 'Neue Rolle').click();
+    await expect(individual.locator('[value^="timetracking.transfer."]')).toHaveCount(0);
+    await button(individual, 'Abbrechen').click();
+    const payroll = individual.locator('select[name="timetracking.transfer.payroll.original.vote"]');
+    await expect(payroll).toHaveValue('inherit');
+    await payroll.selectOption('allow');
+    await button(individual, 'Rechte speichern').click();
+    await expect(individual.getByText('Aktuell wirksam · Lohnübergabe · bisherige Niederlassung abstimmen')).toBeVisible();
+    await payroll.selectOption('inherit');
+    await button(individual, 'Rechte speichern').click();
+    await expect(individual.getByText('Aktuell wirksam · Keine zusätzlichen Rechte')).toBeVisible();
   } finally { await reader.close(); await individual.close(); }
 });

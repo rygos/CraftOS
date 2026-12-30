@@ -14,6 +14,13 @@ type Member = { userId: string; membershipId: string; roleIds: string[]; allow: 
 type Matrix = { revision: number; roles: Role[]; members: Member[] };
 type Network = { revision: number; allow: string[]; deny: string[] };
 
+const transferVotes = [
+  { id: 'timetracking.transfer.payroll.original.vote', title: 'Lohnübergabe · bisherige Niederlassung abstimmen' },
+  { id: 'timetracking.transfer.payroll.new.vote', title: 'Lohnübergabe · neue Niederlassung abstimmen' },
+  { id: 'timetracking.transfer.projects.original.vote', title: 'Projektübergabe · bisherige Niederlassung abstimmen' },
+  { id: 'timetracking.transfer.projects.new.vote', title: 'Projektübergabe · neue Niederlassung abstimmen' }
+];
+
 export const actions = [
   { id: 'tenant.rename', title: 'Mandant umbenennen' },
   { id: 'groups.edit', title: 'Gruppen bearbeiten' },
@@ -68,6 +75,7 @@ export const actions = [
   { id: 'timetracking.corrections.decide', title: 'Über fremde Zeitkorrekturen entscheiden (Leserecht erforderlich)' },
   { id: 'timetracking.self.submit', title: 'Eigene Monatszeiten einreichen und Verlauf lesen' },
   { id: 'timetracking.periods.read', title: 'Monatsanträge der eigenen Niederlassung lesen' },
+  ...transferVotes,
   { id: 'timetracking.periods.decide', title: 'Über fremde Monatszeiten entscheiden (Leserecht erforderlich)' },
   { id: 'personnel.staff.read', title: 'Mitarbeiter und Einsatzbereiche lesen' },
   { id: 'personnel.staff.edit', title: 'Mitarbeiter anlegen, bearbeiten und deaktivieren' },
@@ -223,11 +231,13 @@ for (const action of actions) {
   groups.set(name, entries);
 }
 
-function PermissionFields({ children }: { children: (action: Permission) => ReactNode }) {
+function PermissionFields({ individual = false, children }: { individual?: boolean; children: (action: Permission) => ReactNode }) {
   const [filter, setFilter] = useState('');
   const query = filter.trim().toLocaleLowerCase('de');
   const matches = new Set<string>();
-  for (const [name, entries] of groups) {
+  const available = [...groups].map(([name, entries]) =>
+    [name, individual ? entries : entries.filter(entry => !transferVotes.includes(entry))] as const);
+  for (const [name, entries] of available) {
     for (const entry of entries) {
       if ((name + ' ' + entry.title).toLocaleLowerCase('de').includes(query)) matches.add(entry.id);
     }
@@ -238,11 +248,11 @@ function PermissionFields({ children }: { children: (action: Permission) => Reac
       <label>Rechte filtern<input type="search" value={filter}
         onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
         onChange={event => setFilter(event.target.value)} /></label>
-      <span aria-live="polite">{matches.size} von {actions.length} Rechten</span>
+      <span aria-live="polite">{matches.size} von {individual ? actions.length : actions.length - transferVotes.length} Rechten</span>
       {filter && <button className="craft-link" type="button" onClick={() => setFilter('')}>Filter löschen</button>}
     </div>
     {/* Keep filtered controls mounted and enabled so FormData includes every selection. */}
-    {[...groups].map(([name, entries]) =>
+    {available.map(([name, entries]) =>
       <fieldset key={name} className="rights-group" hidden={!entries.some(entry => matches.has(entry.id))}>
         <legend>{name}</legend>
         <div className="rights-fields">
@@ -256,7 +266,7 @@ function describe(values: string[]) {
   return actions.filter(a => values.includes(a.id)).map(a => a.title).join(', ') || 'Keine zusätzlichen Rechte';
 }
 
-export function Permissions({ api, busy, run, tenantId }: Controls & { readonly tenantId: string }) {
+export function Permissions({ api, busy, run, tenantId, personal }: Controls & { tenantId: string; personal: boolean }) {
   const [view, setView] = useState<Matrix>();
   const trigger = useLauncherFocus(!!view);
   const [edit, setEdit] = useState<Role | 'new'>();
@@ -286,7 +296,9 @@ export function Permissions({ api, busy, run, tenantId }: Controls & { readonly 
     event.preventDefault();
     if (!subject) return;
     const data = new FormData(event.currentTarget);
-    const chosen = (choice: string) => actions.filter(a => data.get(a.id) === choice).map(a => a.id);
+    // Full replacement: a legacy local edit must preserve inaccessible direct choices.
+    const chosen = (choice: 'allow' | 'deny') => actions.filter(a => !personal && transferVotes.includes(a)
+      ? subject[choice].includes(a.id) : data.get(a.id) === choice).map(a => a.id);
     request('/members/' + subject.userId, 'PUT', {
       revision: view?.revision, membershipId: subject.membershipId, roleIds: data.getAll('role'), allow: chosen('allow'), deny: chosen('deny')
     });
@@ -329,10 +341,11 @@ export function Permissions({ api, busy, run, tenantId }: Controls & { readonly 
           <input type="checkbox" name="role" value={role.id} disabled={busy}
             defaultChecked={subject.roleIds.includes(role.id)} />{role.name}
         </label>)}
-        <PermissionFields>{a => <label>{a.title}
+        {personal && <p>Abstimmungsrechte gelten nur für das einzelne Mitglied. Hier wird keine Übergabe ausgelöst.</p>}
+        <PermissionFields individual={personal}>{a => <label>{a.title}
           <select name={a.id} disabled={busy} defaultValue={subject.deny.includes(a.id) ? 'deny' :
             subject.allow.includes(a.id) ? 'allow' : 'inherit'}>
-            <option value="inherit">Aus Rollen übernehmen</option>
+            <option value="inherit">{transferVotes.includes(a) ? 'Nicht erteilt' : 'Aus Rollen übernehmen'}</option>
             <option value="allow">Persönlich erlauben</option>
             <option value="deny">Sperren</option>
           </select>
