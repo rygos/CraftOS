@@ -109,7 +109,9 @@ def tables(db):
         SELECT time_tracking.period_transfer_vote_journal_grants_ok();
         RESET ROLE;
         SET ROLE craftos_host_runtime;
-        SELECT time_tracking.period_transfer_vote_journal_structure_ok()
+        SELECT to_regclass('scheduling.mobile_dispatch_head') IS NOT NULL
+            AND scheduling.mobile_orders_grants_ok()
+            AND time_tracking.period_transfer_vote_journal_structure_ok()
             AND time_tracking.period_transfer_vote_journal_grants_ok()
             AND identity.period_transfer_vote_proof_grants_ok();
         RESET ROLE;

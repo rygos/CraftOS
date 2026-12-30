@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CraftOS.Context;
 using CraftOS.HumanResources.Contracts.V1;
 using CraftOS.Scheduling;
 using CraftOS.Scheduling.Contracts.V1;
@@ -21,6 +22,35 @@ public sealed class MobileOrdersTests
         var details = new { Requirements = new WorkResources(crew ? team : null, null, null, []), Owners = new { } };
         return (row, new(row.TenantId, row.CompanyId, row.Id, row.Revision, crew ? [lead, employee] : [employee],
             JsonSerializer.Serialize(details), row.ActorId, row.OccurredAt), new(employee, 1, Guid.NewGuid(), branch, team));
+    }
+
+    [Fact]
+    public void PreviewDoesNotInheritFounderAuthority()
+    {
+        var company = Guid.NewGuid();
+        string[] rights = ["crm.customers.read", "crm.properties.read", "projects.directory.read",
+            "projects.orders.read", "scheduling.mobile.assign", "scheduling.dispatch.read",
+            "scheduling.dispatch.edit", "scheduling.resources.read", "scheduling.resources.book",
+            "projects.directory.edit"];
+        ModuleActor Actor(bool owner, string? missing = null) =>
+            new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), owner,
+                rights.Where(r => r != missing).ToHashSet(), [new(company, "Test")]);
+        Assert.True(MobileOrders.MayPreview(Actor(false), company));
+        Assert.False(MobileOrders.MayPreview(Actor(true), company));
+        Assert.False(MobileOrders.MayPreview(Actor(false), Guid.NewGuid()));
+        foreach (var right in rights) Assert.False(MobileOrders.MayPreview(Actor(false, right), company));
+    }
+
+    [Fact]
+    public void PreviewNeverTruncatesOrRepairsTheRecordedCrew()
+    {
+        var (_, booking, _) = Sample(true);
+        Guid[] full = [lead, .. Enumerable.Range(1, 49).Select(_ => Guid.NewGuid())];
+        Assert.Equal(team, AppointmentCalendar.DispatchTeam(booking with { Members = full }, lead));
+        Guid[][] malformed = [[], [employee], [lead, lead], [lead, Guid.Empty], [.. full, employee]];
+        foreach (var members in malformed)
+            Assert.Equal(Failure.Conflict, Assert.Throws<ModuleException>(() =>
+                AppointmentCalendar.DispatchTeam(booking with { Members = members }, lead)).Failure);
     }
 
     [Fact]

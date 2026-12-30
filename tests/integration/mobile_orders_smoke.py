@@ -110,6 +110,25 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     def numbers():
         return sorted(i['orderNumber'] for i in read()['items'])
 
+    def url_for(row, refs, **changes):
+        params = {'allocationRevision': row['revision'], 'customerId': customer, 'projectId': project,
+                  'projectRevision': state['revision'], 'taskId': refs['taskId']} | changes
+        return (mobile + '/appointments/' + row['id'] + '/dispatch-preview-v1?' +
+                '&'.join(f'{key}={value}' for key, value in params.items()))
+
+    def preview(row=one, refs=first, status=200, token=manager, **changes):
+        return read(status, token, url_for(row, refs, **changes))
+
+    def candidate(revision, label):
+        return {'employeeId': person['id'], 'userId': user, 'headRevision': revision, 'headState': label}
+
+    def team_head(revision, label):
+        rows = preview(crew, foreign)['candidates']
+        require(len(rows) == 3 and candidate(revision, label) in rows and
+                {'employeeId': shop.lead['id'], 'userId': shop.peer, 'headRevision': 0, 'headState': 'none'} in rows and
+                {'employeeId': lead['id'], 'userId': dispatcher, 'headRevision': 0, 'headState': 'none'} in rows,
+                'Only three currently bound original crew members, including the selected stream head')
+
     grant = command(one, first)
     read(401, '')
     api_token = call(None, shop.root + '/tokens', access=access, method='POST', body={
@@ -117,6 +136,22 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     sensitive.append(api_token)
     read(403, api_token)
     send(one, grant, 403, api_token)
+    for token, status in [('', 401), (api_token, 403), ((accounts / 'a').read_text().strip(), 403), (access, 403)]:
+        preview(status=status, token=token)
+    for key in ('projectRevision', 'allocationRevision'):
+        preview(status=409, **{key: 999})
+        preview(status=400, **{key: 0})
+    for key in ('customerId', 'projectId', 'taskId'):
+        preview(status=400, **{key: str(UUID(int=0))})
+        preview(status=404, **{key: uid()})
+    for suffix in ('&branchId=' + shop.branch, '&taskId=' + first['taskId'], '&', '&after=' + uid()):
+        read(400, manager, url_for(one, first) + suffix)
+    call(None, url_for(one, first), access=manager, body={}, expected=400)
+    require(preview() == {'appointmentId': one['id'], 'branchId': shop.branch, 'teamId': None,
+                          'customerId': customer, 'projectId': project, 'projectRevision': state['revision'],
+                          'allocationRevision': one['revision'], **first, 'candidates': [candidate(0, 'none')]}
+            and preview(one, foreign)['candidates'] == [],
+            'Exact preview shape and direct responsibility without a release or historical fields')
     read(403, (accounts / 'a').read_text().strip())
     read(403, manager)
     send(one, grant, 403, access)
@@ -136,14 +171,25 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     send(crew, command(crew, foreign), 404)
     ordinary = shop.book(shop.plan('A-01', day, '11:00', employeeId=person['id']))[0]
     send(ordinary, command(ordinary, first), 404)
+    preview(ordinary, status=404)
+    shop.allow('scheduling.personal.read', 'scheduling.personal.edit')
+    private, = shop.book(shop.plan('Privat', day, '14:00', employeeId=shop.lead['id'], private=True), account='b')
+    preview(private, status=404)
+    ended = shop.reserve(shop.work(person), shop.window('2025-02-03', '08:00'))
+    preview(ended, status=409)
     unbound = shop.reserve(shop.work(person) | {'branchId': None}, shop.window(day, '12:00'))
     send(unbound, command(unbound, first), 404)
+    preview(unbound, status=404)
     require(read() == EMPTY, 'Only a matching task, package, order, site, user and branch-bound allocation can grant access')
 
     with ThreadPoolExecutor(4) as pool:
         replies = list(pool.map(lambda _: send(one, grant), range(4)))
     require(replies == [{'revision': 1, 'withdrawn': False}] * 4,
             'Concurrent retries return the same revision of one explicit assignment')
+    send(one, command(one, first, 0), 409)
+    require(preview()['candidates'] == [candidate(1, 'current')] and
+            preview(one, second)['candidates'] == [candidate(1, 'replacement-required')],
+            'Concurrent release invalidates preview revision zero and never reveals the other task')
     with ThreadPoolExecutor(2) as pool:
         competing = list(pool.map(lambda _: send(two, command(two, second), None), range(2)))
     require(sorted(competing) == [200, 409], 'Different requests for one revision cannot both succeed')
@@ -205,6 +251,7 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     for right in ASSIGN:
         allow(dispatcher, [r for r in ASSIGN if r != right])
         send(one, grant, 403)
+        preview(status=403)
     allow(dispatcher, ASSIGN)
     company_grant = shop.organization + '/members/' + user
     removed = call('a', company_grant, method='DELETE', body={'revision': call('a', shop.organization)['revision']})
@@ -213,6 +260,7 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     read(403, url=detail)
     require(read(403, url=detail + '/labels-v1') is None, 'Removed company grant exposes no labels')
     send(one, grant, 404)
+    require(not preview()['candidates'], 'No candidate after revocation of the company binding')
     call('a', company_grant, method='PUT', body={'revision': removed['revision']})
     shop.partner()
     read(403, url=path.replace(shop.company, shop.partner_id))
@@ -225,12 +273,15 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     send(one, grant, 404, url=mobile.replace(shop.root, '/' + outsider['id']))
     require(read() == page, 'Each right, membership and company is independently rechecked on reads and retries')
 
+    read(403, manager, url_for(one, first).replace(shop.company, shop.partner_id))
+    read(404, manager, url_for(one, first).replace(shop.root, '/' + outsider['id']))
     group = command(crew, foreign, team=shop.team)
     send(crew, group)
     newcomer, other_access, colleague = enroll('ME-3', READ)
     send(crew, command(crew, foreign, team=shop.team, account=newcomer), 404, employee=colleague['id'])
     require(read(token=other_access) == EMPTY and numbers() == ['A-01', 'A-02', 'A-03'],
             'A named team member can see the booked task but a later joiner cannot acquire it from the roster')
+    team_head(1, 'current')
     team = next(i['assignmentId'] for i in read(url=mobile)['items'] if i['orderNumber'] == 'A-03')
     require(read(token=other_access, url=mobile) == empty, 'No roster inheritance in the index')
     read(404, other_access, mobile + '/' + team)
@@ -239,6 +290,8 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     periods = shop.staff + '/' + person['id'] + '/absences'
     busy = post(periods, absence(day, 'school', '10:00', '11:00'))
     send(crew, group, 409)
+    require({r['userId'] for r in preview(crew, foreign)['candidates']} == {dispatcher, shop.peer},
+            'Only an available booked worker qualifies')
     require(numbers() == ['A-01', 'A-02'], 'Current personal unavailability hides only the overlapping booking')
     read(404, url=mobile + '/' + team)
     require(read(url=mobile)['items'] == summaries, 'Absent team member sees only other bookings')
@@ -296,6 +349,7 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
             'Withdrawing a booking is itself replay safe')
     send(crew, group, 409)
     send(crew, group | {'revision': 2}, 409)
+    team_head(2, 'withdrawn')
     require(numbers() == ['A-01', 'A-02'] and visible() == 4,
             'No replay or obsolete head reopens the withdrawn order, both revisions remain')
     read(404, url=mobile + '/' + team)
@@ -304,6 +358,10 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     renewed = command(crew, foreign, 2, shop.team)
     send(crew, renewed)
     send(crew, revoked, 409)
+    team_head(3, 'current')
+    from dispatch_preview_smoke import verify_head, verify_preview_drift
+    verify_head(sql, require, tenant, shop, crew, person, members, dispatcher, renewed['link'])
+    verify_preview_drift(sql, require, hold_writes, preview)
     read(404, url=mobile + '/' + team)
     read(404, url=mobile + '?after=' + team)
 
@@ -316,6 +374,11 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     lead = revise(lead, branchId=shop.other, teamId=None)
     send(crew, command(crew, foreign, 3, shop.team), 404, other_access)
     send(crew, renewed, 403)
+    preview(status=403)
+    allow(dispatcher, (*ASSIGN, 'scheduling.dispatch.central'))
+    require(preview()['candidates'] == [candidate(1, 'current')] and not preview(crew, foreign)['candidates'],
+            'Explicit central access does not override a cross-branch team lead mismatch')
+    allow(dispatcher, ASSIGN)
     lead = revise(lead, branchId=shop.branch, teamId=shop.team)
     allow(newcomer, READ)
     require(numbers() == ['A-01', 'A-02', 'A-03'],
@@ -330,9 +393,13 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     person = revise(person, teamId=shop.team)
     require(read() == EMPTY, 'Team re-entry cannot resurrect an old assignment')
     send(crew, renewed, 409)
+    require(preview()['candidates'] == [candidate(1, 'replacement-required')],
+            'A returning worker needs an explicit new release despite identical business references')
     regrant = command(one, first, 1)
     send(one, regrant)
-    person = revise(person, teamId=None, branchId=shop.other)
+    person, waiting = queued(shop, None, sql, hold_writes,
+                             lambda: revise(person, teamId=None, branchId=shop.other), preview)
+    require(waiting['candidates'] == [], 'A blocked preview rechecks the committed employee transfer')
     require(read() == EMPTY, 'The same account in another valid branch sees no old orders')
     require(read(url=mobile) == empty, 'No cross-branch assignments')
     send(one, regrant, 404)
@@ -340,17 +407,32 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     require(read() == EMPTY, 'A return to the former branch still requires a new assignment')
     send(one, command(one, first, 2))
     old = read(url=mobile)['items'][0]['assignmentId']
+    require(preview()['candidates'] == [candidate(3, 'current')], 'Capture a current head before a booking move')
     moved = shop.move(one, day, '13:00')
     require(read() == EMPTY, 'A later booking revision immediately invalidates the previous grant')
     read(404, url=mobile + '/' + old)
     require(read(404, url=labels_path(old)) is None, 'Changed booking revision exposes no old labels')
     read(404, url=mobile + '?after=' + old)
     require(read(url=mobile) == empty, 'A moved booking requires a new allocation link')
+    preview(status=409)
+    require(preview(moved)['candidates'] == [candidate(3, 'replacement-required')],
+            'Moved allocation never restarts a stream')
     send(one, command(one, first, 3), 409)
     send(moved, command(moved, first, 3))
+    # The old allocation exactly matches revision 3. It must never displace revision 4.
+    stale = settings(actor_id=dispatcher, membership_id=members[dispatcher], mobile_action='dispatch-preview',
+                     mobile_appointment=one['id'], mobile_staff_version=person['revision'], mobile_team='direct',
+                     mobile_allocation=one['revision'], mobile_target=user, mobile_member=members[user],
+                     mobile_customer=customer, mobile_project=project, mobile_project_version=state['revision'],
+                     mobile_task=first['taskId'], mobile_package=first['packageId'], mobile_order=first['orderId'],
+                     mobile_site=first['siteId'])
+    require(sql(f'BEGIN;{stale};SELECT revision, withdrawn, matches_selected FROM scheduling.mobile_dispatch_head;'
+                'ROLLBACK', runtime).stdout.splitlines()[-2] == '4|f|f',
+            'A selection matching the historical direct booking still returns only the mismatched current head')
     require(numbers() == ['A-01'], 'Only the explicitly relinked booking revision is released')
     shop.revise(moved, status='cancelled')
     require(read() == EMPTY, 'Cancellation removes the order without modifying the assignment history')
+    preview(moved, status=404)
     send(moved, withdraw(4))
 
     second_link = command(two, second, 1)
@@ -360,6 +442,7 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     call('a', site, method='PUT', body={'revision': 1, 'archived': True})
     require(read() == EMPTY, 'Archived CRM properties disappear without a project edit')
     require(read(404, url=labels_path(current_second)) is None, 'Archived property reveals no labels')
+    preview(two, second, status=404)
     send(two, second_link, 404)
     call('a', site, method='PUT', body={'revision': 2, 'archived': False})
     require(numbers() == ['A-02'], 'Both the plan and the current CRM status must allow the site')
@@ -370,12 +453,15 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     require(read(404, url=labels_path(current_second)) is None, 'Stale project revision and newly restricted site expose no labels')
     send(two, second_link, 409)
     send(two, command(two, second, 2), 404)
+    require(not preview(two, second)['candidates'], 'Current reader restriction removes the candidate')
     change(site={'propertyId': second['siteId'], 'readers': [owner, dispatcher, user]})
     send(two, command(two, second, 2))
     change(task=original | {'responsibleId': dispatcher})
     send(two, command(two, first, 3), 404)
     require(read() == EMPTY, 'An assigned person loses access when the project changes, including task transfers')
+    require(not preview(two, first)['candidates'], 'A changed direct responsibility removes the worker')
     person = revise(person, active=False)
+    require(not preview(two, second)['candidates'], 'An inactive account link cannot qualify')
     read(403)
     send(two, withdraw(3))
     person = revise(person, active=True, changeAccount=True, membershipId=None)
@@ -411,4 +497,19 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     send(two, command(two, second, 5), 404)
     require(sql(f"SELECT count(*) FROM {table} WHERE tenant_id='{tenant}' AND withdrawn").stdout.strip() == '4',
             'Four explicit withdrawals are durable without overwriting earlier releases')
+    with ThreadPoolExecutor(1) as pool:
+        with hold_writes(key):
+            pending = pool.submit(preview, two, second, 401)
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline:
+                locks = sql("SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND NOT granted "
+                            f"AND classid=hashtext('craftos.personnel')::oid AND objid=hashtext('{key}')::oid")
+                if locks.stdout.strip() == '1':
+                    break
+                time.sleep(.05)
+            else:
+                raise RuntimeError('Expected a preview waiting for the personnel lock')
+            call('a', '/' + dispatcher, collection='users', method='PUT',
+                 body={'displayName': 'Test ME-2', 'enabled': False, 'revision': 1})
+        require(pending.result() is None, 'A suspended dispatcher cannot read a waiting preview')
     return tuple(sensitive)
