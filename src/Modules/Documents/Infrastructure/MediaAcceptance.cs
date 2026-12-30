@@ -16,6 +16,10 @@ internal sealed record MediaCapture(MediaOriginal Original, Guid DeviceId, long 
 // by the uploader. The exact original may never adopt another DMS reservation.
 internal sealed record MediaReservation(MediaCapture Capture, Guid DocumentId, Guid VersionId, Guid LinkId)
 {
+    internal StorageAddress Address => new(Capture.Original.Order.TenantId, DocumentId, VersionId);
+    // Canonical existing DocumentObjects key, not caller metadata. A persisted link must pin it.
+    internal string ObjectPath => $"library/{Address.TenantId:D}/{Address.DocumentId:D}/{Address.VersionId:D}";
+
     internal bool Valid => Capture is { Valid: true } && DocumentId != Guid.Empty && VersionId != Guid.Empty &&
         LinkId != Guid.Empty && DocumentId != VersionId && LinkId != DocumentId && LinkId != VersionId;
 }
@@ -36,7 +40,7 @@ internal enum MediaAcceptanceStage { Received, AwaitingReview, Rejected, ReadyFo
 // by this pure core; the future authoritative DMS read must obtain these rows.
 internal sealed record MediaDmsEvidence(DocumentRecord Record, StoredVersion Version, Quarantine Quarantine, FileIndex? Index);
 internal sealed record MediaStoredObject(StorageAddress Address, ReadOnlyMemory<byte> Content);
-internal sealed record MediaDocumentVersion(Guid DocumentId, Guid VersionId, long Version, string Digest);
+internal sealed record MediaDocumentVersion(Guid DocumentId, Guid VersionId, long Version, string Digest, string ObjectPath);
 internal sealed record MediaLinkProposal(MediaReservation Reservation, MediaDocumentVersion Version);
 
 // Evidence of the actual future persisted explicit order link. Only the
@@ -139,7 +143,7 @@ internal sealed class MediaAcceptance
         Check(reservation, authority, MediaAcceptanceAction.Replay, now);
         var reader = new MediaAcceptance(reservation, MediaAcceptanceStage.Linked);
         if (reader.DmsState(evidence, stored, now, historical: true) != MediaAcceptanceStage.ReadyForLink) throw Conflict();
-        var proposal = new MediaLinkProposal(reservation, Version(evidence.Version));
+        var proposal = new MediaLinkProposal(reservation, reader.Version(evidence.Version));
         CheckCommitted(proposal, committed, evidence.Index!.ReleasedAt, now);
         return new(reservation, proposal.Version, committed.CommittedAt);
     }
@@ -161,7 +165,7 @@ internal sealed class MediaAcceptance
             !transfer.Verify(new(reservation.Capture.Original, true, authority.ExpiresAt), now, staging)) throw Conflict();
     }
 
-    private static MediaDocumentVersion Version(StoredVersion file) => new(file.DocumentId, file.Id, file.Version, file.Digest);
+    private MediaDocumentVersion Version(StoredVersion file) => new(file.DocumentId, file.Id, file.Version, file.Digest, Reservation.ObjectPath);
 
     private static void CheckCommitted(MediaLinkProposal proposal, MediaCommittedLink committed, DateTime releasedAt, DateTimeOffset now)
     {
@@ -211,7 +215,7 @@ internal sealed class MediaAcceptance
                 if (version.CheckedAt is not DateTime checkedAt || checkedAt.Kind != DateTimeKind.Utc || checkedAt < version.CreatedAt ||
                     index is null || index.TenantId != order.TenantId || index.VersionId != version.Id ||
                     index.ReleasedAt.Kind != DateTimeKind.Utc || index.ReleasedAt < checkedAt || index.ReleasedAt > now.UtcDateTime || quarantine.Content is not null || stored is null ||
-                    stored.Address != new StorageAddress(order.TenantId, record.Id, version.Id) ||
+                    stored.Address != Reservation.Address ||
                     !ExactBytes(original, stored.Content)) throw Conflict();
                 return MediaAcceptanceStage.ReadyForLink;
             default:

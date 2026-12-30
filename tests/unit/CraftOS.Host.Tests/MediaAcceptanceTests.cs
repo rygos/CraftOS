@@ -175,10 +175,15 @@ public sealed class MediaAcceptanceTests
             committed with { CommittedAt = Now.AddTicks(1) }));
         Fails(Failure.Conflict, () => ready.ConfirmCommittedLink(f.Permit(MediaAcceptanceAction.Link), Now, f.Ready, f.Stored,
             committed with { CommittedAt = Now.AddTicks(-1) }));
+        // A valid byte hash and the same IDs cannot substitute another stored object path.
+        var wrongPath = committed with { Version = proposal.Version with { ObjectPath = f.Binding.ObjectPath + "/other" } };
+        Fails(Failure.Conflict, () => ready.ConfirmCommittedLink(f.Permit(MediaAcceptanceAction.Link), Now, f.Ready, f.Stored, wrongPath));
+        var wrongStored = f.Stored with { Address = f.Stored.Address with { VersionId = Guid.NewGuid() } };
+        Fails(Failure.Conflict, () => ready.ProposeLink(f.Permit(MediaAcceptanceAction.Link), Now, f.Ready, wrongStored));
         var result = ready.ConfirmCommittedLink(f.Permit(MediaAcceptanceAction.Link), Now, f.Ready, f.Stored, committed);
         Assert.Equal(MediaAcceptanceStage.Linked, result.Acceptance.Stage);
         Assert.Equal(f.Binding, result.Receipt.Reservation);
-        Assert.Equal(new MediaDocumentVersion(f.Binding.DocumentId, f.Binding.VersionId, 1, f.Binding.Capture.Original.Digest), result.Receipt.Version);
+        Assert.Equal(new MediaDocumentVersion(f.Binding.DocumentId, f.Binding.VersionId, 1, f.Binding.Capture.Original.Digest, f.Binding.ObjectPath), result.Receipt.Version);
         // A later document revision, including a pending successor, does not
         // replace the explicitly released original version in this receipt.
         var historical = f.Ready with { Record = f.Record with { Revision = 2, Incoming = true } };
@@ -190,6 +195,9 @@ public sealed class MediaAcceptanceTests
             Now.AddMinutes(1), historical, f.Stored, restored));
         Fails(Failure.Conflict, () => result.Acceptance.ReplayLink(f.Permit(MediaAcceptanceAction.Replay), Now,
             historical with { Version = historical.Version with { Id = Guid.NewGuid(), Version = 2 } }, f.Stored, restored));
+        Fails(Failure.Conflict, () => result.Acceptance.ReplayLink(f.Permit(MediaAcceptanceAction.Replay), Now, historical, f.Stored, wrongPath));
+        Fails(Failure.Conflict, () => MediaAcceptance.RecoverCommitted(f.Binding, f.Permit(MediaAcceptanceAction.Replay), Now, historical, f.Stored, wrongPath));
+        Fails(Failure.Conflict, () => MediaAcceptance.RecoverCommitted(f.Binding, f.Permit(MediaAcceptanceAction.Replay), Now, historical, wrongStored, restored));
         Fails(Failure.Conflict, () => result.Acceptance.ConfirmBytes(f.Permit(MediaAcceptanceAction.Receive), Now, f.Transfer, f.Staging));
         Assert.DoesNotContain(Convert.ToBase64String(f.Bytes), JsonSerializer.Serialize(result.Receipt), StringComparison.Ordinal);
         f.OriginalUnchanged();
