@@ -774,6 +774,8 @@ export function TenantPage() {
         members={tenant.members.filter(other => other !== account.userId)} />}
       {place.id === 'catalog' && <CatalogPanel key={tenant.id + ':' + account.userId + ':' + accessRevision} {...controls} first={place.first} selected={place.selected} />}
       {place.id === 'customers' && <CustomersPanel key={tenant.id + ':' + account.userId + ':' + accessRevision} {...controls} first={place.first} selected={place.selected}
+        projectAccess={rights?.projects && rights.customers ? { actor: account.userId,
+          documents: rights.documents, calculations: rights.costSources } : undefined}
         kind={place.kind} preview={scoped} api={(path, method, data) => scoped('/crm' + path, method, data)} />}
     </Suspense>}
   </Shell>;
