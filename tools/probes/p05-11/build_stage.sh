@@ -23,5 +23,11 @@ trap 'rm -f -- "$log"' EXIT
 tar -cf - infrastructure/routing/{Containerfile,sources.lock,prepare.sh,build.sh,package.sh,OSRM-LICENSE.txt,NOTICE.txt,monaco.osm.pbf} \
     infrastructure/routing/rapidjson.sh tools/probes/p05-11/{rapidjson.patch,check.cpp} \
     infrastructure/routing/region-proof/{SHA256SUMS,prove.sh,verify_table.cpp,covered.osm.pbf,clipped.osm.pbf,covered.addresses.json,clipped.addresses.json} \
-    | "${cli[@]}" build --no-cache --target build --iidfile "$target" -f infrastructure/routing/Containerfile - > "$log" 2>&1
+    | "${cli[@]}" build --no-cache --target build --iidfile "$target" -f infrastructure/routing/Containerfile - > "$log" 2>&1 || {
+        status=$? engine_status=${PIPESTATUS[1]}
+        if (( engine_status != 0 )); then
+            python3 -ISB tools/probes/p05-11/stage_failure.py "$log" >&2 2>/dev/null || true
+        fi
+        exit "$status"
+    }
 [[ $(<"$target") =~ ^(sha256:)?[0-9a-f]{64}$ ]]
