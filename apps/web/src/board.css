@@ -62,6 +62,17 @@
   font-variant-numeric: tabular-nums;
   border-top: 1px solid var(--craft-border);
 }
+.board-hour:has(.board-start) { grid-template-columns: 5.5rem minmax(0,1fr); }
+.board-start {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-evenly;
+  min-block-size: 2.75rem;
+  color: var(--craft-ink);
+  background: var(--craft-canvas);
+  border: 1px solid var(--craft-control);
+  font-variant-numeric: tabular-nums;
+}
 .board-stack { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
 .board-block {
   display: grid;
@@ -99,16 +110,16 @@ button.board-block:not([aria-disabled=true]) { cursor: grab; }
   font-variant-numeric: tabular-nums;
   font-weight: 650;
 }
-:is(.board-block, .board-date)[aria-disabled=true] {
+:is(.board-block, .board-date, .board-start)[aria-disabled=true] {
   color: var(--craft-muted);
   background: var(--craft-neutral-bg);
   border-color: var(--craft-control);
 }
-button:is(.board-block, .board-date):not([aria-disabled=true]):hover {
+button:is(.board-block, .board-date, .board-start):not([aria-disabled=true]):hover {
   background: var(--craft-active);
   box-shadow: inset 0 0 0 1px var(--craft-brand);
 }
-button:is(.board-block, .board-date):not([aria-disabled=true]):active {
+button:is(.board-block, .board-date, .board-start):not([aria-disabled=true]):active {
   box-shadow: inset 0 0 0 2px var(--craft-brand);
 }
 button.board-block:not([aria-disabled=true]):active { cursor: grabbing; }
@@ -132,5 +143,5 @@ button.board-block:not([aria-disabled=true]):active { cursor: grabbing; }
 @media (forced-colors: active) {
   :is(.board-day, .board-hour)[data-target] { outline-color: Highlight; }
   .board-block { outline: 1px solid ButtonText; }
-  button:is(.board-block, .board-date):active { outline: 3px solid Highlight; }
+  button:is(.board-block, .board-date, .board-start):active { outline: 3px solid Highlight; }
 }
