@@ -31,6 +31,7 @@ Aufruf: ./install.sh verify-pair --engine podman|docker --revision COMMIT
         --expected-index-sha256 SHA256 --installer-revision COMMIT
         --backup ABSOLUT --snapshot-unix SEKUNDEN --media-dir ABSOLUT
         --card ABSOLUT --expected-card-sha256 SHA256
+        [--next-state-dir ABSOLUT --next-revision COMMIT --expected-next-index-sha256 SHA256]
 
 Aufruf: ./install.sh verify-release --engine podman|docker --revision COMMIT
         --state-dir ABSOLUT --https-port PORT --installation UUIDV4
@@ -46,7 +47,8 @@ verify-stage prüft die Kopie lokal gegen alle unabhängig vorgegebenen
 Sollwerte, ohne Port- oder Engineabfrage und ohne die ursprünglichen Dateien.
 
 verify-pair vergleicht zusätzlich ein synthetisches externes Inventar.
-Es prüft keine Signaturen und stellt keine Sicherung wieder her.
+Mit allen drei Zusatzangaben prüft es auch die getrennte nächste Ablage
+derselben Installation. Keine Signaturprüfung, kein Restore oder Wechsel.
 verify-release prüft ausschließlich synthetische Signaturen in einem
 separat bereitgestellten, unabhängig gepinnten lokalen Prüfcontainer.
 Nie Prüfprogramm, Anker oder aktuelle Sollwerte aus dem Paket übernehmen.
@@ -70,7 +72,7 @@ while (( $# )); do
         --engine|--revision|--state-dir|--https-port|--expected-index-sha256) ;;
         --backend-dir|--web-dir|--min-free-mib|--index)
             ! $offline || fail 'Offline-Prüfung erwartet nur den eigenen Zustand und seine Sollwerte.' ;;
-        --card|--expected-card-sha256|--backup|--snapshot-unix)
+        --card|--expected-card-sha256|--backup|--snapshot-unix|--next-state-dir|--next-revision|--expected-next-index-sha256)
             [[ $mode == verify-pair ]] || fail 'Nur für verify-pair zulässig.' ;;
         --installer-revision|--media-dir)
             [[ $mode == verify-pair || $mode == verify-release ]] || fail 'Unbekannte Option.' ;;
@@ -87,6 +89,9 @@ required=(--engine --revision --state-dir --https-port)
 if ! $offline; then required+=(--backend-dir --web-dir --min-free-mib); fi
 if [[ $mode == verify-pair ]]; then
     required+=(--card --expected-card-sha256 --installer-revision --backup --snapshot-unix --media-dir)
+    if [[ -v args[--next-state-dir] || -v args[--next-revision] || -v args[--expected-next-index-sha256] ]]; then
+        required+=(--next-state-dir --next-revision --expected-next-index-sha256)
+    fi
 elif [[ $mode == verify-release ]]; then
     required+=(--installer-revision --media-dir --proof-dir --trust-dir --checkpoint-dir
                --expected-checkpoint-sha256 --expected-anchor-sha256 --verifier-sha256)
@@ -467,6 +472,31 @@ verify_inventory() {
     [[ $after == "$verified_snapshot" ]] || fail 'Kandidatenablage während der Prüfung verändert.'
 }
 
+# Enclose the complete A inventory check in B's locked observation. The
+# subshell isolates A's directory, expected bytes and snapshot from B's.
+verify_change_copies() (
+    local prior_index=${args[--expected-index-sha256]} next_index=${args[--expected-next-index-sha256]} after
+    state=${args[--next-state-dir]}
+    revision=${args[--next-revision]}
+    [[ $revision =~ ^[0-9a-f]{40}$ && $revision != "${args[--revision]}" &&
+       $next_index =~ ^[0-9a-f]{64}$ && $next_index != "$prior_index" &&
+       $revision =~ [1-9a-f] && ${args[--revision]} =~ [1-9a-f] &&
+       ! $state -ef ${args[--state-dir]} ]] ||
+        fail 'Zwei getrennte Ablagen mit verschiedenen Revisionen und Indizes erforderlich.'
+    args[--expected-index-sha256]=$next_index
+    lock_state
+    verify_stage candidate
+    (
+        state=${args[--state-dir]}
+        revision=${args[--revision]}
+        args[--expected-index-sha256]=$prior_index
+        lock_state
+        verify_inventory
+    )
+    after=$(stage_snapshot "$state/candidate") || fail 'Nächste Ablage während der Prüfung verändert.'
+    [[ $after == "$verified_snapshot" ]] || fail 'Nächste Ablage während der Prüfung verändert.'
+)
+
 prepare_engine() {
     # Select a local engine using read-only queries and a private empty profile.
     # Never use an inherited remote endpoint or registry credentials.
@@ -647,6 +677,12 @@ verify_release() {
 }
 
 if $offline; then
+    if [[ $mode == verify-pair && -v args[--next-state-dir] ]]; then
+        verify_change_copies
+        printf '%s\n' 'Synthetisches Inventar A und getrennte Kandidatenablage B stimmen mit den Vorgaben überein.' \
+            'Keine Herkunftsprüfung, keine Versionsfreigabe, kein Restore und kein Wechsel.'
+        exit 0
+    fi
     lock_state
     if [[ $mode == verify-release ]]; then
         verify_release
