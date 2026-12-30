@@ -589,11 +589,12 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                     if module == 'scheduling':
                         # This SQL-only migration must leave both provider tables empty on first installation.
                         calendar_id = '20261223071500_DedicatedCalendars'
-                        require(names[-1:] == [calendar_id] and sql(
+                        preview_id = '20261230010000_DispatchPreview'
+                        require(names[-2:] == [calendar_id, preview_id] and sql(
                             'SELECT NOT EXISTS(SELECT FROM scheduling.calendar_link) '
                             'AND NOT EXISTS(SELECT FROM scheduling.calendar_outbox)').stdout.strip() == 't',
                             'Calendar storage follows mobile assignments without granting access or queuing appointments')
-                        expected = [*expected, calendar_id.split('_', 1)[1]]
+                        expected = [*expected, 'DedicatedCalendars', 'DispatchPreview']
                     require([m.split('_', 1)[1] for m in names] == expected, module + ' tracks its own schema')
                 require(sql("SET ROLE craftos_time_tracking_owner; SELECT time_tracking.period_transfer_vote_journal_grants_ok()").stdout.strip().splitlines()[-1] == 't',
                         'Migrator applied exact inert TimeTracking journal and column references as its own owner')

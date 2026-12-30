@@ -16,6 +16,17 @@ public sealed partial class TenantService : IPersonalMembership, ICompanyBinding
                 g.CompanyId == company && g.UserId == user), ct);
     }
 
+    async Task<Guid?> ICompanyBinding.ResolveExactUser(Guid tenant, Guid company, Guid membership, CancellationToken ct)
+    {
+        if (actor.TokenMembershipId != null || db.Database.CurrentTransaction == null)
+            throw new TenantException(Reason.Forbidden);
+        await OpenCompany(tenant, company, ct);
+        var users = await db.Set<Membership>().Where(m => m.TenantId == tenant && m.Id == membership &&
+            db.Set<CompanyAccess>().Any(g => g.TenantId == tenant && g.CompanyId == company && g.UserId == m.UserId))
+            .Select(m => m.UserId).Take(2).ToArrayAsync(ct);
+        return users is [var user] && user != Guid.Empty ? user : null;
+    }
+
     public Task<CompanyMember[]> MembersForAssignment(Guid tenantId, CancellationToken ct) =>
         InTransaction(async () =>
         {

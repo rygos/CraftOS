@@ -10,6 +10,7 @@ public sealed record WorkplaceScope(BranchView[] Branches, DepartmentView[] Depa
 
 public interface ICompanyBinding
 {
+    Task<Guid?> ResolveExactUser(Guid tenant, Guid company, Guid membership, CancellationToken ct);
     Task<bool> Matches(Guid tenant, Guid company, Guid user, Guid membership, CancellationToken ct);
 }
 

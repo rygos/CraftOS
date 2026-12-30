@@ -21,8 +21,9 @@ public sealed partial class MobileOrders(SchedulingDbContext db, ITenantGate gat
             : actor.Can("scheduling.mobile.read") && actor.Can("scheduling.personal.read"));
 
     private Task<T> Scope<T>(Guid tenant, Guid company, bool dispatch, Func<ModuleActor, Task<T>> action,
-        CancellationToken ct) =>
-        db.RunScoped(gate, tenant, "scheduling.read", actor => source.IsSession && Allowed(actor, company, dispatch),
+        CancellationToken ct, bool preview = false) =>
+        db.RunScoped(gate, tenant, "scheduling.read",
+            actor => source.IsSession && (preview ? MayPreview(actor, company) : Allowed(actor, company, dispatch)),
             async actor =>
             {
                 var schedule = tenant.ToString("N");
@@ -30,7 +31,7 @@ public sealed partial class MobileOrders(SchedulingDbContext db, ITenantGate gat
                 await db.Database.ExecuteSqlAsync(
                     $"SELECT set_config('craftos.company_id', {company.ToString()}, true)", ct);
                 // The enclosing CRM and Projects reads retain their locks through the scheduling commit.
-                if (dispatch)
+                if (dispatch && !preview)
                     await db.Database.ExecuteSqlAsync(
                         $"SELECT pg_advisory_xact_lock(hashtext('craftos.schedule'), hashtext({schedule}))", ct);
                 else
