@@ -88,3 +88,57 @@ test('late 401 cannot end a different generation even for the same tenant and us
   await expect(next.api('/example')).rejects.toBe(401);
   expect(disconnect).toHaveBeenCalledOnce();
 });
+
+const firstActor = '00000000-0000-4000-8000-000000000001';
+const otherActor = '00000000-0000-4000-8000-000000000002';
+const firstTenant = '00000000-0000-4000-8000-000000000003';
+const otherTenant = '00000000-0000-4000-8000-000000000004';
+
+function pendingBoard() {
+  vi.useFakeTimers().setSystemTime(epoch);
+  const host = new BoardSessions();
+  const access = { current: session.access };
+  const show = () => host.capture(session, { ...tenant, id: firstTenant },
+    { userId: firstActor, tenantIds: [firstTenant] }, firstActor, rights, request, disconnect)!;
+  const view = show();
+  expect(view.displayCompany('work')).toBe(false);
+  view.signal.addEventListener('abort', () => view.remember('work'));
+  return { host, access, show };
+}
+
+test('a verified different actor erases the notice even without an intervening board', () => {
+  const { host, access, show } = pendingBoard();
+  host.invalidate();
+  host.observation(access).observeActor(otherActor, otherActor);
+  host.invalidate();
+  host.observation(access).observeActor(firstActor, firstActor);
+  expect(show().displayCompany('work')).toBe(false);
+});
+
+test('confirmed tenant change reconciles after the synchronous abort and cannot resurrect on return', () => {
+  const { host, access, show } = pendingBoard();
+  expect(host.observation(access).observeTenant(otherTenant, firstActor)).toBe(true);
+  expect(host.observation(access).observeTenant(firstTenant, firstActor)).toBe(true);
+  expect(show().displayCompany('work')).toBe(false);
+});
+
+test('stale generation, changed bearer and unverified identity cannot erase an unsettled write', () => {
+  const { host, access, show } = pendingBoard();
+  const oldPage = host.observation(access);
+  host.invalidate();
+  oldPage.observeActor(otherActor, otherActor);
+  expect(oldPage.observeTenant(otherTenant, firstActor)).toBe(false);
+  const oldBearer = host.observation(access);
+  access.current = 'renewed';
+  oldBearer.observeActor(otherActor, otherActor);
+  expect(oldBearer.observeTenant(otherTenant, firstActor)).toBe(false);
+  const identity = host.observation(access);
+  identity.observeActor(otherActor);
+  identity.observeActor(otherActor, firstActor);
+  identity.observeActor('unknown', 'unknown');
+  identity.observeActor(firstActor, firstActor);
+  host.observation(access).observeTenant(otherTenant, undefined);
+  host.observation(access).observeTenant('', firstActor);
+  host.observation(access).observeTenant(firstTenant, firstActor);
+  expect(show().displayCompany('work')).toBe(true);
+});

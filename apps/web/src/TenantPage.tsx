@@ -349,8 +349,12 @@ export function TenantPage() {
     } finally { setBusy(false); setActivity(undefined); }
   }
 
-  function show(view: Tenant) {
-    board.invalidate();
+  const verifiedActor = account?.userId === profile?.account.id ? account?.userId : undefined;
+
+  function show(view: Tenant, selection?: ReturnType<BoardSessions['observation']>) {
+    if (selection) {
+      if (!selection.observeTenant(view.id, verifiedActor)) return false;
+    } else board.invalidate();
     setTenant(view);
     setChoices(current => {
       const choice = { id: view.id, name: view.name };
@@ -358,17 +362,24 @@ export function TenantPage() {
       return { ...current, items: found ? current.items.map(item => item.id === view.id ? choice : item)
         : [choice, ...current.items] };
     });
+    return true;
   }
 
   async function choose(id: string) {
+    const selection = board.observation(access);
     const [view, allowed] = await Promise.all([api<Tenant>('/' + id), api<Access>('/' + id + '/workspace')]);
+    if (view.id !== id || !show(view, selection)) return false;
     setRights(allowed);
-    show(view);
+    return true;
   }
 
   async function identify() {
+    const identity = board.observation(access);
     const current = await api<Account>();
+    if (!identity.current()) return;
     const [me, page] = await Promise.all([users<Profile>('/me'), api<Choices>('/choices')]);
+    if (!identity.current()) return;
+    identity.observeActor(current.userId, me.account?.id);
     setChoices(page);
     setProfile(me);
     setAccount(current);
@@ -380,7 +391,7 @@ export function TenantPage() {
     setChoices({ items: [], next: null });
     void perform(async () => {
       const current = await identify();
-      if (id && current.tenantIds.includes(id)) await choose(id);
+      if (id && current?.tenantIds.includes(id)) await choose(id);
     }, 'Zugehörigkeiten aktualisiert.');
   }
 
@@ -388,8 +399,7 @@ export function TenantPage() {
     clearSelection();
     clear();
     if (id) void perform(async () => {
-      await choose(id);
-      setPlace({ id: 'dashboard' });
+      if (await choose(id)) setPlace({ id: 'dashboard' });
     }, 'Mandant gewechselt.');
     else refresh();
   }
@@ -403,9 +413,11 @@ export function TenantPage() {
     }, 'Weitere Mandanten geladen.');
   }
 
+  // The create callback belongs to the form that initiated the request.
+  const creation = board.observation(access);
   async function created(view: Tenant) {
+    if (!show(view, creation)) return;
     setAccount(current => current && { ...current, tenantIds: [...new Set([...current.tenantIds, view.id])] });
-    show(view);
     setRights(await api<Access>('/' + view.id + '/workspace'));
     setNewTenantPrompt(view.canManage ? view.id : undefined);
   }

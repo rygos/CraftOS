@@ -6,12 +6,37 @@ type Request = (path: string, method: string, body: object | undefined,
   cancellation: AbortSignal, bearer: string) => Promise<Response>;
 export type BoardSession = NonNullable<ReturnType<BoardSessions['capture']>>;
 
+const scopeId = (id: string) => typeof id === 'string' && id !== '00000000-0000-0000-0000-000000000000' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id);
+
 // Owned by TenantPage. One navigation generation, even when reopening the same tenant.
 export class BoardSessions {
   private generation = 0;
   private controller?: AbortController;
   // One in-memory scope match only. Never keep a session, request or booking here.
-  private unresolvedScope?: string;
+  private unresolvedScope?: { actorId: string; tenantId: string; companyId: string };
+
+  // Capture before the host requests identity or a tenant. A late response cannot
+  // reconcile the notice of a subsequent navigation, even with the same bearer.
+  observation(access: { readonly current: string }) {
+    const generation = this.generation, bearer = access.current;
+    const current = () => !!bearer && generation === this.generation && access.current === bearer;
+    return {
+      current,
+      observeActor: (actorId: string, profileId?: string) => {
+        if (current() && scopeId(actorId) && actorId === profileId && this.unresolvedScope?.actorId !== actorId)
+          this.unresolvedScope = undefined;
+      },
+      observeTenant: (tenantId: string, actorId?: string) => {
+        if (!current()) return false;
+        this.invalidate(); // capture any unsettled write before comparing the confirmed selection
+        const scope = this.unresolvedScope;
+        if (scope && scope.actorId === actorId && scopeId(tenantId) && scope.tenantId !== tenantId)
+          this.unresolvedScope = undefined;
+        return true;
+      }
+    };
+  }
 
   logout() {
     this.invalidate();
@@ -37,17 +62,18 @@ export class BoardSessions {
     const current = () => generation === this.generation && !controller.signal.aborted && Date.now() < deadline;
 
     let displayedCompany: string | undefined;
-    const scope = (companyId: string) => JSON.stringify([actorId, tenantId, companyId]);
     const remember = (companyId: string) => {
       // The child reports only a submitted, unsettled attempt. Include the synchronous
       // abort during invalidate() and expiry, but never accept a detached generation.
-      if (this.controller === controller && displayedCompany === companyId) this.unresolvedScope = scope(companyId);
+      if (this.controller === controller && displayedCompany === companyId) this.unresolvedScope = { actorId, tenantId, companyId };
     };
     const displayCompany = (companyId: string) => {
       if (!companyId || !current()) return false;
       // Called only for a successfully displayed board, not a pending company request.
       displayedCompany = companyId;
-      if (this.unresolvedScope !== scope(companyId)) this.unresolvedScope = undefined;
+      const scope = this.unresolvedScope;
+      if (scope && (scope.actorId !== actorId || scope.tenantId !== tenantId || scope.companyId !== companyId))
+        this.unresolvedScope = undefined;
       return this.unresolvedScope !== undefined;
     };
 
