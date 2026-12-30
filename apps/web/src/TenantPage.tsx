@@ -739,6 +739,7 @@ export function TenantPage() {
             api={(path, method, data) => scoped('/organization' + path, method, data)} run={perform}
             busy={busy} request={structure} clearMessage={clear} />)}
       {place.id === 'projects' && <place.Panel {...controls} first={place.first} actor={account.userId}
+        invoiceScope={rights?.orders && rights.quotes && rights.invoices ? tenant.id + ':' + account.userId + ':' + accessRevision : undefined}
         documents={!!rights?.documents} calculations={!!rights?.costSources} />}
       {place.id === 'warehouses' && <place.Panel key={tenant.id} {...controls} access={place.access} first={place.first} />}
       {place.id === 'periodInbox' && <place.Panel key={tenant.id} {...controls} companies={place.companies}

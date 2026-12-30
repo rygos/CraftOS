@@ -23,7 +23,7 @@ type View = { kind: 'new' } | { kind: 'setup'; company: Company; first: NumberSe
   | { kind: 'letter'; copy: Confirmation; grants: Grant[]; item: RegisterItem };
 type Filters = { term: string; company: string; orders: boolean };
 
-export function ProjectPanel({ first, ...controls }: ProjectControls & { first: ProjectIndex }) {
+export function ProjectPanel({ first, invoiceScope, ...controls }: ProjectControls & { first: ProjectIndex; invoiceScope?: string }) {
   const { busy, api, clear, run } = controls;
   const [list, setList] = useState(first);
   const [view, setView] = useState<View>();
@@ -70,7 +70,8 @@ export function ProjectPanel({ first, ...controls }: ProjectControls & { first: 
   }
 
   if (view?.kind === 'contract') return <Suspense fallback={<p role="status">Vertrag wird geladen …</p>}>
-    <ContractWorkspace {...controls} initial={view.data} item={view.item} grants={view.grants} basis={view.basis} back={back} />
+    <ContractWorkspace {...controls} initial={view.data} item={view.item} grants={view.grants} basis={view.basis} back={back}
+      invoiceScope={orders && list.orders && list.companies.some(c => c.id === view.item.companyId) ? invoiceScope : undefined} />
   </Suspense>;
   if (view?.kind === 'setup') return <OrderSettings {...controls} company={view.company} first={view.first} back={back} />;
   if (view?.kind === 'letter') return <OrderLetter {...controls} customerId={view.item.customerId} archived={view.item.archived}

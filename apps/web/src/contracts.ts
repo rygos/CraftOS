@@ -41,7 +41,7 @@ export type Balance = {
   retentions: Retention[]; guarantees: Guarantee[]; payments: { amount: string; on: string; receipt: Note }[];
 };
 export type ContractFile = {
-  order: { id: string; title: string; number: string; customerId: string; fromQuote?: boolean }; revision: number;
+  order: { id: string; title: string; number: string; customerId: string; companyId: string; fromQuote?: boolean }; revision: number;
   rights: { edit: boolean; send: boolean; securities: boolean; manage: boolean; deeds: boolean; release: boolean; pay: boolean };
   versions: ContractVersion[]; changes: ChangeRecord[]; balance: Balance | null;
 };
