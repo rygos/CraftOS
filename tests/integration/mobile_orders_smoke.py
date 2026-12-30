@@ -172,9 +172,23 @@ def verify_mobile_orders(base, accounts, sql, require, hold_writes):
     ordinary = shop.book(shop.plan('A-01', day, '11:00', employeeId=person['id']))[0]
     send(ordinary, command(ordinary, first), 404)
     preview(ordinary, status=404)
-    shop.allow('scheduling.personal.read', 'scheduling.personal.edit')
-    private, = shop.book(shop.plan('Privat', day, '14:00', employeeId=shop.lead['id'], private=True), account='b')
-    preview(private, status=404)
+
+    def peer_permissions():
+        peer, = (m for m in call('a', shop.permissions)['members']
+                 if m['userId'] == shop.peer and m['membershipId'] == shop.member)
+        return peer['roleIds'], peer['allow'], peer['deny'], peer['effective']
+
+    # The browser delegation test reuses this membership. Staffing.allow replaces all grants.
+    before = peer_permissions()
+    require(before == ([], [], [], []), 'Private booking starts with an unprivileged browser member')
+    try:
+        shop.allow('scheduling.personal.read', 'scheduling.personal.edit')
+        private, = shop.book(shop.plan('Privat', day, '14:00', employeeId=shop.lead['id'], private=True), account='b')
+        preview(private, status=404)
+    finally:
+        shop.allow()
+        require(peer_permissions() == before, 'Private booking restores all browser member permissions')
+
     ended = shop.reserve(shop.work(person), shop.window('2025-02-03', '08:00'))
     preview(ended, status=409)
     unbound = shop.reserve(shop.work(person) | {'branchId': None}, shop.window(day, '12:00'))
