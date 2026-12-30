@@ -52,20 +52,51 @@ test('warehouse codes block invalid demand submissions in the browser (mock API)
   const validity = () => warehouse.evaluate((input: HTMLInputElement) =>
     [input.validity.patternMismatch, input.form!.checkValidity(), input.form!.reportValidity()]);
   await expect(warehouse).toHaveAttribute('maxlength', '48');
-  for (const code of ['H H', '-HH', '/HH', '_HH', '.HH', 'H@H', 'HÄ', 'H\\H']) {
+  for (const code of ['H H', '-HH', '/HH', '_HH', '.HH', 'H@H', 'HÄ', 'H\\H',
+    ' \u00a0 ', 'H\u00a0H', '\ufeffHH', 'HH\t']) {
     await warehouse.fill(code);
     expect(await validity(), code).toEqual([true, false, false]);
     await save.click();
     await expect(warehouse).toBeFocused();
   }
   // A scripted value can exceed the interactive maxlength.
-  await warehouse.evaluate((input: HTMLInputElement) => { input.value = 'A'.repeat(49); });
-  expect(await validity()).toEqual([true, false, false]);
-  for (const code of ['1', 'a.b_c/D-2', 'A'.repeat(48), 'HH-01']) {
+  for (const code of ['A'.repeat(49), ' ' + 'A'.repeat(47) + '\u00a0']) {
+    await warehouse.evaluate((input: HTMLInputElement, value) => { input.value = value; }, code);
+    expect(await validity(), code).toEqual([true, false, false]);
+    await save.click();
+    await expect(warehouse).toBeFocused();
+  }
+  for (const code of ['1', 'a.b_c/D-2', 'A'.repeat(48), 'HH-01', ' HH-01 ',
+    ' ' + 'A'.repeat(46) + '\u00a0', '\u00a0HH-01 ']) {
     await warehouse.fill(code);
     await expect(warehouse).toHaveValue(code);
     expect(await validity(), code).toEqual([false, true, true]);
   }
+  const source = page.getByRole('combobox', { name: 'Art des Bedarfs', exact: true });
+  await expect(source.getByRole('option')).toHaveText(['Lager']);
+  const values = () => page.locator('form input, form select').evaluateAll(fields =>
+    fields.map(field => (field as HTMLInputElement | HTMLSelectElement).value));
+  const before = await values();
+  const requests: string[] = [];
+  page.on('request', request => requests.push(request.method()));
+  for (const [topic, description] of [
+    ['Art des Bedarfs', 'Lager: Geben Sie Lagerkürzel, Menge und Einheit ein. ' +
+      'Ein Bedarf ändert keinen Bestand, löst keine Bestellung aus und gibt keinen Versand frei.'],
+    ['Einzelpreis netto in EUR', 'Geben Sie den Nettopreis pro Einheit vor Abzug eines Rahmenrabatts ein.']
+  ]) {
+    const help = button('Hilfe: ' + topic);
+    await help.focus();
+    await page.keyboard.press('Enter');
+    await expect(help).toHaveAttribute('aria-expanded', 'true');
+    await expect(help).toHaveAccessibleDescription(description);
+    await expect(page.getByText(description, { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(help).toHaveAttribute('aria-expanded', 'false');
+    await expect(help).toBeFocused();
+    expect(await values()).toEqual(before);
+    expect(await validity()).toEqual([false, true, true]);
+  }
+  expect(requests).toEqual([]);
   expect(patternErrors).toEqual([]);
   expect(writes).toEqual([]);
   await save.click();
