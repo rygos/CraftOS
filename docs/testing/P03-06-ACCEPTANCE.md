@@ -2,6 +2,16 @@
 
 17.12.2026 · [Issue #97](https://github.com/rygos/CraftOS/issues/97) · [Bedienung](../user/PROJEKTE.md) · [Projekte](../api/PROJECTS-V1.md) · [Aufträge](../api/ORDERS-V1.md)
 
+## Kundenprofil und Projektakte · [#488](https://github.com/rygos/CraftOS/issues/488)
+
+Im Kundenstamm öffnen **Projekte des Kunden** und die Zeile mit Nummer und Name die Leseansicht in zwei Aktionen. Die Liste verwendet ausschließlich das Kundenverzeichnis des angemeldeten Mandanten. Jede Seite ersetzt die bisherige Auswahl. Die Akte muss zu Kunden-ID, Projekt-ID und Gesellschaft der angeklickten Zeile passen. Der Rückweg lädt dasselbe Kundenprofil neu. Bearbeitungen bleiben im bisherigen Projektbereich.
+
+- [Quellenprüfungen](../../apps/web/src/customerProjects.test.ts) decken fremde oder doppelte Einträge, abweichende Baustellen, Teilansichten und verspätete Antworten ab.
+- [Browserablauf](../../tests/e2e/customer-projects.spec.ts) mit Enter und Touch bei 390 CSS-Pixeln, Fokus, Filterrückkehr und verweigertem Zugriff. Ab dem offenen Profil wurden im lokalen Chromium mit synthetischer API zwei GETs bis zur Akte und ein GET zurück gemessen. Die Navigation sendete keinen POST. Die erneute Suche über **Zur Kundenliste** ist ein eigener Schritt.
+- Eine synthetisch bearbeitbare Akte dient in allen sieben Projektbereichen als Gegenprobe. Über das Profil bleiben die Schreibaktionen ausgeblendet. Eine eingeschränkte Aktualisierung entfernt gesperrte Bereiche. Über **Projekte & Aufträge** lässt sich bei gleicher Testakte ein Phasenentwurf öffnen und abbrechen.
+- Bei geänderten Projektzugriffsangaben verwirft die Leseansicht die bisherige Liste oder Akte. Nach Wiederfreigabe führt der Rückweg über einen erneuten Abruf des Profils. Der synthetische Wechsel bei unverändertem Komponentenschlüssel prüft nur die Oberfläche. Die Mandanten-, Konto- und Rechteprüfung im Host bleibt erforderlich.
+- Die Sicht aus der globalen Suche bleibt unverändert. Dieser Einstieg verbindet weder Angebote noch Rechnungen und legt keine Verknüpfung im Speicher an.
+
 ## Lokale Prüfung
 
 | Prüfung | Befund |

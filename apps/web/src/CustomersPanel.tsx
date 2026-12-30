@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowUpRight, Building2, ContactRound, ListFilter, MapPin, Pencil, Plus, RefreshCw, Search, UsersRound,
+import { lazy, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { ArrowLeft, ArrowUpRight, Building2, ContactRound, HardHat, ListFilter, MapPin, Pencil, Plus, RefreshCw, Search, UsersRound,
   Warehouse, Waypoints } from 'lucide-react';
 import { EmptyState, Panel, Tag } from './design';
 import { RecordTable } from './RecordTable';
@@ -12,11 +12,19 @@ import { AddressBook, type AddressBookView } from './AddressBook';
 import { ContactEditor, ContactSummary, CustomerEditor } from './CustomerEditor';
 import type { CrmSeriesView } from './CrmSeriesSettings';
 import { customerKinds, type Contact, type CrmControls, type CustomerDetail, type CustomerPage } from './customers';
+import { customerFile, customerProjects, readOnlyProjectApi, type CustomerProjects } from './customerProjects';
+import type { ProjectControls, ProjectFile } from './projects';
+
+const ProjectWorkspace = lazy(() => import('./ProjectWorkspace').then(m => ({ default: m.ProjectWorkspace })));
+type ProjectAccess = Pick<ProjectControls, 'actor' | 'documents' | 'calculations'>;
+type ProjectView = { kind: 'expired' } | ({ access: ProjectAccess } &
+  ({ kind: 'list'; page: CustomerProjects } | { kind: 'file'; data: ProjectFile }));
 
 type Filter = { term: string; kind: string; archived: boolean };
 const emptyFilter: Filter = { term: '', kind: '', archived: false };
 
-export function CustomersPanel({ api, busy, run, first, selected, kind, clear, preview, file }: CrmControls & {
+export function CustomersPanel({ api, busy, run, first, selected, kind, clear, preview, file, projectAccess }: CrmControls & {
+  readonly projectAccess?: ProjectAccess;
   readonly preview: ProtectedApi;
   readonly file: (path: string) => Promise<Blob>;
   readonly first: CustomerPage;
@@ -27,6 +35,9 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
   const [page, setPage] = useState(first);
   const [filter, setFilter] = useState({ ...emptyFilter, kind: kind ?? '' });
   const [detail, setDetail] = useState(selected);
+  const [projects, setProjects] = useState<ProjectView>();
+  const [comparing, setComparing] = useState(false);
+  const pending = useRef<AbortController | null>(null);
   const [activity, setActivity] = useState<Workspace>();
   const [book, setBook] = useState<AddressBookView>();
   const [properties, setProperties] = useState<PropertyPage>();
@@ -38,17 +49,28 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
   const [confirm, setConfirm] = useState(false);
   const heading = useRef<HTMLDivElement>(null);
   const current = detail?.customer;
+  const canViewProjects = !!projectAccess && detail?.rights.activity.readProjects === true && !detail.mergedInto && !comparing;
   const firstArea = detail && sections.find(key => detail.rights.activity[key]);
+
+  const expired = projects && projects.kind !== 'expired' && (!canViewProjects ||
+    projects.access.actor !== projectAccess?.actor || projects.access.documents !== projectAccess?.documents ||
+    projects.access.calculations !== projectAccess?.calculations);
+  useLayoutEffect(() => () => pending.current?.abort(),
+    [detail, projectAccess?.actor, projectAccess?.documents, projectAccess?.calculations, canViewProjects]);
+  useLayoutEffect(() => {
+    if (expired) setProjects({ kind: 'expired' });
+  }, [expired]);
 
   useEffect(() => {
     const title = heading.current?.querySelector('h2');
     if (title) { title.tabIndex = -1; title.focus(); }
-  }, [current?.id, editing, numberSeries, contact?.id, book?.customerId, properties, activity]);
+  }, [current?.id, editing, numberSeries, contact?.id, book?.customerId, properties, activity, projects]);
 
   useEffect(() => () => { editorGeneration.current++; }, []);
 
   function select(next?: CustomerDetail) {
     setDetail(next);
+    setProjects(undefined);
     setActivity(undefined);
     setBook(undefined);
     setProperties(undefined);
@@ -78,7 +100,11 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
   }
 
   function open(id: string) {
-    void run(async () => select(await api<CustomerDetail>('/customers/' + id)), 'Kundenprofil geladen.');
+    void run(async () => {
+      const loaded = await api<CustomerDetail>('/customers/' + id);
+      if (loaded.customer.id !== id) throw 404;
+      select(loaded);
+    }, 'Kundenprofil geladen.');
   }
 
   function openEditor() {
@@ -110,6 +136,58 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
     void run(async () => select(await api<CustomerDetail>('/customers/' + current.id + '/archive', 'PUT', {
       revision: current.revision, archived: !current.archived
     })), current.archived ? 'Kunde reaktiviert.' : 'Kunde archiviert.');
+  }
+
+  function navigateProject(target: 'profile' | 'list' | ProjectFile['project'], cursor?: string) {
+    if (busy || !projectAccess || !canViewProjects || !current || pending.current) return;
+    const id = current.id;
+    void run(async () => {
+      const request = new AbortController();
+      pending.current = request;
+      try {
+        if (target === 'profile') {
+          const fresh = await preview<CustomerDetail>('/crm/customers/' + id, 'GET', undefined, request.signal);
+          request.signal.throwIfAborted();
+          if (fresh.customer.id !== id) throw 404;
+          select(fresh);
+        } else if (target === 'list') {
+          const page = await customerProjects(preview, id, request.signal, cursor);
+          request.signal.throwIfAborted();
+          setProjects({ kind: 'list', page, access: projectAccess });
+        } else {
+          const data = await customerFile(preview, id, target, request.signal);
+          request.signal.throwIfAborted();
+          setProjects({ kind: 'file', data, access: projectAccess });
+        }
+      } finally {
+        pending.current = null;
+      }
+    }, target === 'profile' ? 'Kundenprofil aktualisiert.' : target === 'list' ? 'Projekte geladen.' : 'Projektakte geladen.');
+  }
+
+  if (projects) {
+    if (!projectAccess || !canViewProjects || !current) return <EmptyState>Projektzugriff nicht verfügbar.</EmptyState>;
+    const back = () => navigateProject('profile');
+    if (expired || projects.kind === 'expired') return <div className="crm-stack">
+      <EmptyState>Projektzugriff geändert. Bitte laden Sie das Kundenprofil erneut.</EmptyState>
+      <button type="button" className="craft-link" disabled={busy} onClick={back}>Zum Kundenprofil</button>
+    </div>;
+    if (projects.kind === 'file') return <ProjectWorkspace {...projectAccess} busy={busy} clear={clear}
+      run={run} file={file} fromCustomer initial={projects.data} customer={current.name} archived={current.archived}
+      back={back} api={readOnlyProjectApi(preview)} />;
+    const { items, next, companies } = projects.page;
+    return <Panel key={items[0]?.id} titleId="customer-projects" title="Projekte des Kunden" caption={current.number + ' · ' + current.name}
+      icon={HardHat} focusOnOpen actions={<button type="button" className="craft-link" disabled={busy} onClick={back}>
+        <ArrowLeft size={16} aria-hidden="true" />Zum Kundenprofil</button>}>
+      {!items.length ? <EmptyState>Keine sichtbaren Projekte auf dieser Seite.</EmptyState> :
+        <RecordTable caption="Projekte des Kunden" entries={items} rowKey={row => row.id} columns={[
+          { label: 'Projekt', size: 'wide', render: row => <button className="record-link" type="button"
+            disabled={busy} onClick={() => navigateProject(row)}>{row.number} · {row.name}</button> },
+          { label: 'Gesellschaft', render: row => companies.find(c => c.id === row.companyId)?.name }
+        ]} />}
+      {next && <button className="craft-action" type="button" disabled={busy}
+        onClick={() => navigateProject('list', next)}>Nächste Projekte</button>}
+    </Panel>;
   }
 
   const controls = { api, busy, run, file, addresses: !!detail?.rights.readAddresses, cancel: () => { clear(); select(detail); }, saved: select };
@@ -149,8 +227,11 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
                 {current.archived ? 'Archiviert' : 'Aktiv'}
               </Tag></dd></div>
             </dl>
-            {!confirm && (firstArea || detail.rights.properties.read || detail.rights.readAddresses) &&
+            {!confirm && (canViewProjects || firstArea || detail.rights.properties.read || detail.rights.readAddresses) &&
               <div className="record-paths">
+                {canViewProjects && <button type="button" disabled={busy} onClick={() => navigateProject('list')}>
+                  <HardHat size={18} aria-hidden="true" />Projekte des Kunden<ArrowUpRight size={16} aria-hidden="true" />
+                </button>}
                 {firstArea && <button type="button" disabled={busy} onClick={() => void run(async () =>
                   setActivity(await loadArea({ ...controls, customer: current, rights: detail.rights.activity, source: preview }, firstArea)),
                 'Kundenaktivitäten geladen.')}>
@@ -186,7 +267,7 @@ export function CustomersPanel({ api, busy, run, first, selected, kind, clear, p
                   </button>}
                 </li>)}</ul>}
             </Panel>}
-            {!confirm && <ConsolidationPanel key={current.id + ':' + current.revision} {...controls} detail={detail} open={open} />}
+            {!confirm && <ConsolidationPanel key={current.id + ':' + current.revision} {...controls} detail={detail} open={open} comparing={setComparing} />}
           </div>}
         </div>
       </> : <>

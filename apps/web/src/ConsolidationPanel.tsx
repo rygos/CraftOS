@@ -1,12 +1,13 @@
 import { Files } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Panel } from './design';
 import type { CrmControls, Customer, CustomerDetail } from './customers';
 
 type Matches = { items: Customer[]; next: string | null };
 type Mode = 'sources' | 'candidates';
 
-export function ConsolidationPanel({ api, busy, run, detail, open, saved }: CrmControls & {
+export function ConsolidationPanel({ api, busy, run, detail, open, saved, comparing }: CrmControls & {
+  comparing: (active: boolean) => void;
   detail: CustomerDetail; open: (id: string) => void; saved: (item: CustomerDetail) => void;
 }) {
   const [results, setResults] = useState<Matches>();
@@ -15,6 +16,12 @@ export function ConsolidationPanel({ api, busy, run, detail, open, saved }: CrmC
   const [number, setNumber] = useState('');
   const current = detail.customer;
   const path = '/customers/' + current.id;
+
+  useLayoutEffect(() => {
+    if (!source) return;
+    comparing(true);
+    return () => comparing(false);
+  }, [source, comparing]);
 
   function list(value: Mode, more = false) {
     void run(async () => {
