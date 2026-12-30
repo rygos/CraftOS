@@ -12,8 +12,12 @@ optional und startet keinen GitHub-Workflow.
 ## Voraussetzungen
 
 - Sauberer, separat geprüfter QA-Checkout auf Linux/amd64 unter einem
-  normalen Benutzer. Prüfprogramm und Startskript stammen aus
+  normalen Benutzer. Das Prüfprogramm stammt aus
   [d3102cd](https://github.com/rygos/CraftOS/commit/d3102cdd9f2aa733b61555fdf050ea9661326dba).
+  Das unabhängig quellengeprüfte Startskript und die Paarungs-Testfixture
+  stammen aus [089cc2ce](https://github.com/rygos/CraftOS/commit/089cc2ce9163ced64ae059a50ded756800e4b69d).
+  Die bisherigen Native-QA-Nachweise gelten ausschließlich für frühere
+  Prüfstände; beide Engines müssen auf dem kombinierten Stand erneut geprüft werden.
   Sieben feste SHA-256-Werte binden diese Dateien, den Indexgenerator und
   die verwendeten Testmodule. Bei Abweichungen anhalten und den geänderten
   Stand erneut prüfen. Keine Pins aus dem zu prüfenden Paket übernehmen.
