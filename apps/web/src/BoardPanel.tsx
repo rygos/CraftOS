@@ -38,9 +38,26 @@ export function BoardPanel({ access, first, api, busy, run, clear, dispatch }: P
   const [term, setTerm] = useState('');
   const name = access.companies.find(c => c.id === company)?.name ?? '';
 
+  // Only an anonymous warning survives a return to this same personal board.
+  const [uncertain, setUncertain] = useState(false);
+  useLayoutEffect(() => {
+    const clearWarning = () => setUncertain(false);
+    clearWarning();
+    if (!dispatch?.current()) return;
+    dispatch.signal.addEventListener('abort', clearWarning, { once: true });
+    const timer = window.setTimeout(clearWarning, Math.max(0, dispatch.deadline - Date.now()));
+    return () => {
+      dispatch.signal.removeEventListener('abort', clearWarning);
+      window.clearTimeout(timer);
+    };
+  }, [dispatch, company]);
+  const warning = uncertain && dispatch?.current() &&
+    <p role="alert">Änderung möglicherweise gespeichert. Vor erneutem Versuch den aktuellen Stand prüfen.</p>;
+
   function load(value: string, next = scale, id = company, keepDraft = false) {
     if (busy || !inRange(value)) return;
     booking.current?.abort();
+    if (company !== id) setUncertain(false);
     void run(async () => {
       const current = await api<BoardPage>(boardUrl(id, value, next));
       if (company !== id || view.kind !== 'overview') { setTerm(''); setBranch(''); }
@@ -147,8 +164,10 @@ export function BoardPanel({ access, first, api, busy, run, clear, dispatch }: P
         {row.receipt && <span>{deliveries[row.receipt.status]}</span>}
         {row.plan?.status === 'cancelled' && <p>Der Termin ist abgesagt und belegt keine Zeit mehr.</p>}
       </div>
+      {warning}
       {view.kind === 'booked' && canPlan && dispatch && view.session &&
-        <BookedDispatch busy={busy} session={view.session} context={{
+        <BookedDispatch busy={busy} session={view.session}
+          unconfirmed={() => { if (dispatch.current()) setUncertain(true); }} context={{
           actorId: dispatch.actorId, tenantId: dispatch.tenantId, owner: dispatch.owner,
           companyId: company, access, rights: dispatch.rights, page, outcome: view
         }} />}
@@ -170,6 +189,7 @@ export function BoardPanel({ access, first, api, busy, run, clear, dispatch }: P
           {scale === mode && <Check size={16} aria-hidden="true" />}{scales[mode]}
         </ActionButton>)}
     </div>}>
+    {warning}
     <div className="record-tools">
       <div className="org-actions">
         <ActionButton disabled={busy || !inRange(prev)} onClick={() => load(prev)}>

@@ -1,4 +1,4 @@
-// Standalone synthetic browser test. Build only this component in memory; no app route or server.
+// Standalone synthetic browser test of the dialog and its board lifecycle. No app route or server.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,9 @@ const output = await build({ root, logLevel: 'error', build: {
   load: id => id !== entry ? undefined : `
     import { createRoot } from 'react-dom/client';
     import { BookedDispatch } from './src/BookedDispatch';
+    import { BoardPanel } from './src/BoardPanel';
+    import { BoardSessions } from './src/boardSession';
+    import { boardUrl } from './src/board';
     import './src/style.css';
     import './src/workspaces.css';
     const controller = new AbortController();
@@ -23,16 +26,58 @@ const output = await build({ root, logLevel: 'error', build: {
       tenantId: context.tenantId, actorId: context.actorId, companyId: context.companyId,
       generation: 1, signal: controller.signal, current: () => !controller.signal.aborted,
       expiresAt: Date.now() + 60000,
-      api: async (path, method, data, signal) => {
+      api: async (path, method, data, signal, sent) => {
         signal.addEventListener('abort', () => window.aborted = true, { once: true });
-        const result = await window.mock(path, method, data);
+        const pending = window.mock(path, method, data);
+        if (method === 'POST') sent?.();
+        const result = await pending;
         if (typeof result === 'number') throw result;
         return result;
       }
     };
     window.revoke = () => controller.abort();
     const view = createRoot(document.getElementById('test'));
-    view.render(<BookedDispatch context={context} session={session} busy={false} />);
+    if (!window.board) view.render(<BookedDispatch context={context} session={session} busy={false} unconfirmed={() => window.unknown = true} />);
+    else {
+      const {companyId, tenantId, actorId, outcome, rights, access} = context;
+      const {employeeId, requirements} = outcome.work;
+      const period = path => {
+        const params = new URL(path, location.origin).searchParams;
+        return {...context.page, entries: [], from: params.get('from'), days: Number(params.get('days')),
+          people: context.page.people.map(p => ({...p, canEdit:true, teamId:requirements.teamId}))};
+      };
+      async function plan(path, method, data) {
+        if (path.includes('/appointments?')) return period(path);
+        if (path.includes('/resources?')) {
+          const params = new URL(path, location.origin).searchParams;
+          return {...period(path), teams:[{id:requirements.teamId,name:'Montage'}], resources:[],
+            window:{day:params.get('day'),at:params.get('at'),minutes:Number(params.get('minutes'))}};
+        }
+        if (path.endsWith('/preview')) return {suggestions:[{window:data.first,weather:'independent'}],excluded:[]};
+        if (!path.endsWith('/book')) throw Error('Unexpected board call');
+        return {...outcome.entry, seriesId:data.requestId, startUtc:new Date().toISOString(),
+          endUtc:new Date(Date.now()+60000).toISOString(),
+          plan:{...outcome.entry.plan, ...data.window, zone:'Europe/Berlin', title:data.title}};
+      }
+      access.companies.push({id:'11111111-1111-4111-8111-000000000090',name:'Andere'});
+      const sessions = new BoardSessions();
+      window.logout = () => sessions.invalidate();
+      window.openBoard = (actor = actorId, tenant = tenantId) => {
+        const until = new Date(Date.now()+600000).toISOString();
+        const dispatch = sessions.capture({access:'synthetic',sessionId:'one',expiresAt:until,absoluteEnd:until},
+          {id:tenant,canManage:false},{userId:actor,tenantIds:[tenant]},actor,rights,
+          async (path,method,body,signal) => {
+            signal.addEventListener('abort', () => window.aborted = true, {once:true});
+            const result = await window.mock(path.slice(('/tenants/'+tenant).length),method,body);
+            if (method==='POST') window.returned = (window.returned || 0)+1;
+            if (typeof result === 'number') throw result;
+            return Response.json(result);
+          },window.logout);
+        view.render(<BoardPanel key={dispatch.generation} access={access} dispatch={dispatch}
+          first={period(boardUrl(companyId))} api={plan} run={action=>action()} clear={()=>{}} busy={false}/>);
+      };
+      window.openBoard();
+    }
   `
 }] });
 const script = output.output.find(a => a.type === 'chunk' && a.isEntry).code;
@@ -87,12 +132,13 @@ try {
     return posts.shift() ?? { revision: data.revision + 1, withdrawn: data.withdraw };
   });
   const button = name => page.getByRole('button', { name, exact: true });
-  async function start(queue = [], results = []) {
+  async function start(queue = [], results = [], board = false) {
     reads = []; writes = []; responses = [...queue]; posts = [...results];
     await page.goto('http://127.0.0.1/');
-    await page.evaluate(value => { window.context = value; }, context);
+    await page.evaluate(value => { window.context = value.context; window.board = value.board; }, { context, board });
     await page.addStyleTag({content: css});
     await page.addScriptTag({content: script});
+    if (board) await reserve();
     await expect(button('Zuordnung prüfen')).toBeVisible();
     assert.deepEqual(reads, []);
     assert.deepEqual(writes, []);
@@ -100,12 +146,40 @@ try {
     await button('Testkunde · P-1 · Werk').click();
     await button('A-1 · Ausbau · Montage').click();
   }
+  async function reserve() {
+    await button('Einsatz planen').click();
+    await page.getByLabel('Einsatz', {exact:true}).fill('Montage');
+    for (const [name,value] of [['Einsatzort',branchId],['Team',teamId],['Verantwortlich',employeeId]]) {
+      await page.getByRole('combobox',{name,exact:true}).selectOption(value);
+    }
+    await button('Zeiten prüfen').click();
+    await page.getByRole('button',{name:/^Auswählen ·/}).click();
+    await button('Einsatz buchen').click();
+  }
   async function choose() {
     await expect(page.getByRole('group', {name: 'Eine gebuchte Person wählen'})).toBeVisible();
     const radio = page.getByRole('radio', {name: /Mira · 42/});
     await expect(radio).not.toBeChecked();
     await radio.press('Space');
   }
+  const warning = page.getByText('Änderung möglicherweise gespeichert. Vor erneutem Versuch den aktuellen Stand prüfen.', {exact:true});
+  let finish;
+  const committed = new Promise(resolve => { finish = resolve; });
+  await start([], [committed], true);
+  await choose(); await button('Freigeben').click();
+  await expect.poll(() => writes.length).toBe(1);
+  await button('Zur Plantafel').click();
+  await expect(button('Einsatz planen')).toBeVisible();
+  assert(await page.evaluate(() => window.aborted));
+  await expect(warning).toBeVisible();
+  finish({revision:1,withdrawn:false});
+  await expect.poll(() => page.evaluate(() => window.returned)).toBe(1);
+  await expect(warning).toBeVisible();
+  await expect(page.getByText(/Serverfreigabe/)).toHaveCount(0);
+  assert.equal(writes.length, 1);
+  await page.evaluate(() => window.logout());
+  await expect(warning).toHaveCount(0);
+  console.log('ok - returning to the board during POST retains only a neutral warning until logout');
   await start();
   await expect(page.getByRole('radio', {name: /Personal-ID/})).toHaveCount(1);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -146,16 +220,31 @@ try {
   assert.equal(reads.filter(r => r === url).length, 4);
   assert.equal(writes.length, 2);
   assert.equal(writes[1].revision, 4);
+  assert.equal(await page.evaluate(() => !!window.unknown), false);
   assert.notEqual(writes[0].requestId, writes[1].requestId);
   console.log('ok - stale confirmation and POST conflict both reset choice, explicit new request only');
   const current = { ...preview, candidates: [{ ...head, headRevision: 7, headState: 'current' }] };
   await start([current, current]); await choose(); await button('Freigabe entziehen').click();
   await expect(page.getByRole('status')).toHaveText('Mira · 42 · Serverfreigabe entzogen.');
   assert.deepEqual(writes, [{ requestId: writes[0].requestId, revision: 7, withdraw: true, branchId, link: null }]);
-  await start([], [503]); await choose(); await button('Freigeben').click();
-  await expect(page.getByRole('alert')).toContainText('Ergebnis unklar');
+  await start([], [503], true); await choose(); await button('Freigeben').click();
+  await expect(warning).toBeVisible();
   await expect(button('Freigeben')).toHaveCount(0);
   assert.equal(writes.length, 1);
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  await expect(button('Zuordnung prüfen')).toBeVisible();
+  await button('Zuordnung prüfen').click();
+  await button('Testkunde · P-1 · Werk').click();
+  await button('A-1 · Ausbau · Montage').click();
+  await expect(page.getByRole('radio', {name: /Mira/})).not.toBeChecked();
+  assert.equal(reads.filter(r => r === url).length, 3);
+  assert.equal(writes.length, 1);
+  await button('Zur Plantafel').click();
+  await expect(warning).toBeVisible();
+  await page.getByRole('combobox', { name: 'Gesellschaft' }).selectOption({label:'Andere'});
+  await expect(warning).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Gesellschaft' }).selectOption(companyId);
+  await expect(warning).toHaveCount(0);
   console.log('ok - withdrawal only for current head, no silent retry after uncertain result');
   await start([], [403]); await choose(); await button('Freigeben').click();
   await expect(page.getByRole('alert')).toContainText('Berechtigung');
@@ -183,15 +272,71 @@ try {
   release(preview);
   await expect(page.getByRole('region')).toHaveCount(0);
   assert(await page.evaluate(() => window.aborted));
+  assert.equal(await page.evaluate(() => !!window.unknown), false);
   assert.equal(writes.length, 0);
   console.log('ok - scope cancellation during pending final GET, late response ignored, no write');
+  const boardRead = new Promise(resolve => { release = resolve; });
+  await start([preview, boardRead], [], true); await choose(); await button('Freigeben').click();
+  await expect.poll(() => reads.filter(r => r === url).length).toBe(2);
+  await button('Zur Plantafel').click();
+  await expect(button('Einsatz planen')).toBeVisible();
+  release(preview);
+  await expect(warning).toHaveCount(0);
+  assert(await page.evaluate(() => window.aborted));
+  assert.equal(writes.length, 0);
+  console.log('ok - returning to board during GET triggers no warning');
+  await start([], [], true); await choose(); await button('Freigeben').click();
+  await expect(page.getByText(/Serverfreigabe bestätigt/)).toBeVisible();
+  await button('Zur Plantafel').click();
+  await expect(button('Einsatz planen')).toBeVisible();
+  await expect(warning).toHaveCount(0);
+  assert.equal(writes.length, 1);
+  console.log('ok - exact receipt and subsequent return leave no pending warning');
   await page.clock.install();
   await start(); await choose();
   await expect(button('Freigeben')).toBeVisible();
   await page.clock.fastForward(61000);
   await expect(page.getByRole('region')).toHaveCount(0);
+  assert.equal(await page.evaluate(() => !!window.unknown), false);
   assert.equal(writes.length, 0);
   console.log('ok - expiry removes confirmation without a write');
+  await start([], [], true); await choose();
+  await expect(button('Freigeben')).toBeVisible();
+  await page.clock.fastForward(61000);
+  await expect(button('Freigeben')).toHaveCount(0);
+  await expect(warning).toHaveCount(0);
+  assert.equal(writes.length, 0);
+  console.log('ok - expiry before POST leaves no warning on the personal board');
+  let resolveOld;
+  const late = new Promise(resolve => { resolveOld = resolve; });
+  await start([], [late, { revision: 7, withdrawn: false }], true);
+  await choose(); await button('Freigeben').click();
+  await expect.poll(() => writes.length).toBe(1);
+  await page.clock.fastForward(61000);
+  await expect(warning).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  await expect(button('Freigeben')).toHaveCount(0);
+  assert.equal(writes.length, 1);
+  // Rebind twice without a reload. A new person does not inherit the old warning.
+  await page.evaluate(actor => window.openBoard(actor), id(30));
+  await expect(warning).toHaveCount(0);
+  await reserve();
+  await button('Zuordnung prüfen').click();
+  await button('Testkunde · P-1 · Werk').click();
+  await button('A-1 · Ausbau · Montage').click();
+  await choose(); await button('Freigeben').click();
+  await expect(warning).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  assert.equal(writes.length, 2);
+  assert.notEqual(writes[0].requestId, writes[1].requestId);
+  resolveOld({revision:1,withdrawn:false});
+  await expect.poll(() => page.evaluate(() => window.returned)).toBe(2);
+  await expect(warning).toBeVisible();
+  await expect(page.getByText(/Serverfreigabe/)).toHaveCount(0);
+  await page.evaluate(([actor,tenant]) => window.openBoard(actor,tenant), [id(30),id(31)]);
+  await expect(warning).toHaveCount(0);
+  assert.equal(writes.length, 2);
+  console.log('ok - lease expiry during POST, bad receipt and late success cannot cross personal or tenant scope');
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

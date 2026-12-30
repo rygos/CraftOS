@@ -1,6 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { ActionButton } from './design';
-import type { ProtectedApi } from './SignInPanel';
 import type { ProjectFile, ProjectIndex } from './projects';
 import { booked, checkReceipt, choices, command, directory, directoryPath, employeeLabel, filePath,
   previewPath, verified, type Booking, type Candidate, type Choice, type DispatchContext,
@@ -8,9 +7,10 @@ import { booked, checkReceipt, choices, command, directory, directoryPath, emplo
 
 export type BookingSession = {
   tenantId: string; actorId: string; companyId: string;
-  generation: number; expiresAt: number; signal: AbortSignal; current: () => boolean; api: ProtectedApi;
+  generation: number; expiresAt: number; signal: AbortSignal; current: () => boolean;
+  api: <T>(path: string, method?: string, body?: object, signal?: AbortSignal, sent?: () => void) => Promise<T>;
 };
-type Props = { context: DispatchContext; session: BookingSession; busy: boolean };
+type Props = { context: DispatchContext; session: BookingSession; busy: boolean; unconfirmed: () => void };
 type Selection = { project: Project; task: Choice; preview: Preview };
 type Step = { kind: 'start' } | { kind: 'projects'; items: Project[]; next: string | null }
   | { kind: 'tasks'; project: Project; items: Choice[] }
@@ -36,7 +36,7 @@ export function BookedDispatch(props: Props) {
   return <DispatchSteps key={key} {...props} booking={booking} until={until} />;
 }
 
-function DispatchSteps({ context, session, busy, booking, until }: Props & { booking: Booking; until: number }) {
+function DispatchSteps({ context, session, busy, booking, until, unconfirmed }: Props & { booking: Booking; until: number }) {
   const [step, setStep] = useState<Step>({ kind: 'start' });
   const [pending, setPending] = useState('');
   const [expired, setExpired] = useState(false);
@@ -56,6 +56,7 @@ function DispatchSteps({ context, session, busy, booking, until }: Props & { boo
   useLayoutEffect(() => {
     function expire() {
       flight.current?.abort();
+      setStep({ kind: 'start' });
       setExpired(true);
     }
     const timer = window.setTimeout(expire, Math.max(0, until - Date.now()));
@@ -71,26 +72,47 @@ function DispatchSteps({ context, session, busy, booking, until }: Props & { boo
     if (step.kind !== 'start' && step.kind !== 'confirm') heading.current?.focus();
   }, [step.kind]);
 
-  async function run(activity: string, work: (signal: AbortSignal) => Promise<Step>, writing = false) {
+  async function run(activity: string, work: (signal: AbortSignal,
+    attempt: { sent: () => void; rejected: () => void }) => Promise<Step>) {
     if (disabled || flight.current || !active()) return;
     const controller = new AbortController();
     flight.current = controller;
     const signal = controller.signal;
+    // This controller identifies only this attempt. An abort cannot undo a submitted POST.
+    let submitted = false;
+    function uncertain() {
+      if (!submitted || flight.current !== controller) return;
+      submitted = false;
+      unconfirmed();
+    }
+    signal.addEventListener('abort', uncertain, { once: true });
     setPending(activity);
     try {
-      const next = await work(signal);
-      if (!signal.aborted && active()) setStep(next);
+      const next = await work(signal, {
+        sent: () => { submitted = true; },
+        rejected: () => { submitted = false; }
+      });
+      if (!signal.aborted && active()) {
+        submitted = false;
+        setStep(next);
+      }
     } catch (reason) {
       if (signal.aborted || !active()) return;
       const denied = reason === 401 || reason === 403 || reason === 404;
+      if (denied) submitted = false;
+      if (submitted) {
+        setStep({ kind: 'start' });
+        return;
+      }
       const message = reason === 401 ? 'Sitzung abgelaufen. Bitte erneut anmelden.'
         : reason === 403 ? 'Für diese Zuordnung fehlt die Berechtigung.'
         : reason === 404 ? 'Der Einsatz oder die Aufgabe ist nicht mehr verfügbar.'
         : reason === 409 ? 'Der Stand hat sich geändert. Bitte Buchung und Projekt neu prüfen.'
-        : writing ? 'Ergebnis unklar. Prüfen Sie den aktuellen Stand vor jeder weiteren Änderung.'
         : 'Der Stand konnte nicht sicher geprüft werden.';
       setStep({ kind: 'stop', message, denied });
     } finally {
+      signal.removeEventListener('abort', uncertain);
+      uncertain();
       if (!signal.aborted) {
         flight.current = null;
         setPending('');
@@ -121,7 +143,7 @@ function DispatchSteps({ context, session, busy, booking, until }: Props & { boo
   function confirm() {
     if (step.kind !== 'confirm') return;
     const { project, task, preview, selected } = step;
-    void run('Zuordnung wird geprüft …', async signal => {
+    void run('Zuordnung wird geprüft …', async (signal, attempt) => {
       // A previous selection never authorizes a changed account, booking or stream head.
       const fresh = await inspect(project, task, signal, true);
       if (signal.aborted || !active()) throw 401;
@@ -130,15 +152,16 @@ function DispatchSteps({ context, session, busy, booking, until }: Props & { boo
           current.headRevision !== selected.headRevision || current.headState !== selected.headState) return fresh;
       const { path, body } = command(company, booking, project, task, fresh.preview, current);
       try {
-        const result = await session.api<unknown>(path, 'POST', body, signal);
+        const result = await session.api<unknown>(path, 'POST', body, signal, attempt.sent);
         checkReceipt(result, body);
       } catch (reason) {
         if (reason !== 409) throw reason;
+        attempt.rejected();
         return inspect(project, task, signal, true);
       }
       return { kind: 'done', project, task, message: label(selected) + (body.withdraw
         ? ' · Serverfreigabe entzogen.' : ' · Serverfreigabe bestätigt.') };
-    }, true);
+    });
   }
 
   if (!active()) return null;

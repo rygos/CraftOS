@@ -34,14 +34,16 @@ export class BoardSessions {
       const until = Math.min(deadline, Date.parse(endUtc));
       const live = () => current() && !signal.aborted && Date.now() < until;
       return { tenantId, actorId, companyId, generation, expiresAt: until, signal, current: live,
-        async api<T>(path: string, method = 'GET', body?: object, cancel?: AbortSignal) {
+        async api<T>(path: string, method = 'GET', body?: object, cancel?: AbortSignal, sent?: () => void) {
           const combined = cancel ? AbortSignal.any([signal, cancel]) : signal;
           function check() {
             if (!live() || combined.aborted) throw new DOMException('Ansicht geschlossen', 'AbortError');
           }
           check();
           try {
-            const response = await request('/tenants/' + tenantId + path, method, body, combined, access);
+            const responsePending = request('/tenants/' + tenantId + path, method, body, combined, access);
+            if (method === 'POST') sent?.();
+            const response = await responsePending;
             check();
             const result: T = await response.json();
             check();
@@ -53,6 +55,7 @@ export class BoardSessions {
           }
         } };
     }
-    return { tenantId, actorId, sessionId, generation, rights, owner: tenant.canManage, current, bind };
+    return { tenantId, actorId, sessionId, generation, rights, owner: tenant.canManage,
+      signal: controller.signal, deadline, current, bind };
   }
 }
