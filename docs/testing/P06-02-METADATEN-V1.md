@@ -14,12 +14,20 @@ Darüber verweigert der Decoder das gesamte Ergebnis ohne Kürzung. Die
 Pflichtunterlagen müssen in derselben Reihenfolge und Fassung referenziert
 sein. Ihre Nutzdaten werden hier weder gelesen noch als geprüft bestätigt.
 
-Ein bytevollständiges Paket kann lokal unlesbar sein. Der Decoder ist
-unregistriert und ändert weder Speicherstatus noch Anzeige. Eine spätere
-Integration muss vor „Offline verfügbar“ die aktuelle Autorisierung, das
-dauerhafte vollständige Rücklesen einschließlich der Pflichtunterlagen und
-die lokale Lesbarkeit derselben Generation gemeinsam nachweisen. Auch dann
-benötigt der Abschluss eine eigene Freigabe.
+Die unregistrierte [Speicherprüfung](../../apps/mobile/lib/offline/order_package_storage.dart)
+`assessStoredOfflineOrderMetadata` benötigt eine neue geschützte Transaktion
+nach dem Commit. Sie prüft Marker, Manifest und alle Pflichtobjekte und
+dekodiert die Metadaten aus denselben rückgelesenen Bytes. Vorher und
+nachher müssen Berechtigung, sichere Zeit und Profilbindung passen.
+Fehlt dieser Nachweis, gilt `unavailable`. Ohne vollständigen Bytebeleg
+gilt `incomplete`. Ein vollständiges, aber lokal unlesbares Paket ergibt
+`uninterpretable`. Nur `interpretable` nennt Generation und Manifest-Digest.
+Die reine Byteprüfung bleibt unabhängig. Es gibt keine Nutzdaten zurück
+und keinen Rückgriff auf eine andere Generation.
+
+Der aufrufende Schutzpfad muss die Transaktion und die abschließenden
+nativen Prüfungen selbst absichern. Die Beobachtung erteilt keine Freigabe
+für „Offline verfügbar“, Bearbeitung, Abschluss oder Synchronisation.
 
 Die [synthetischen Tests](../../apps/mobile/test/order_package_metadata_test.dart)
 nutzen die V1-Bytes aus `OfflineOrderPacketTests` mit und ohne Team und
