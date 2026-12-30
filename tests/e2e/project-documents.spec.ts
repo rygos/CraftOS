@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { checkPlanning, openPlanning } from './planning';
 
@@ -19,11 +20,13 @@ async function documents(page: Page, customer = true) {
   const record = await response.json();
   const { project } = record;
   const links = { customerId: project.customerId, projectId: project.id, propertyId: id(7) };
+  const body = (version: number) => 'Plan Raum 0' + version;
   const rows = [1, 2].map(version => ({
     id: id(version), title: 'Raumplan', links, team: true, revision: 3,
     canClassify: true, canComplete: true, canEdit: true, assignedToMe: true,
     category: 'report', dueOn: '2031-01-10', labels: { customer: 'Bauverein Hafen', project: project.name },
-    file: { id: id(version + 2), state: 'ready', format: 'txt', fileName: 'Plan.txt', size: 12, version }
+    file: { id: id(version + 2), state: 'ready', format: 'txt', fileName: 'Plan.txt', size: 12, version,
+      digest: createHash('sha256').update(body(version)).digest('hex') }
   }));
   const row = rows[1];
   const file = response.url();
@@ -47,7 +50,7 @@ async function documents(page: Page, customer = true) {
       items: ++pages === 1 ? rows : [rows[0]], next: null, edit: true, team: true
     } });
     if (url === detail) return route.fulfill({ json: row });
-    await route.fulfill({ body: 'Plan Raum 02', contentType: 'application/octet-stream' });
+    await route.fulfill({ body: body(row.file.version), contentType: 'application/octet-stream' });
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('combobox', { name: 'Projektbereich', exact: true }).selectOption('documents');
@@ -83,7 +86,7 @@ test('opens only the selected project document and returns through fresh project
   const download = await downloading;
   expect(download.suggestedFilename()).toBe('Plan.txt');
   await download.delete();
-  expect(reads).toEqual([list, detail, detail, content]);
+  expect(reads).toEqual([list, detail, detail, content, detail]);
   await button(back).tap();
   await expect(page.locator('#project-documents')).toBeFocused();
   await expect(page.locator('#project-file')).toHaveText('Sanierung Hafen');
@@ -91,7 +94,7 @@ test('opens only the selected project document and returns through fresh project
   await expect(button('Raumplan · Plan.txt · Version 1')).toBeVisible();
   await expect(button('Zum Kundenprofil')).toBeVisible();
   await expect(button('Dokument hochladen')).toHaveCount(0);
-  expect(reads).toEqual([list, detail, detail, content, file, list]);
+  expect(reads).toEqual([list, detail, detail, content, detail, file, list]);
   expect(actions).toEqual(['Raumplan', 'Herunterladen', back]);
   expect(unexpected).toEqual([]);
 });
@@ -136,5 +139,42 @@ for (const failure of ['version', 'property', 'download', 'company', 401, 403, 4
     else await expect(page.getByLabel('Aktiver Mandant')).toHaveValue('');
     expect(reads).toEqual(returning || failure === 'download' ? [list, detail] : [list]);
     expect(unexpected).toEqual([]);
+  });
+}
+
+for (const change of ['version', 'rights']) {
+  test('discards downloaded bytes on in-flight ' + change + ' change after migration', async ({ page }) => {
+    const { button, list, detail, content, row, reads, unexpected } = await documents(page);
+    const downloads: string[] = [];
+    page.on('download', event => downloads.push(event.suggestedFilename()));
+    await button(choice).click();
+    await expect(page.locator('#document-detail')).toBeFocused();
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    await page.route(content, async route => {
+      started.resolve();
+      await release.promise;
+      await route.fallback();
+    }, { times: 1 });
+    try {
+      await page.getByRole('region', { name: 'Raumplan', exact: true }).getByRole('button', { name: 'Herunterladen' }).click();
+      await started.promise;
+      await expect(button(back)).toBeDisabled();
+      expect(reads).toEqual([list, detail, detail]);
+      await page.route(detail, async route => {
+        expect(route.request().method()).toBe('GET');
+        expect(route.request().postDataBuffer()).toBeNull();
+        reads.push(route.request().url());
+        if (change === 'rights') return route.fulfill({ status: 403 });
+        await route.fulfill({ json: { ...row, file: { ...row.file, id: id(8), version: 3 } } });
+      }, { times: 1 });
+    } finally {
+      release.resolve();
+    }
+    await expect(page.getByRole('alert')).toContainText(change === 'rights' ? 'nicht erlaubt' : 'Mandant nicht verfügbar');
+    await expect(page.locator('#document-detail')).toHaveCount(0);
+    expect(reads).toEqual([list, detail, detail, content, detail]);
+    expect(unexpected).toEqual([]);
+    expect(downloads).toEqual([]);
   });
 }

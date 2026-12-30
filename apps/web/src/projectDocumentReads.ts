@@ -7,6 +7,7 @@ const guid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 function checkRow(row: DocumentEntry, project: Project) {
   if (!row?.links || !row.file || !guid.test(row.id) || !guid.test(row.file.id) || row.file.state !== 'ready' ||
+      typeof row.file.digest !== 'string' || !/^[0-9a-f]{64}$/.test(row.file.digest) ||
       !Number.isSafeInteger(row.file.version) || row.file.version < 1 ||
       !guid.test(project.id) || !guid.test(project.customerId) ||
       (row.links.propertyId != null && !guid.test(row.links.propertyId)) ||

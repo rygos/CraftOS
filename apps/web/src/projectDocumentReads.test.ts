@@ -6,8 +6,9 @@ import type { ProtectedApi } from './SignInPanel';
 const id = (n: number) => '00000000-0000-4000-8000-00000000000' + n;
 const project = { id: id(1), customerId: id(2), companyId: id(3), number: 'PR-1', name: 'Hof' };
 const links = { customerId: project.customerId, projectId: project.id, propertyId: id(4), equipmentId: id(5) };
+const validDigest = 'a1'.repeat(32);
 const row = { id: id(6), title: 'Plan', links,
-  file: { id: id(7), state: 'ready', version: 2, fileName: 'Plan.pdf' } } as DocumentEntry;
+  file: { id: id(7), state: 'ready', version: 2, fileName: 'Plan.pdf', digest: validDigest } } as DocumentEntry;
 const other = { ...row, id: id(8), file: { ...row.file, id: id(9), version: 1 } };
 const signal = new AbortController().signal;
 const reply = (value: unknown): ProtectedApi => async <T>() => value as T;
@@ -39,10 +40,27 @@ test('rejects unrelated, ambiguous, blocked or malformed list rows before naviga
   await expect(projectDocuments(unexpected, project, signal, 'bad&after=')).rejects.toBe(404);
 });
 
+test('requires a canonical lowercase SHA-256 on the page, selection and fresh detail', async () => {
+  const unexpected = async () => { throw new Error('must not query'); };
+  const { digest, ...withoutDigest } = row.file;
+  const invalid = [undefined, null, '', 'a'.repeat(63), 'a'.repeat(65), 'z'.repeat(64), validDigest.toUpperCase(),
+    digest + '\n', [digest]];
+  for (const file of [withoutDigest, ...invalid.map(value => ({ ...withoutDigest, digest: value }))]) {
+    const bad = { ...row, file } as DocumentEntry;
+    await expect(projectDocuments(reply({ items: [bad] }), project, signal)).rejects.toBe(404);
+    await expect(projectDocument(unexpected, project, bad, signal)).rejects.toBe(404);
+    await expect(projectDocument(reply(bad), project, row, signal)).rejects.toBe(404);
+  }
+  const fresh = { ...row, file: { ...row.file, digest } };
+  await expect(projectDocument(reply(fresh), project, row, signal)).resolves.toEqual(row);
+  const changed = { ...row, file: { ...row.file, digest: 'b'.repeat(64) } };
+  await expect(projectDocument(reply(changed), project, row, signal)).rejects.toBe(404);
+});
+
 test('requires the same file version, document and all links on the fresh server response', async () => {
   for (const changed of [{ id: other.id }, ...Object.keys(links).map(key => ({ links: { ...links, [key]: other.id } })),
     { links: { customerId: project.customerId, projectId: project.id } },
-    ...[{ id: other.file.id }, { version: 3 }, { digest: 'changed' }, { state: 'rejected' }].map(update => ({ file: { ...row.file, ...update } }))]) {
+    ...[{ id: other.file.id }, { version: 3 }, { state: 'rejected' }].map(update => ({ file: { ...row.file, ...update } }))]) {
     await expect(projectDocument(reply({ ...row, ...changed }), project, row, signal)).rejects.toBe(404);
   }
 });

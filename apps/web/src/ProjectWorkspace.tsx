@@ -121,10 +121,11 @@ export function ProjectWorkspace({ initial, back, customer, archived, fromCustom
   if (part === 'documents' && controls.documents && docs && reading) {
     return <DocumentView row={reading} project={project.number + ' · ' + project.name} busy={busy} run={run}
       back={() => load(null, true)} file={async () => {
-        // The version endpoint also serves old releases. Check the current selection again before downloading.
+        // The version endpoint also serves old releases. Check the selection on both sides of the transfer.
         const current = await projectDocument(api, project, reading, docs.signal);
         docs.signal.throwIfAborted();
         const content = await controls.file('/documents/' + current.id + '/versions/' + current.file.id + '/content');
+        await projectDocument(api, project, reading, docs.signal);
         docs.signal.throwIfAborted();
         return content;
       }} />;
