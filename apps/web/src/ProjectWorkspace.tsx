@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, CircleCheckBig, ClipboardCheck, HardHat, RefreshCw } from 'lucide-react';
 import { Panel, Tag } from './design';
-import type { DocumentPage } from './documents';
+import type { DocumentEntry, DocumentPage } from './documents';
+import { DocumentView } from './DocumentView';
+import { projectDocument, projectDocuments } from './projectDocumentReads';
 import { ProjectInspections } from './ProjectInspections';
 import { ProjectDocuments } from './ProjectDocuments';
 import { Comparison, ProjectFigures } from './ProjectFigures';
@@ -57,7 +59,9 @@ export function ProjectWorkspace({ initial, back, customer, archived, fromCustom
   const { api, busy, clear, run } = controls;
   const [record, setRecord] = useState(initial);
   const [part, select] = useState<Section>('plan');
-  const [docs, setDocs] = useState<DocumentPage>();
+  const [docs, setDocs] = useState<{ page: DocumentPage; signal: AbortSignal }>();
+  const [reading, setReading] = useState<DocumentEntry>();
+  const documentAccess = useRef<AbortController | null>(null);
   const [generation, reset] = useState(0);
   const { project, rights, siteId, partial, closed, sites, packages } = record;
   const path = projectPath(project.customerId) + '/' + project.id + '/file';
@@ -67,12 +71,27 @@ export function ProjectWorkspace({ initial, back, customer, archived, fromCustom
   if (record.inspections) visible.push('inspections');
   if (!siteId && !partial && (record.closure || (!closed && rights.costs && rights.time))) visible.push('finish');
 
+  useLayoutEffect(() => {
+    const access = new AbortController();
+    documentAccess.current = access;
+    setReading(undefined);
+    setDocs(undefined);
+    select(previous => previous === 'documents' ? 'plan' : previous);
+    return () => access.abort();
+  }, [controls.actor, controls.documents, project.id, project.customerId, project.companyId, siteId]);
+
   function load(site: string | null, refresh = false) {
     void run(async () => {
-      const data = await api<ProjectFile>(path + (site ? '?siteId=' + site : ''));
-      if (fromCustomer) checkProject(data, initial.project, site);
-      if (refresh && part === 'documents') setDocs(await api<DocumentPage>('/documents?projectId=' + project.id));
-      else if (part === 'documents' || part === 'finish' && (site || data.partial || !data.rights.costs || !data.rights.time) ||
+      const signal = refresh && part === 'documents' ? docs?.signal : undefined;
+      signal?.throwIfAborted();
+      const data = await api<ProjectFile>(path + (site ? '?siteId=' + site : ''), 'GET', undefined, signal);
+      if (fromCustomer || signal) checkProject(data, initial.project, site);
+      if (signal) {
+        const page = await projectDocuments(api, data.project, signal);
+        signal.throwIfAborted();
+        setDocs({ page, signal });
+        setReading(undefined);
+      } else if (part === 'documents' || part === 'finish' && (site || data.partial || !data.rights.costs || !data.rights.time) ||
         part === 'services' && !data.rights.costs || part === 'inspections' && !data.inspections) select('plan');
       setRecord(data);
       reset(v => v + 1);
@@ -89,10 +108,26 @@ export function ProjectWorkspace({ initial, back, customer, archived, fromCustom
     if (busy) return;
     clear();
     if (section !== 'documents') { select(section); return; }
+    const signal = documentAccess.current?.signal;
+    if (!controls.documents || siteId || !signal) return;
     void run(async () => {
-      setDocs(await api<DocumentPage>('/documents?projectId=' + project.id));
+      const page = await projectDocuments(api, project, signal);
+      signal.throwIfAborted();
+      setDocs({ page, signal });
+      reset(v => v + 1);
       select(section);
     }, 'Projektdokumente geladen.');
+  }
+  if (part === 'documents' && controls.documents && docs && reading) {
+    return <DocumentView row={reading} project={project.number + ' · ' + project.name} busy={busy} run={run}
+      back={() => load(null, true)} file={async () => {
+        // The version endpoint also serves old releases. Check the current selection again before downloading.
+        const current = await projectDocument(api, project, reading, docs.signal);
+        docs.signal.throwIfAborted();
+        const content = await controls.file('/documents/' + current.id + '/versions/' + current.file.id + '/content');
+        docs.signal.throwIfAborted();
+        return content;
+      }} />;
   }
   // Child panels use this lock only for edits. Keep the actual archive status in the heading.
   const props: FileControls = { ...controls, archived: archived || fromCustomer, record, path, change };
@@ -130,7 +165,12 @@ export function ProjectWorkspace({ initial, back, customer, archived, fromCustom
       {part === 'schedule' && <ProjectSchedule {...props} />}
       {part === 'values' && <ProjectFigures {...props} />}
       {part === 'services' && rights.costs && <ProjectServices {...props} />}
-      {part === 'documents' && docs && <ProjectDocuments {...props} first={docs} />}
+      {part === 'documents' && controls.documents && docs && <ProjectDocuments {...props} first={docs.page}
+        signal={docs.signal} inspect={row => void run(async () => {
+          const fresh = await projectDocument(api, project, row, docs.signal);
+          docs.signal.throwIfAborted();
+          setReading(fresh);
+        }, 'Dokument geöffnet.')} />}
       {part === 'inspections' && record.inspections && <ProjectInspections {...props}
         log={record.inspections} updated={setRecord} />}
       {part === 'finish' && visible.includes('finish') && <Finish {...props} />}

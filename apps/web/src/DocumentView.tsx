@@ -1,4 +1,4 @@
-import { BellRing, FileText, Upload } from 'lucide-react';
+import { ArrowLeft, BellRing, FileText, Upload } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Panel, Tag } from './design';
 import { values, type CatalogControls } from './catalog';
@@ -44,18 +44,23 @@ export function DocumentUpload({ folder, team, busy, run, api, saved, cancel }: 
   </Panel>;
 }
 
-export function DocumentView(props: Props & {
-  row: DocumentEntry; open: (folder: Folder) => void; members: string[];
-}) {
-  const { row, api, run, busy, file, saved, members, open } = props;
+type Editor = Props & { row: DocumentEntry; open: (folder: Folder) => void; members: string[] };
+type ProjectReader = Pick<CatalogControls, 'run' | 'busy' | 'file'> & {
+  row: DocumentEntry; project: string; back: () => void;
+};
+
+export function DocumentView(props: Editor | ProjectReader) {
+  const { row, run, busy, file } = props;
+  const editor = 'project' in props ? undefined : props;
   const [preview, setPreview] = useState<{ text: string; truncated: boolean }>();
   const [confirm, setConfirm] = useState(false);
   const base = path + '/' + row.id;
   const ready = row.file.state === 'ready';
 
   function change(route: string, data: object, success: string) {
+    if (!editor) return;
     void run(async () => {
-      saved(await api<DocumentEntry>(base + route, 'POST', data));
+      editor.saved(await editor.api<DocumentEntry>(base + route, 'POST', data));
       setConfirm(false);
     }, success);
   }
@@ -70,7 +75,10 @@ export function DocumentView(props: Props & {
     }, 'Download gestartet.');
   }
   return <div className="work-pair">
-    <Panel icon={FileText} titleId="document-detail" title={row.title}>
+    <Panel icon={FileText} titleId="document-detail" title={row.title} focusOnOpen={!editor}
+      caption={'project' in props && props.project + ' · Leseansicht'}
+      actions={'project' in props && <button type="button" className="craft-link" disabled={busy} onClick={props.back}>
+        <ArrowLeft size={16} aria-hidden="true" />Zurück zu den Projektdokumenten</button>}>
       <dl className="crm-facts">
         <div><dt>Prüfstatus</dt><dd><Tag tone={ready ? 'success' : row.file.state === 'rejected' ? 'danger' : 'warning'}>
           {states[row.file.state]}
@@ -81,13 +89,13 @@ export function DocumentView(props: Props & {
       <small className="crm-muted">Dokument-ID · <code>{row.id}</code></small>
       {ready && <div className="org-actions">
         <button className="craft-action" disabled={busy} onClick={download}>Herunterladen</button>
-        {row.file.format === 'txt' && <button className="craft-link" disabled={busy} onClick={() => {
+        {editor && row.file.format === 'txt' && <button className="craft-link" disabled={busy} onClick={() => {
           if (preview) setPreview(undefined);
-          else void run(async () => setPreview(await api<{ text: string; truncated: boolean }>(base + '/preview')),
+          else void run(async () => setPreview(await editor.api<{ text: string; truncated: boolean }>(base + '/preview')),
             'Textvorschau geladen.');
         }}>{preview ? 'Vorschau schließen' : 'Textvorschau'}</button>}
       </div>}
-      {preview && <div className="document-text">
+      {editor && preview && <div className="document-text">
         <p className="sales-text">{preview.text}</p>
         {preview.truncated && <small>Gekürzte Vorschau. Die vollständige Datei ist als Download verfügbar.</small>}
       </div>}
@@ -95,28 +103,30 @@ export function DocumentView(props: Props & {
       {!ready && <p>{row.canRetry
         ? 'Die Datei ist in Quarantäne. Wiederholen Sie die Prüfung, sobald Scanner und Ablage verfügbar sind.'
         : 'Diese Datei wurde abgewiesen. Laden Sie bei Bedarf eine geprüfte neue Datei hoch.'}</p>}
-      {row.canRetry && <button className="craft-action" disabled={busy}
+      {editor && row.canRetry && <button className="craft-action" disabled={busy}
         onClick={() => change('/versions/' + row.file.id + '/retry', {}, 'Prüfstatus aktualisiert.')}>Erneut prüfen</button>}
-      <h3>Zugeordnete Mappen</h3>
-      <ul className="folder-links">{foldersOf(row).map(folder => <li key={folder.name}>
-        <button className="craft-link" disabled={busy} onClick={() => open(folder)}>{folder.name}</button>
-      </li>)}</ul>
+      {editor && <>
+        <h3>Zugeordnete Mappen</h3>
+        <ul className="folder-links">{foldersOf(row).map(folder => <li key={folder.name}>
+          <button className="craft-link" disabled={busy} onClick={() => editor.open(folder)}>{folder.name}</button>
+        </li>)}</ul>
+      </>}
     </Panel>
     {ready && <div className="workspace-stack">
-      <DocumentVersions {...props} />
+      {editor && <DocumentVersions {...editor} />}
       <Panel icon={BellRing} titleId="document-task" title="Wiedervorlage">
         {row.category && row.dueOn ? <>
           <strong>{categories[row.category]} · {row.completed ? 'Erledigt' : 'Fällig am ' + date(row.dueOn)}</strong>
           <p>{row.assignedToMe ? 'Mir zugewiesen' : 'Einer anderen Person zugewiesen'}</p>
         </> : <p>Noch nicht klassifiziert. Es ist kein Termin vorgemerkt.</p>}
-        {row.canComplete && <div className="org-actions">
+        {editor && row.canComplete && <div className="org-actions">
           <button className="craft-action" disabled={busy} onClick={() => {
             if (confirm) change('/complete', { revision: row.revision }, 'Vorgang abgeschlossen.');
             else setConfirm(true);
           }}>{confirm ? 'Abschluss bestätigen' : 'Als erledigt markieren'}</button>
           {confirm && <button className="craft-link" disabled={busy} onClick={() => setConfirm(false)}>Abbrechen</button>}
         </div>}
-        {row.canClassify && <form className="crm-stack" onSubmit={classify} key={row.revision}>
+        {editor && row.canClassify && <form className="crm-stack" onSubmit={classify} key={row.revision}>
           <div className="crm-fields">
             <label>Dokumentklasse<select name="category" required defaultValue={row.category ?? ''}>
               <option value="">Bitte auswählen</option>
@@ -126,7 +136,7 @@ export function DocumentView(props: Props & {
             <label>Zuständig<select name="user" required defaultValue="">
               <option value="" disabled>Person auswählen</option>
               <option value="self">Ich selbst</option>
-              {members.map(id => <option key={id} value={id}>Konto {id}</option>)}
+              {editor.members.map(id => <option key={id} value={id}>Konto {id}</option>)}
             </select></label>
           </div>
           <button className="craft-action" disabled={busy}>Wiedervorlage speichern</button>

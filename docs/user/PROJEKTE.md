@@ -27,6 +27,8 @@ Im [Terminplan](TERMINPLAN.md) gliedern Sie die Arbeiten in Phasen, Aufgaben, Ch
 
 Unter **Dokumente** stehen die für Sie freigegebenen Projektunterlagen. Verwenden Sie für vertrauliche Baustellenunterlagen in der Dokumentenablage zusätzlich die passende Immobilie. Allgemeine Projektunterlagen gelten für die gesamte Akte. Die Vergabe einer Aufgabe oder die Beauftragung eines Partners gibt diesem keinen Dokumentzugriff.
 
+Öffnen Sie über den **Dokumenttitel** die Leseansicht mit Dateiname, Version, Prüfstatus und Wiedervorlage. **Herunterladen** startet den Download separat. **Zurück zu den Projektdokumenten** lädt die Akte und die erste Seite der freigegebenen Dokumente erneut. Hat sich die Fassung beim Öffnen geändert oder fehlt der Zugriff, bleibt die Detailansicht gesperrt. Für Änderungen nutzen Sie wie bisher die [Dokumentablage](DOKUMENTE.md).
+
 ## Soll und Ist vergleichen
 
 Wählen Sie unter **Vergleich für** im Abschnitt **Zeiten nach Teilauftrag** den gewünschten Auftrag. Pro sichtbarem Arbeitspaket sehen Sie Sollstunden, freigegebene Iststunden, die Differenz und die Zeitquellen. Die Baustellenauswahl gilt weiter. Die Übersicht erscheint mit Lesezugriff auf Aufträge und Projektzeiten und zeigt ausschließlich Projektwerte. Zum Bearbeiten wechseln Sie zurück zum einzelnen Arbeitspaket.
