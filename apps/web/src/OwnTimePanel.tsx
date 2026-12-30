@@ -9,7 +9,9 @@ import { periodPath, type PeriodQueue } from './timePeriods';
 import { CorrectionPanel, ReviewPanel } from './TimeCorrectionPanels';
 import { reviewPath, type CorrectionHistory, type ReviewQueue } from './timeCorrections';
 import { OwnAllocationPanel } from './OwnAllocationPanel';
-import type { AllocationPage } from './ownAllocations';
+import { AllocationEditor } from './AllocationEditor';
+import { allocationSuggestion, directRange, unchangedSheet, type AllocationPage } from './ownAllocations';
+import type { ProjectIndex } from './projects';
 import { berlinLabel, durationLabel, ownTimesPath, timeKinds, type Sheet, type TimePage } from './ownTimes';
 import type { StockControls } from './stock';
 import type { CompanyMatches, TemplateCompany } from './templates';
@@ -21,15 +23,18 @@ type Props = Omit<StockControls, 'file'> & { companies: CompanyMatches; first?: 
 type View = { kind: 'companies' }
   | { kind: 'list'; company: TemplateCompany; page: TimePage }
   | { kind: 'new'; company: TemplateCompany; access: Access }
-  | { kind: 'detail'; company: TemplateCompany; sheet: Sheet; access: Access }
+  | { kind: 'detail'; company: TemplateCompany; sheet: Sheet; access: Access; range?: WorkRange }
   | { kind: 'corrections'; company: TemplateCompany; history: CorrectionHistory; access: Access }
   | { kind: 'day'; company: TemplateCompany }
   | { kind: 'warnings'; company: TemplateCompany }
   | { kind: 'period'; company: TemplateCompany }
   | { kind: 'period-review'; company: TemplateCompany; queue: PeriodQueue }
   | { kind: 'review'; company: TemplateCompany; queue: ReviewQueue }
+  | { kind: 'assign'; company: TemplateCompany; sheet: Sheet; access: Access; range: WorkRange; projects: ProjectIndex }
   | { kind: 'allocations'; company: TemplateCompany; sheet: Sheet; data: AllocationPage; access: Access };
 type Access = Pick<TimePage, 'canViewAllocations' | 'canViewCorrections'>;
+
+type WorkRange = Pick<Sheet, 'start' | 'end'>;
 
 export function OwnTimePanel({ companies, first, ...controls }: Props) {
   const { api, run, busy, clear } = controls;
@@ -51,7 +56,9 @@ export function OwnTimePanel({ companies, first, ...controls }: Props) {
   function open(id: string, access: Access) {
     void run(async () => {
       const sheet = await api<Sheet>(ownTimesPath(company.id) + '/' + id);
-      setView({ kind: 'detail', company, sheet, access });
+      if (sheet.id !== id) throw 409;
+      const range = await allocationSuggestion(company.id, sheet, access.canViewAllocations, api);
+      setView(current => current === view ? { kind: 'detail', company, sheet, access, range } : current);
     }, 'Zeitaufzeichnung geladen.');
   }
   if (view.kind === 'new') return <OwnTimeEditor {...controls} company={company} back={back}
@@ -64,11 +71,33 @@ export function OwnTimePanel({ companies, first, ...controls }: Props) {
   if (view.kind === 'review') return <ReviewPanel {...controls} company={company} first={view.queue} back={back} />;
   if (view.kind === 'corrections') return <CorrectionPanel {...controls} company={company} first={view.history}
     back={() => open(view.history.original.id, view.access)} />;
+  if (view.kind === 'assign') return <AllocationEditor {...controls} company={company}
+    path={ownTimesPath(company.id) + '/' + view.sheet.id} ranges={[view.range]} projects={view.projects}
+    back={() => open(view.sheet.id, view.access)}
+    saved={data => setView({ kind: 'allocations', company, sheet: view.sheet, data, access: view.access })} />;
   if (view.kind === 'allocations') return <OwnAllocationPanel {...controls} sheet={view.sheet} company={company}
     first={view.data} back={() => open(view.sheet.id, view.access)} />;
 
   if (view.kind === 'detail') {
-    const { sheet } = view;
+    const { sheet, range } = view;
+    const path = ownTimesPath(company.id) + '/' + sheet.id;
+    const assign = (proposal: WorkRange) => {
+      void run(async () => {
+        const pending = { ...view, range: undefined };
+        setView(current => current === view ? pending : current);
+        const current = await api<Sheet>(path);
+        if (!unchangedSheet(sheet, current)) throw 409;
+        const fresh = directRange(current, await api<AllocationPage>(path + '/allocations'));
+        if (!fresh || fresh.start !== proposal.start || fresh.end !== proposal.end) throw 409;
+        const projects = await api<ProjectIndex>('/projects/overview?companyId=' + company.id);
+        if (projects.projects !== true || projects.orders !== true || projects.listingOrders !== false ||
+          !projects.companies.some(c => c.id === company.id) || projects.items.some(p => p.companyId !== company.id)) throw 409;
+        setView(active => active === pending ? { ...view, kind: 'assign', range: fresh, projects } : active);
+      }, 'Projekte geladen.', undefined, {
+        conflict: 'Bitte die Aufzeichnung neu öffnen und die Auftragszeiten prüfen.',
+        interrupted: 'Vorschlag konnte nicht geprüft werden. Bitte öffnen Sie die Auftragszeiten.'
+      });
+    };
     return <Panel titleId="own-time-detail" title="Zeitaufzeichnung" icon={Clock3} focusOnOpen
       caption={company.name + ' · Ortszeit Berlin'}
       actions={<ActionButton disabled={busy} onClick={back}>Zur Übersicht</ActionButton>}>
@@ -80,7 +109,6 @@ export function OwnTimePanel({ companies, first, ...controls }: Props) {
       </dl>
       <div className="org-actions">
         {view.access.canViewAllocations && <ActionButton disabled={busy} onClick={() => void run(async () => {
-          const path = ownTimesPath(company.id) + '/' + sheet.id;
           const data = await api<AllocationPage>(path + '/allocations');
           const current = data.workTicks === sheet.totalsTicks.work ? sheet : await api<Sheet>(path);
           setView({ kind: 'allocations', company, sheet: current, data, access: view.access });
@@ -90,6 +118,9 @@ export function OwnTimePanel({ companies, first, ...controls }: Props) {
           setView({ kind: 'corrections', company, history, access: view.access });
         }, 'Zeitkorrekturen geladen.')}>Zeitkorrekturen</ActionButton>}
       </div>
+      {range && <ActionButton disabled={busy} onClick={() => assign(range)}>
+        Arbeit direkt zuordnen · {berlinLabel(range.start)} bis {berlinLabel(range.end)}
+      </ActionButton>}
       <RecordTable caption="Erfasste Abschnitte" entries={sheet.intervals} rowKey={row => row.start}
         columns={[
           { label: 'Zeitart', render: row => timeKinds[row.kind] },

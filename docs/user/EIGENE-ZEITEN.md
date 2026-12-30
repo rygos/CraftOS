@@ -40,11 +40,15 @@ Die Summe für Arbeit beträgt 3 Std. 30 Min. Die Lücke von 10:15 bis 10:30 zä
 
 Für diesen Ablauf müssen Ihre eigene Zeitaufzeichnung und das Projekt im selben Betrieb und in derselben Gesellschaft liegen. Verwenden Sie eine offene Aufgabe mit Teilauftrag und sichtbarer Baustelle. Die Schritte beziehen sich auf das [gemeinsame synthetische Projektbeispiel](../testing/P05-07-AUFTRAGSZEITEN.md). Die getrennten Beispielmandanten im Labor bleiben getrennt.
 
-1. Öffnen Sie eine gespeicherte Aufzeichnung mit zwei Stunden **Arbeit** von 08:00 bis 10:00. Wählen Sie **Auftragszeiten → Arbeit zuordnen**.
+1. Öffnen Sie eine gespeicherte Aufzeichnung mit zwei Stunden **Arbeit** von 08:00 bis 10:00. Bei genau einem passenden Zeitvorschlag wählen Sie **Arbeit direkt zuordnen**. Prüfen Sie dabei Beginn und Ende. Über **Auftragszeiten → Arbeit zuordnen** erreichen Sie wie bisher die Auswahl auch bei mehreren Vorschlägen.
 2. Suchen Sie nach Projektnummer oder Name. Wählen Sie das Projekt und unter **Tätigkeit** die Montage. Prüfen Sie Teilauftrag, Paket und Baustelle. Erledigte Aufgaben, Checklisten und Meilensteine stehen hier nicht zur Wahl.
 3. Wählen Sie **Abrechenbar**. Übernehmen Sie den Beginn 08:00 und setzen Sie das Ende auf 08:45. Prüfen Sie die Angaben vor **Zuordnung speichern**. Nachträgliche Änderungen sind hier nicht möglich.
 4. Wählen Sie erneut **Arbeit zuordnen**. Wählen Sie die Prüfung des zweiten Teilauftrags und **Nicht abrechenbar**. Speichern Sie 08:45 bis 09:15.
 5. Öffnen Sie dieselbe Aufzeichnung erneut. Die Arbeit bleibt bei **2 Std.** Davon sind **1 Std. 15 Min.** zugeordnet, **45 Min.** abrechenbar und **30 Min.** nicht abrechenbar. Darunter sehen Sie die Einträge und die Summen je Projekt, Teilauftrag und Tätigkeit.
+
+Direkt nach **Zeit speichern** sehen Sie die bestätigte Aufzeichnung. Über **Auftragszeiten** können Sie sofort weiterarbeiten. Erst beim erneuten Öffnen der Aufzeichnung prüft CraftOS, ob es einen eindeutigen Vorschlag gibt.
+
+Bei **Arbeit direkt zuordnen** prüft CraftOS die Aufzeichnung und den Vorschlag erneut. Hat sich der Zeitraum geändert, öffnen Sie die Aufzeichnung neu. **Abbrechen** führt von diesem Direkteinstieg zurück zur Aufzeichnung. Erst **Zuordnung speichern** legt eine Auftragszeit an.
 
 Die Vorschläge berücksichtigen sichtbare Zuordnungen. Bei mehreren Zeiträumen können Sie einen anderen Vorschlag übernehmen. Fahrt, Pause und Lücken sind ausgeschlossen. Zwei Zuordnungen dürfen direkt aneinander anschließen. Überlappungen lehnt CraftOS auch dann ab, wenn die frühere Zuordnung nach einer Rechteänderung ausgeblendet ist. In diesem Fall enthalten die angezeigten Summen nur den weiterhin sichtbaren Teil.
 
