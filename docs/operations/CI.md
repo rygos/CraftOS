@@ -13,7 +13,7 @@ Der [Workflow-Prüfer](../../tools/check_workflow.py) verlangt unter `jobs` die 
 
 ## Laufzeitreserve für das Backend
 
-Für `backend` gilt ein Zeitlimit von 60 Minuten. Beim Abbruch auf `main` nach #244 bestätigte GitHub das Erreichen des früheren 30-Minuten-Limits. Der APT-Download für PostgreSQL und die Compose-Werkzeuge beanspruchte allein 14:55 Minuten für 55,5 MB. In PR #247 benötigte APT 15:18 für 55,0 MB und zusätzlich 07:14 für 22,0 MB Browserpakete. Beide Jobs wurden während des Hosttests abgebrochen. Die nachfolgenden Prüfungen und Uploads blieben aus.
+Für `backend` gilt ein Zeitlimit von 70 Minuten. Beim Abbruch auf `main` nach #244 bestätigte GitHub das Erreichen des früheren 30-Minuten-Limits. Der APT-Download für PostgreSQL und die Compose-Werkzeuge beanspruchte allein 14:55 Minuten für 55,5 MB. In PR #247 benötigte APT 15:18 für 55,0 MB und zusätzlich 07:14 für 22,0 MB Browserpakete. Beide Jobs wurden während des Hosttests abgebrochen. Die nachfolgenden Prüfungen und Uploads blieben aus.
 
 | Backend-Job | PostgreSQL und Compose | Browser-Setup | Bis Hosttest | Hosttest | Danach | Gesamt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -30,7 +30,9 @@ In PR #247 begann der Job um 18:21:38 UTC und der Hosttest um 18:50:21 UTC. Komb
 
 In [PR #262](https://github.com/rygos/CraftOS/actions/runs/51195754007/job/158126270992) dauerten 82 Chromium-Fälle bereits 5,9 Minuten. Auf [`main` nach #263](https://github.com/rygos/CraftOS/actions/runs/51207844634/job/158167023940) endete die Suite nach 360 Sekunden mit 81 bestandenen Fällen. Ein Fall lief nicht mehr an und auch der Abschluss überschritt das Limit. Der Lauf gilt als fehlgeschlagen.
 
-Für `after` begrenzt [Playwright](../../tests/e2e/playwright.config.ts) die gesamte Suite auf 480 Sekunden. Das gibt ihr gegenüber dem abgebrochenen Lauf zwei Minuten Reserve. Der [Hosttest](../../tests/integration/host_smoke.py) wartet höchstens 510 Sekunden auf den Prozess, damit für dessen Abschluss weitere 30 Sekunden bleiben. Für `before` und `providers` gelten weiterhin 60 und 90 Sekunden. Einzeltests, ein Worker, null Wiederholungen und das 60-Minuten-Limit des Backend-Jobs bleiben unverändert.
+Im [ersten Backend-Lauf von PR #492](https://github.com/rygos/CraftOS/actions/runs/52660108558/job/162966556192) dauerten 101 Chromium-Fälle nach der Migration 7,3 Minuten (rund 438 Sekunden). Die 36 zusätzlichen Fälle aus #488 liefen lokal mit simulierten API-Antworten in 1,3 Minuten (rund 78 Sekunden). Die Summe von etwa 516 Sekunden übersteigt das bisherige Limit von 480 Sekunden. Die tatsächliche Laufzeit aller 137 Fälle mit dem Host muss die CI noch bestätigen.
+
+Nur für `after` begrenzt [Playwright](../../tests/e2e/playwright.config.ts) die gesamte Suite auf 600 Sekunden. Damit bleiben gegenüber der Schätzung rund 84 Sekunden Reserve. Der [Hosttest](../../tests/integration/host_smoke.py) wartet höchstens 630 Sekunden auf den Prozess, einschließlich der bisherigen 30 Sekunden für den Abschluss. Für `before` und `providers` gelten weiterhin 60 Sekunden für die Suite und 90 Sekunden für den Prozess. Designlauf, Einzeltestlimits, ein Worker, null Wiederholungen und das Zeitlimit des Backend-Jobs bleiben unverändert.
 
 ## Sicherheits- und Lizenznachweise
 
