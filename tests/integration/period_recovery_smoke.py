@@ -127,6 +127,9 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
 
     transfer_source = transfer_content('craftos')
     require(all(int(value.split('|')[0]) > 0 for value in transfer_source), 'All three transfer metadata sets have actual fixtures')
+    from dispatch_preview_smoke import restored_heads
+    heads = restored_heads(query, 'craftos')
+    require(heads.endswith('\nt'), 'Original mobile history exposes exactly its latest selected head')
     mobile_source = mobile_content('craftos')
     require(all(int(item.split('|')[0]) > 0 for item in mobile_source), 'Original backup contains applied and conflict mobile evidence')
 
@@ -162,6 +165,7 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
         return prior
 
     with restored(archive) as (name, host, call, _):
+        require(restored_heads(query, name) == heads, 'Restored mobile history hash, protected head and runtime RLS')
         require(mobile_content(name) == mobile_source, 'Restored exact mobile receipts and claims match original source')
         require(transfer_content(name) == transfer_source, 'Restored exact transfer seal, approval and receipt metadata match original source')
         verify_private(name)

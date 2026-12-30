@@ -742,6 +742,23 @@ RESET ROLE;
 -- still require the exact module guard. Read EF history only as its owner.
 -- Read migration history only as each owner. The three exact runtime-callable
 -- boolean checks are validated by their existing owner-scoped contracts.
+SET LOCAL ROLE craftos_scheduling_owner;
+DO $$
+DECLARE
+    recorded boolean := false;
+BEGIN
+    IF to_regclass('scheduling.__ef_migrations_history') IS NOT NULL THEN
+        SELECT EXISTS (SELECT FROM scheduling.__ef_migrations_history
+            WHERE "MigrationId" = '20261230010000_DispatchPreview') INTO recorded;
+    END IF;
+    IF recorded IS DISTINCT FROM (to_regclass('scheduling.mobile_dispatch_head') IS NOT NULL)
+        OR (recorded OR to_regclass('scheduling.mobile_order_assignment') IS NOT NULL)
+            AND to_regprocedure('scheduling.mobile_orders_grants_ok()') IS NULL THEN
+        RAISE EXCEPTION 'Mobile dispatch projection differs from migration history';
+    END IF;
+END $$;
+RESET ROLE;
+
 SET LOCAL ROLE craftos_time_tracking_owner;
 DO $$
 DECLARE
