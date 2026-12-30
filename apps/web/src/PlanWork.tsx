@@ -11,19 +11,20 @@ import { ContextHelp } from './ContextHelp';
 import './resources.css';
 
 type Props = Omit<ResourceContext, 'access'> & Omit<StockControls, 'file'> & {
+  initialBranch?: string;
   back: () => void; booked: (entry: CalendarEntry, slot: WorkWindow) => void; reload: () => void;
 };
 
 type Preview = Suggestions & { work: WorkRequest; selected?: Proposal; requestId: string };
 
-export function PlanWork({ company, page, back, booked, run, api, clear, busy, reload }: Props) {
+export function PlanWork({ company, page, initialBranch = '', back, booked, run, api, clear, busy, reload }: Props) {
   const [title, setTitle] = useState('');
   const [first, setFirst] = useState(page.window);
   const [count, setCount] = useState('4');
   const [interval, setInterval] = useState('60');
   const [team, setTeam] = useState('');
   const [person, setPerson] = useState('');
-  const [branch, setBranch] = useState('');
+  const [branch, setBranch] = useState(initialBranch);
   const [qualification, setQualification] = useState<string>();
   const [job, setJob] = useState('');
   const [duty, setDuty] = useState<DutyType | ''>('');

@@ -17,6 +17,12 @@
 - [Weblogik](../../apps/web/src/board.test.ts) zu Monatsgrenzen, Mitternacht, Zielort, Minuten und geschütztem Eintrag.
 - [Browserablauf](../../tests/e2e/board.spec.ts) mit tatsächlichem Ziehen, Prüfung aller drei Ansichten, Tastatur am schmalen Bildschirm und zwei getrennten Seiten für eine konkurrierende Verschiebung.
 
+### Planungsstart aus der Tagesansicht · [#485](https://github.com/rygos/CraftOS/issues/485)
+
+Ausgangspunkt für den lokalen Chromium-Vergleich mit synthetischer API war der angezeigte 14.02.2031 mit Filter **Kiel**. Ziel war das offene Formular für 14:00 Uhr in Kiel. Auf `8dd4f89f` waren ein Klick auf **Einsatz planen** und zwei Feldänderungen nötig (Uhrzeit eingeben, Einsatzort auswählen). Der Klick auf **14:00 +** erreichte das Ziel ohne Feldänderung. Beide Wege lösten beim Öffnen genau eine Ressourcenabfrage per GET und keinen POST aus. Die Feldänderungen sind als Bedienhandlungen gezählt, die Zahl nativer Klicks für Zeiteingabe und Auswahl hängt vom Gerät ab.
+
+Der [Browsertest](../../tests/e2e/board-context.spec.ts) prüft außerdem Enter, Touch bei 390 Pixeln Breite, leere und entzogene Ortsauswahl, veraltete Antworten, Sitzungs- und Rechteverlust. Erst **Zeiten prüfen** sendet die Vorschau. Nach der Auswahl sendet **Einsatz buchen** die Buchung. Der Test simuliert dort 409 und erwartet keine Erfolgsmeldung. Die Prüfung gegen die migrierte Datenbank steht für diese Änderung separat aus.
+
 ## Grenzen der Abnahme
 
 Die freigegebene Gesellschaft und der eigene Standort beziehungsweise die zentrale Disposition bestimmen die Sicht. Die Plantafel zeigt Berliner Ortszeit. Betriebsmittel und Teamkapazität folgen in P05-04. Die Prüfung verwendet synthetische Daten. Sie umfasst keine Produktionsfreigabe, keine fachliche Rechtsprüfung und keinen manuellen Screenreader-Test. Der Pull Request dokumentiert die Prüfungen des Integrationsstands, das Review und den tatsächlichen GitHub-Lauf.

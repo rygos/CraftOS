@@ -1,10 +1,11 @@
 import { useState, type DragEvent } from 'react';
-import { GripVertical, LockKeyhole } from 'lucide-react';
+import { GripVertical, LockKeyhole, Plus } from 'lucide-react';
 import { dateLabel, shiftDay, statuses, timeLabel } from './calendar';
 import { daySlots, inRange, smallDate, targetFor, type BoardSlot, type Scale, type Target } from './board';
 
 type GridProps = {
   from: string; days: number; scale: Scale; slots: BoardSlot[]; busy: boolean;
+  plan?: (hour: number) => void;
   openDay: (day: string) => void; choose: (entry: BoardSlot, target: Target) => void;
 };
 
@@ -22,7 +23,7 @@ function SlotText({ slot }: { slot: BoardSlot }) {
   </>;
 }
 
-export function BoardGrid({ from, days, scale, slots, busy, openDay, choose }: GridProps) {
+export function BoardGrid({ from, days, scale, slots, busy, plan, openDay, choose }: GridProps) {
   const [drag, setDrag] = useState<BoardSlot>();
   const [over, setOver] = useState('');
   function reset() { setDrag(undefined); setOver(''); }
@@ -76,11 +77,16 @@ export function BoardGrid({ from, days, scale, slots, busy, openDay, choose }: G
     const begin = Math.min(7, ...list.map(start));
     const end = Math.max(18, ...list.map(start));
     return <div className="board-hours">
-      {Array.from({ length: end - begin + 1 }, (_, i) => i + begin).map(hour =>
-        <div key={hour} className="board-hour" {...drop(from, hour)}>
-          <span>{String(hour).padStart(2, '0')}:00</span>
+      {Array.from({ length: end - begin + 1 }, (_, i) => i + begin).map(hour => {
+        const time = String(hour).padStart(2, '0') + ':00';
+        return <div key={hour} className="board-hour" {...drop(from, hour)}>
+          {plan ? <button type="button" className="board-start" aria-disabled={busy}
+            aria-label={time + ' Uhr · Einsatz planen'} onClick={() => { if (!busy && !drag) plan(hour); }}>
+            {time}<Plus size={16} aria-hidden="true" />
+          </button> : <span>{time}</span>}
           <div className="board-stack">{list.filter(slot => start(slot) === hour).map(block)}</div>
-        </div>)}
+        </div>;
+      })}
     </div>;
   }
   const dates = Array.from({ length: days }, (_, i) => shiftDay(from, i)).filter(inRange);
