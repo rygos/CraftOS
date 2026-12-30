@@ -25,7 +25,26 @@ const today = () => dayInBerlin(new Date());
 const readHints = { activity: 'Plantafel wird geladen …', conflict: 'Bitte laden Sie den Stand erneut.',
   interrupted: 'Verbindung unterbrochen. Versuchen Sie es erneut.' };
 
-export function BoardPanel({ access, first, api, busy, run, clear, dispatch }: Props) {
+// End the entire protected view with its personal lease, including the booking
+// result. A later, independently authenticated board starts with an empty view.
+export function BoardPanel(props: Props) {
+  const { dispatch } = props;
+  const [ended, setEnded] = useState(false);
+  useLayoutEffect(() => {
+    if (!dispatch) return;
+    const close = () => setEnded(true);
+    dispatch.signal.addEventListener('abort', close, { once: true });
+    const timer = window.setTimeout(close, Math.max(0, dispatch.deadline - Date.now()));
+    return () => {
+      dispatch.signal.removeEventListener('abort', close);
+      window.clearTimeout(timer);
+    };
+  }, [dispatch]);
+  if (dispatch && (ended || !dispatch.current())) return <EmptyState>Bitte öffnen Sie die Plantafel erneut.</EmptyState>;
+  return <BoardContent {...props} />;
+}
+
+function BoardContent({ access, first, api, busy, run, clear, dispatch }: Props) {
   const booking = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => booking.current?.abort(), []);
   const [company, setCompany] = useState(first ? access.companies[0].id : '');
@@ -38,18 +57,9 @@ export function BoardPanel({ access, first, api, busy, run, clear, dispatch }: P
   const [term, setTerm] = useState('');
   const name = access.companies.find(c => c.id === company)?.name ?? '';
 
-  // Only an anonymous warning survives a return to this same personal board.
   const [uncertain, setUncertain] = useState(false);
   useLayoutEffect(() => {
-    const clearWarning = () => setUncertain(false);
-    clearWarning();
-    if (!dispatch?.current()) return;
-    dispatch.signal.addEventListener('abort', clearWarning, { once: true });
-    const timer = window.setTimeout(clearWarning, Math.max(0, dispatch.deadline - Date.now()));
-    return () => {
-      dispatch.signal.removeEventListener('abort', clearWarning);
-      window.clearTimeout(timer);
-    };
+    setUncertain(dispatch?.displayCompany(company) ?? false);
   }, [dispatch, company]);
   const warning = uncertain && dispatch?.current() &&
     <p role="alert">Änderung möglicherweise gespeichert. Vor erneutem Versuch den aktuellen Stand prüfen.</p>;
@@ -57,11 +67,11 @@ export function BoardPanel({ access, first, api, busy, run, clear, dispatch }: P
   function load(value: string, next = scale, id = company, keepDraft = false) {
     if (busy || !inRange(value)) return;
     booking.current?.abort();
-    if (company !== id) setUncertain(false);
     void run(async () => {
       const current = await api<BoardPage>(boardUrl(id, value, next));
       if (company !== id || view.kind !== 'overview') { setTerm(''); setBranch(''); }
       else if (branch && branch !== 'all' && !current.branches.some(b => b.id === branch)) setBranch('');
+      if (company !== id) setUncertain(false);
       setCompany(id);
       setPage(current);
       setDay(value);
@@ -167,7 +177,10 @@ export function BoardPanel({ access, first, api, busy, run, clear, dispatch }: P
       {warning}
       {view.kind === 'booked' && canPlan && dispatch && view.session &&
         <BookedDispatch busy={busy} session={view.session}
-          unconfirmed={() => { if (dispatch.current()) setUncertain(true); }} context={{
+          unconfirmed={() => {
+            dispatch.remember(company);
+            if (dispatch.current()) setUncertain(true);
+          }} context={{
           actorId: dispatch.actorId, tenantId: dispatch.tenantId, owner: dispatch.owner,
           companyId: company, access, rights: dispatch.rights, page, outcome: view
         }} />}

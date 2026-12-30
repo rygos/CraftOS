@@ -47,7 +47,10 @@ const output = await build({ root, logLevel: 'error', build: {
           people: context.page.people.map(p => ({...p, canEdit:true, teamId:requirements.teamId}))};
       };
       async function plan(path, method, data) {
-        if (path.includes('/appointments?')) return period(path);
+        if (path.includes('/appointments?')) {
+          if (window.failSwitch) throw window.failSwitch;
+          return period(path);
+        }
         if (path.includes('/resources?')) {
           const params = new URL(path, location.origin).searchParams;
           return {...period(path), teams:[{id:requirements.teamId,name:'Montage'}], resources:[],
@@ -61,10 +64,12 @@ const output = await build({ root, logLevel: 'error', build: {
       }
       access.companies.push({id:'11111111-1111-4111-8111-000000000090',name:'Andere'});
       const sessions = new BoardSessions();
-      window.logout = () => sessions.invalidate();
-      window.openBoard = (actor = actorId, tenant = tenantId) => {
-        const until = new Date(Date.now()+600000).toISOString();
-        const dispatch = sessions.capture({access:'synthetic',sessionId:'one',expiresAt:until,absoluteEnd:until},
+      window.logout = () => sessions.logout();
+      window.leave = () => { sessions.invalidate(); view.render(null); };
+      let login = 0;
+      window.openBoard = (actor = actorId, tenant = tenantId, lifetime = 600000) => {
+        const until = new Date(Date.now()+lifetime).toISOString();
+        const dispatch = sessions.capture({access:'synthetic',sessionId:'test-'+(++login),expiresAt:until,absoluteEnd:until},
           {id:tenant,canManage:false},{userId:actor,tenantIds:[tenant]},actor,rights,
           async (path,method,body,signal) => {
             signal.addEventListener('abort', () => window.aborted = true, {once:true});
@@ -74,9 +79,9 @@ const output = await build({ root, logLevel: 'error', build: {
             return Response.json(result);
           },window.logout);
         view.render(<BoardPanel key={dispatch.generation} access={access} dispatch={dispatch}
-          first={period(boardUrl(companyId))} api={plan} run={action=>action()} clear={()=>{}} busy={false}/>);
+          first={period(boardUrl(companyId))} api={plan} run={action=>action().catch(error=>{window.failed=error;})} clear={()=>{}} busy={false}/>);
       };
-      window.openBoard();
+      window.openBoard(actorId, tenantId, window.lifetime);
     }
   `
 }] });
@@ -132,10 +137,11 @@ try {
     return posts.shift() ?? { revision: data.revision + 1, withdrawn: data.withdraw };
   });
   const button = name => page.getByRole('button', { name, exact: true });
-  async function start(queue = [], results = [], board = false) {
+  async function start(queue = [], results = [], board = false, lifetime = 600000) {
     reads = []; writes = []; responses = [...queue]; posts = [...results];
     await page.goto('http://127.0.0.1/');
-    await page.evaluate(value => { window.context = value.context; window.board = value.board; }, { context, board });
+    await page.evaluate(value => { window.context = value.context; window.board = value.board; window.lifetime = value.lifetime; },
+      { context, board, lifetime });
     await page.addStyleTag({content: css});
     await page.addScriptTag({content: script});
     if (board) await reserve();
@@ -163,6 +169,49 @@ try {
     await radio.press('Space');
   }
   const warning = page.getByText('Änderung möglicherweise gespeichert. Vor erneutem Versuch den aktuellen Stand prüfen.', {exact:true});
+  // Reproduce both integration failures before testing the remaining dialog cases.
+  await page.clock.install();
+  await start([], [503], true);
+  await choose(); await button('Freigeben').click();
+  await expect(warning).toBeVisible();
+  await button('Zur Plantafel').click();
+  const company = page.getByRole('combobox', { name: 'Gesellschaft' });
+  let failedSwitch = true;
+  for (const error of [500, 403, 404, 'network']) {
+    await page.evaluate(reason => { window.failSwitch = reason; }, error);
+    await company.selectOption({label:'Andere'});
+    await expect.poll(() => page.evaluate(() => window.failed)).toBe(error);
+    await expect(company).toHaveValue(companyId);
+    failedSwitch &&= await warning.isVisible();
+  }
+  await page.evaluate(() => window.leave());
+  await expect(company).toHaveCount(0);
+  await page.evaluate(() => window.openBoard());
+  await expect(company).toHaveValue(companyId);
+  const sameBoard = await warning.isVisible();
+
+  let complete;
+  const pending = new Promise(resolve => { complete = resolve; });
+  await start([], [pending], true, 30000);
+  await choose(); await button('Freigeben').click();
+  await expect.poll(() => writes.length).toBe(1);
+  await page.clock.fastForward(31000);
+  await expect(button('Freigeben')).toHaveCount(0);
+  assert(await page.evaluate(() => window.aborted));
+  const expiredHidesBooking = !await page.locator('#board-result').isVisible();
+  await page.evaluate(() => window.leave());
+  await page.evaluate(() => window.openBoard());
+  await expect(company).toHaveValue(companyId);
+  const sameIdentity = await warning.isVisible();
+  complete({revision:1,withdrawn:false});
+  await expect.poll(() => page.evaluate(() => window.returned)).toBe(1);
+  await expect(page.getByText(/Serverfreigabe/)).toHaveCount(0);
+  assert.equal(writes.length, 1);
+  assert.deepEqual({failedSwitch, sameBoard, expiredHidesBooking, sameIdentity},
+    {failedSwitch:true, sameBoard:true, expiredHidesBooking:true, sameIdentity:true});
+  await expect(warning).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  console.log('ok - failed company load and same-board reopen preserve notice, personal expiry hides details until verified re-entry');
   let finish;
   const committed = new Promise(resolve => { finish = resolve; });
   await start([], [committed], true);
@@ -179,7 +228,26 @@ try {
   assert.equal(writes.length, 1);
   await page.evaluate(() => window.logout());
   await expect(warning).toHaveCount(0);
+  await page.evaluate(() => window.openBoard());
+  await expect(company).toHaveValue(companyId);
+  await expect(warning).toHaveCount(0);
   console.log('ok - returning to the board during POST retains only a neutral warning until logout');
+
+  let lateNavigation;
+  await start([], [new Promise(resolve => { lateNavigation = resolve; })], true);
+  await choose(); await button('Freigeben').click();
+  await expect.poll(() => writes.length).toBe(1);
+  await page.evaluate(() => window.leave());
+  await expect(page.locator('#board-result')).toHaveCount(0);
+  await page.evaluate(() => window.openBoard());
+  await expect(warning).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  lateNavigation({ revision: 1, withdrawn: false });
+  await expect.poll(() => page.evaluate(() => window.returned)).toBe(1);
+  await expect(warning).toBeVisible();
+  assert.equal(writes.length, 1);
+  assert.equal(reads.filter(r => r === url).length, 2);
+  console.log('ok - navigation during a sent POST survives unmount without automatic recheck or retry');
   await start();
   await expect(page.getByRole('radio', {name: /Personal-ID/})).toHaveCount(1);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -292,7 +360,6 @@ try {
   await expect(warning).toHaveCount(0);
   assert.equal(writes.length, 1);
   console.log('ok - exact receipt and subsequent return leave no pending warning');
-  await page.clock.install();
   await start(); await choose();
   await expect(button('Freigeben')).toBeVisible();
   await page.clock.fastForward(61000);

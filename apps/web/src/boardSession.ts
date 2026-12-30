@@ -10,6 +10,13 @@ export type BoardSession = NonNullable<ReturnType<BoardSessions['capture']>>;
 export class BoardSessions {
   private generation = 0;
   private controller?: AbortController;
+  // One in-memory scope match only. Never keep a session, request or booking here.
+  private unresolvedScope?: string;
+
+  logout() {
+    this.invalidate();
+    this.unresolvedScope = undefined;
+  }
 
   invalidate() {
     this.generation++;
@@ -28,6 +35,21 @@ export class BoardSessions {
     const tenantId = tenant.id, actorId = account.userId, generation = this.generation;
     const controller = this.controller = new AbortController();
     const current = () => generation === this.generation && !controller.signal.aborted && Date.now() < deadline;
+
+    let displayedCompany: string | undefined;
+    const scope = (companyId: string) => JSON.stringify([actorId, tenantId, companyId]);
+    const remember = (companyId: string) => {
+      // The child reports only a submitted, unsettled attempt. Include the synchronous
+      // abort during invalidate() and expiry, but never accept a detached generation.
+      if (this.controller === controller && displayedCompany === companyId) this.unresolvedScope = scope(companyId);
+    };
+    const displayCompany = (companyId: string) => {
+      if (!companyId || !current()) return false;
+      // Called only for a successfully displayed board, not a pending company request.
+      displayedCompany = companyId;
+      if (this.unresolvedScope !== scope(companyId)) this.unresolvedScope = undefined;
+      return this.unresolvedScope !== undefined;
+    };
 
     function bind(companyId: string, endUtc: string, exit: AbortSignal): BookingSession {
       const signal = AbortSignal.any([controller.signal, exit]);
@@ -56,6 +78,6 @@ export class BoardSessions {
         } };
     }
     return { tenantId, actorId, sessionId, generation, rights, owner: tenant.canManage,
-      signal: controller.signal, deadline, current, bind };
+      signal: controller.signal, deadline, current, remember, displayCompany, bind };
   }
 }

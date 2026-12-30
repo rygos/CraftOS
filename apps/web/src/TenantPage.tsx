@@ -143,7 +143,7 @@ export function TenantPage() {
 
   async function logout() {
     if (busy) return;
-    board.invalidate();
+    board.logout();
     if (!session) { disconnect(); return; }
     setBusy(true);
     let ended = false;
