@@ -23,7 +23,9 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
   AssignedOrderLabels? _labels;
   bool _loadingDetail = false;
   OrderFailure? _failure;
-  int _pageNumber = 1;
+  // Page 1 has no cursor. Keep only validated next values, never prior rows.
+  List<String> _cursors = const [];
+  bool _restarted = false;
   int _generation = 0;
 
   @override
@@ -88,7 +90,8 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
     _labels = null;
     _loadingDetail = false;
     _failure = null;
-    _pageNumber = 1;
+    _cursors = const [];
+    _restarted = false;
   }
 
   bool _current(AssignedOrderSession session, OrderRequest request) =>
@@ -104,6 +107,8 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
     T Function(OrderHttpReply) parse,
     void Function(T) accept, {
     bool loadingDetail = false,
+    List<String> cursors = const [],
+    bool restarted = false,
   }) async {
     final session = widget.session;
     if (!_foreground || session == null || !session.isValid) return;
@@ -112,6 +117,8 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
       _discard();
       _request = request;
       _loadingDetail = loadingDetail;
+      _cursors = cursors;
+      _restarted = restarted;
     });
     try {
       // Observe authentication failures on the captured session BEFORE
@@ -131,8 +138,18 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
           );
       final reply = await response.timeout(const Duration(seconds: 15));
       if (!_current(session, request)) return;
+      // An expired list cursor is a 404. A withdrawn detail must stay
+      // an explicit failure. The restart has no cursor, so cannot recurse.
+      if (!loadingDetail && cursors.isNotEmpty && reply.status == 404) {
+        _loadList(restarted: true);
+        return;
+      }
       final data = parse(reply);
       if (!_current(session, request)) return;
+      if (cursors.isNotEmpty && data is AssignedOrderPage && data.items.isEmpty) {
+        _loadList(restarted: true);
+        return;
+      }
       setState(() {
         _request = null;
         _loadingDetail = false;
@@ -158,15 +175,17 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
     }
   }
 
-  void _loadList({String? after, int pageNumber = 1}) {
+  void _backToList() => _loadList(cursors: _cursors);
+
+  void _loadList({List<String> cursors = const [], bool restarted = false}) {
+    final after = cursors.isEmpty ? null : cursors.last;
     unawaited(
       _read(
         (session) => session.list(after: after),
         (reply) => AssignedOrderPage.fromReply(reply, after: after),
-        (page) {
-          _page = page;
-          _pageNumber = pageNumber;
-        },
+        (page) => _page = page,
+        cursors: cursors,
+        restarted: restarted,
       ),
     );
   }
@@ -178,6 +197,7 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
         (reply) => AssignedOrderLabels.fromReply(reply, selected),
         (labels) => _labels = labels,
         loadingDetail: true,
+        cursors: _cursors,
       ),
     );
   }
@@ -203,6 +223,9 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
     ];
     void message(String text) =>
         widgets.add(Semantics(liveRegion: true, child: Text(text)));
+    if (_restarted && _foreground && widget.session?.isValid == true) {
+      message('Die bisherige Seite ist nicht mehr verfügbar. Zurück zu Seite 1.');
+    }
     if (!_foreground || widget.session == null) {
       message('Persönliche Online-Sitzung erforderlich.');
     } else if (!widget.session!.isValid) {
@@ -212,7 +235,7 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
       if (_loadingDetail) {
         widgets.add(
           OutlinedButton(
-            onPressed: current(_loadList),
+            onPressed: current(_backToList),
             child: const Text('Zur Auftragsliste'),
           ),
         );
@@ -235,6 +258,7 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
       );
     } else if (_labels case final labels?) {
       final detail = labels.detail;
+      final text = Theme.of(context).textTheme;
       widgets.add(
         Semantics(
           header: true,
@@ -249,16 +273,29 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
         Semantics(
           label: 'Kunde: ${labels.customer.name}',
           excludeSemantics: true,
-          child: Text('Kunde: ${labels.customer.name}'),
+          child: Text(
+            'Kunde: ${labels.customer.name}',
+            style: text.titleMedium,
+          ),
         ),
         Semantics(
           label: 'Baustelle: ${labels.site.name}',
           excludeSemantics: true,
-          child: Text('Baustelle: ${labels.site.name}'),
+          child: Text(
+            'Baustelle: ${labels.site.name}',
+            style: text.titleMedium,
+          ),
         ),
-        Text('Zuordnungsstand: ${detail.assignment.assignmentRevision}'),
-        Text('Projektstand: ${detail.projectRevision}'),
-        Text('Besetzungsstand: ${detail.allocationRevision}'),
+        const SizedBox(height: CraftDesign.space2),
+        Text(
+          'Zuordnungsstand: ${detail.assignment.assignmentRevision}',
+          style: text.bodySmall,
+        ),
+        Text('Projektstand: ${detail.projectRevision}', style: text.bodySmall),
+        Text(
+          'Besetzungsstand: ${detail.allocationRevision}',
+          style: text.bodySmall,
+        ),
         const SizedBox(height: CraftDesign.space2),
         // The same order may have other assignments beyond this page.
         const Text(
@@ -267,12 +304,22 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
         ),
         const SizedBox(height: CraftDesign.space4),
         OutlinedButton(
-          onPressed: current(_loadList),
+          onPressed: current(_backToList),
           child: const Text('Zur Auftragsliste'),
         ),
       ]);
     } else if (_page case final page?) {
-      message('Seite $_pageNumber');
+      message('Seite ${_cursors.length + 1}');
+      if (_cursors.isNotEmpty) {
+        widgets.add(
+          OutlinedButton(
+            onPressed: current(
+              () => _loadList(cursors: _cursors.sublist(0, _cursors.length - 1)),
+            ),
+            child: const Text('Vorherige Seite'),
+          ),
+        );
+      }
       if (page.items.isEmpty) {
         message('Keine zugewiesenen Aufträge.');
       }
@@ -291,9 +338,13 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Auftrag ${item.orderNumber}'),
+                Text(
+                  'Auftrag ${item.orderNumber}',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
                 Text(
                   'Zeile ${index + 1} · Stand ${item.assignmentRevision}',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
             ),
@@ -304,9 +355,7 @@ class _AssignedOrdersPageState extends State<AssignedOrdersPage>
       if (page.next case final next?) {
         widgets.add(
           OutlinedButton(
-            onPressed: current(
-              () => _loadList(after: next, pageNumber: _pageNumber + 1),
-            ),
+            onPressed: current(() => _loadList(cursors: [..._cursors, next])),
             child: const Text('Nächste Seite'),
           ),
         );

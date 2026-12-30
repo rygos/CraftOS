@@ -203,7 +203,12 @@ void main() {
       expect(find.textContaining(id(103)), findsNothing);
       await tester.tap(find.text('Zur Auftragsliste'));
       await tester.pump();
-      expect(transport.calls.last.uri.query, isEmpty);
+      expect(transport.calls.last.uri, active.list(after: id(25)));
+      expect(find.textContaining('Kunde:'), findsNothing);
+      expect(find.text('Auftrag B-01'), findsNothing);
+      await answer(tester, transport.calls.last, page([]));
+      expect(find.textContaining('Zurück zu Seite 1'), findsOneWidget);
+      expect(transport.calls.last.uri, active.list());
       await answer(tester, transport.calls.last, page([]));
       expect(find.text('Keine zugewiesenen Aufträge.'), findsOneWidget);
     },
