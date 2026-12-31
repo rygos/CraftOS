@@ -1,7 +1,8 @@
 # P06-02 / P06-05 / P06-12 — Offline-Auftragsdownload, Teilnachweis
 
 [Issue #349](https://github.com/rygos/CraftOS/issues/349) ·
-[Abnahme A/B #267](https://github.com/rygos/CraftOS/issues/267#issuecomment-7994163965)
+[Abnahme A/B #267](https://github.com/rygos/CraftOS/issues/267#issuecomment-7994163965) ·
+[Büro-Publikation und persönliche Zuständigkeit](P06-02-BUERO-PUBLIKATION.md)
 
 Dieser Teilnachweis liefert den internen, rein lesenden Dart-Kern
 `apps/mobile/lib/offline/order_package.dart`. Er ist **kein produktiver
