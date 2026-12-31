@@ -28,24 +28,40 @@ public sealed partial class InvoiceLedger
         if (order == Guid.Empty || customer == Guid.Empty || key.QuoteId == Guid.Empty ||
             key.ContractId == Guid.Empty || key.RecipientId == Guid.Empty ||
             key.QuoteRevision <= 0 || key.Edition <= 0 || key.RouteRevision <= 0) throw Invalid();
-        var party = await sources.DraftParty(tenant, company, customer, order, key, ct);
-        return await Scope(tenant, company, "read", async actor =>
+        async Task<InvoiceRoute> CurrentRoute(ModuleActor actor, BillParty party)
         {
             if (RequireSource(actor) != caller) throw Forbidden();
             var recipient = await Match(tenant, company, party, ct);
-            if (!recipient.Current || recipient.Route?.Revision != key.RouteRevision ||
+            if (!recipient.Current || recipient.Route is not { } route || route.Revision != key.RouteRevision ||
                 await Steps(tenant, company).AnyAsync(r => r.OrderId == order, ct)) throw Conflict();
+            return route;
+        }
 
+        var before = await sources.DraftParty(tenant, company, customer, order, key, ct);
+        var projection = await Scope(tenant, company, "read", async actor =>
+        {
+            var route = await CurrentRoute(actor, before.Party);
             // The editor can change the service date. Only the winning revision per effective
             // date can be selected, in the same order as Applicable. Never read invoice summaries.
             var rules = Rules(tenant, company);
             var rows = await rules.Where(r => !rules.Any(other =>
                     other.Effective == r.Effective && other.Revision > r.Revision))
                 .OrderByDescending(r => r.Effective).Select(r => r.Content).ToArrayAsync(ct);
-            return rows.Select(Decode<InvoiceRule>).Select(rule => new DraftRule(rule.Revision,
+            var fields = rows.Select(Decode<InvoiceRule>).Select(rule => new DraftRule(rule.Revision,
                 rule.Effective, rule.Version, rule.TaxBasisPoints, rule.PaymentDays, rule.ApprovalRequired,
                 rule.AutoDispatch, rule.Policy is { } policy
                     ? new DraftTaxWindow(policy.Through, policy.Regime, policy.RequireOrderReference) : null)).ToArray();
+            return (route, fields);
+        }, ct);
+
+        // Two consistent observations, not an atomic snapshot across modules. Saving still revalidates.
+        // Leave the first Billing transaction before re-entering Sales, Projects and CRM.
+        var after = await sources.DraftParty(tenant, company, customer, order, key, ct);
+        if (!before.Matches(after)) throw Conflict();
+        return await Scope(tenant, company, "read", async actor =>
+        {
+            if (await CurrentRoute(actor, after.Party) != projection.route) throw Conflict();
+            return projection.fields;
         }, ct);
     }
 

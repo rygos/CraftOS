@@ -796,7 +796,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 from portal_fixture import portal_accounts
                 recipients = portal_accounts(base, accounts)
                 from draft_rules_smoke import verify_draft_rules
-                verify_draft_rules(base, accounts, require, recipients[0])
+                verify_draft_rules(base, accounts, require, recipients[0], sql, hold_writes)
                 verify_project_document = verify_quotes(base, accounts, sql, require, recipients,
                     capture=invoice_samples.__setitem__ if invoice_samples is not None else None)
                 verify_project_document()

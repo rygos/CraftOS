@@ -1,13 +1,15 @@
 """Exact first draft rule projection through real personal HTTP credentials. Synthetic tenant only."""
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from secrets import token_urlsafe
+from time import monotonic, sleep
 from urllib.parse import urlencode
 from uuid import uuid4
 
 from tenancy_smoke import client
 
 
-def verify_draft_rules(base, accounts, require, portal):
+def verify_draft_rules(base, accounts, require, portal, sql, hold_writes):
     call = client(base, accounts)
 
     def post(path, data, expected=200):
@@ -146,7 +148,38 @@ def verify_draft_rules(base, accounts, require, portal):
         read(409, path + urlencode(key | change))
     read(404, path + urlencode(key | {'quoteRevision': 2}))
     require(call('a', source_path)['fileId'] is None, 'Stale, unrelated and unaccepted sources never create an invoice')
-    post(target + '/recipient', route | {'revision': 1})
+
+    def during_projection(endpoint, change, label):
+        # Queue one real GET at its rule SELECT, after its first source and route checks.
+        # The disposable database has no other rule reader. Never infer overlap from a sleep.
+        lock = uuid4().hex + '/' + uuid4().hex
+
+        def wait_for(predicate):
+            end = monotonic() + 3
+            while monotonic() < end:
+                if sql(f'SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND {predicate})').stdout.strip() == 't':
+                    return
+                sleep(.025)
+            raise RuntimeError('Missing draft projection test lock')
+
+        with ThreadPoolExecutor(2) as pool:
+            with hold_writes(lock):
+                barrier = pool.submit(sql, "BEGIN; SET LOCAL lock_timeout='8s'; "
+                                      "LOCK TABLE billing.company_rule IN ACCESS EXCLUSIVE MODE; "
+                                      f"SELECT pg_advisory_xact_lock(hashtext('craftos.personnel'),hashtext('{lock}')); "
+                                      "ROLLBACK")
+                wait_for("locktype='advisory' AND classid=hashtext('craftos.personnel')::oid "
+                         f"AND objid=hashtext('{lock}')::oid")
+                reader = pool.submit(read, 409, endpoint)
+                wait_for("locktype='relation' AND relation='billing.company_rule'::regclass AND mode='AccessShareLock' "
+                         "AND pid IN (SELECT pid FROM pg_stat_activity WHERE usename='craftos_host_runtime' "
+                         "AND query LIKE '%company_rule%')")
+                change()
+            barrier.result()
+            require(reader.result() is None and call('a', source_path)['fileId'] is None,
+                    'No rules or invoice after a concurrent change to ' + label)
+
+    during_projection(url, lambda: post(target + '/recipient', route | {'revision': 1}), 'recipient verification')
     read(409)
     current = path + urlencode(key | {'routeRevision': 2})
     require(read(200, current) == expected and call('a', source_path)['fileId'] is None,
@@ -154,7 +187,36 @@ def verify_draft_rules(base, accounts, require, portal):
     grant('billing.invoices.edit')
     read(403, current)
     grant()
-    draft = {'customerId': customer_id, 'orderId': order['id'], 'contractId': version['id'], 'recipientRevision': 2,
+
+    # Change only the recipient's CRM revision, leaving the verified billing address and route row untouched.
+    during_projection(current, lambda: post(clients + '/' + recipient + '/addresses', {
+        'revision': party['recipientRevision'], 'address': {'kind': 'delivery', 'street': 'Am Markt 2',
+        'postalCode': '28195', 'city': 'Bremen', 'country': 'DE'}}), 'the CRM recipient')
+    changed = call('a', source_path)['recipient']
+    require(not changed['current'] and changed['party']['addressId'] == party['addressId'],
+            'The same selected address does not revive an obsolete recipient verification')
+    post(target + '/recipient', route | {'revision': 2, 'recipientRevision': changed['party']['recipientRevision']})
+    current = path + urlencode(key | {'routeRevision': 3})
+
+    # Existing synthetic portal flow. Only an accepted amendment supersedes the pinned contract.
+    file = orders + '/' + order['id'] + '/contract'
+    grants = root + '/portal/customers/' + customer_id + '/orders/' + order['id'] + '/grants'
+    share = post(grants, {'userId': user_id, 'label': 'Montage'})
+    proposal = {'baseId': version['id'], 'title': 'Neuer Termin', 'reason': 'Termin verschoben',
+                'delivery': str(today + timedelta(days=7)), 'lines': version['work']['lines']}
+    amended = post(file, {'revision': call('a', file)['revision'], 'draft': proposal})
+    change = amended['changes'][-1]
+    proof = {'changeId': change['sheet']['id'], 'digest': change['digest'], 'confirmed': True}
+    post(file, {'revision': amended['revision'], 'send': proof | {'grantId': share['id'], 'userId': user_id}})
+    require(read(200, current) == expected, 'Pending amendment leaves the accepted edition current')
+    decision = root + '/cases/' + share['id'] + '/changes/decision'
+    during_projection(current, lambda: call(None, decision, collection='portal', method='POST', access=token,
+                      body=proof | {'accepted': True, 'name': 'Testkunde'}), 'the accepted contract edition')
+    next_version = call('a', file)['versions'][-1]
+    current = path + urlencode(key | {'routeRevision': 3, 'contractId': next_version['id'], 'edition': 2})
+    require(next_version['previousId'] == version['id'] and read(200, current) == expected,
+            'Only a fresh read of the accepted replacement succeeds')
+    draft = {'customerId': customer_id, 'orderId': order['id'], 'contractId': next_version['id'], 'recipientRevision': 3,
              'serviceDate': str(today), 'ruleRevision': latest['revision'], 'months': 0, 'subject': order['title'],
              'propertyService': False, 'orderReference': 'N-1'}
     saved = call(None, billing + '/files', method='POST', access=session['access'],
