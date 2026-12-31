@@ -15,11 +15,19 @@ Im ausgewählten Mandanten führt **Artikelstamm** zu [Artikeln, Varianten und E
 
 ## Lesezugriff vergeben und zurücknehmen
 
-Das zweite Konto in einem getrennten Browserprofil verbinden. Dessen Konto-ID im ersten Profil unter „Konto-ID des neuen Mitglieds“ einsetzen und „Mitglied hinzufügen“ wählen. Im zweiten Profil „Aktualisieren“ wählen und den freigegebenen Betrieb öffnen. Ohne weitere Rechte darf dieses Konto den Namen lesen, aber weder Mitglieder einsehen noch Änderungen vornehmen.
+### Noch kein Anmeldekonto?
+
+Öffnen Sie in der Mandantenverwaltung den Bereich „Anmeldebenutzer anlegen“. Wenn Sie die gesonderte Plattformberechtigung besitzen, wählen Sie „Neues Anmeldekonto vorbereiten“ und folgen Sie der Anleitung [Plattformkonten verwalten](BENUTZER.md#plattformkonten-verwalten). Andernfalls bitten Sie die zuständige Plattformverwaltung um ein Konto und dessen Konto-ID. Das Anlegen eines Mandanten erteilt keine Plattformberechtigung.
+
+Nur wer den Mandanten verwalten darf, nimmt ein Konto mit Status „Aktiv“ ausdrücklich als Mitglied auf, auch schon vor der Erstaktivierung. Die Plattformverwaltung stellt den einmaligen Aktivierungscode aus; die vorgesehene Person aktiviert ihr Konto selbst. Die Kontoaktivierung ermöglicht die Anmeldung, erteilt aber keine Mitgliedschaft. Mitgliedschaft, Rollen, Gesellschaftsfreigaben und die Verknüpfung mit einem Mitarbeiterdatensatz sind getrennte Schritte.
+
+### Ein vorhandenes Anmeldekonto aufnehmen
+
+In der lokalen Testumgebung das zweite Konto in einem getrennten Browserprofil verbinden. Dessen Konto-ID im ersten Profil unter „Konto-ID des neuen Mitglieds“ einsetzen und „Mitglied hinzufügen“ wählen. Im zweiten Profil „Aktualisieren“ wählen und den freigegebenen Betrieb öffnen. Ohne weitere Rechte darf dieses Konto den Namen lesen, aber weder Mitglieder einsehen noch Änderungen vornehmen.
 
 Über [Rollen und Rechte](RECHTE.md) können Sie das Umbenennen des Mandanten und das Bearbeiten von Gruppen einzeln freigeben.
 
-Um das Recht zurückzunehmen, im ersten Profil neben der betreffenden ID „Entfernen“ wählen. Das eigene Verwaltungskonto kann nicht entfernt werden. Der Entzug gilt bei der nächsten Anfrage. Bereits angezeigte Inhalte verschwinden im anderen Profil nach „Aktualisieren“, nicht per Fernlöschung.
+Um das Recht zurückzunehmen, im ersten Profil das betreffende Mitglied anhand der Konto-ID und, soweit angezeigt, des Anzeigenamens und Benutzernamens prüfen. Beim richtigen Mitglied „Entfernen“ wählen. Das eigene Verwaltungskonto kann nicht entfernt werden. Der Entzug gilt bei der nächsten Anfrage. Bereits angezeigte Inhalte verschwinden im anderen Profil nach „Aktualisieren“, nicht per Fernlöschung.
 
 Über „Unternehmensstruktur“ können Sie [Gesellschaften und Niederlassungen verwalten](ORGANISATION.md). Das Aufnehmen eines Mitglieds schaltet keine Gesellschaft frei.
 

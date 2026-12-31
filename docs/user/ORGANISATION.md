@@ -6,11 +6,15 @@ Wählen Sie [Ihren Betrieb](MANDANTEN.md) und öffnen Sie „Unternehmensstruktu
 
 ## Gruppen und Gesellschaften
 
-1. Wählen Sie „Neue Gruppe“, geben Sie beispielsweise „Montage Nord“ ein und speichern Sie. Über „Umbenennen“ lässt sich der Name später ändern.
-2. Legen Sie über „Neue Gesellschaft“ eine Firma mit Firmenname, Rechtsform und Sitz an. Wählen Sie die passende Unternehmensgruppe oder „Ohne Gruppe“. Sie können mehrere Gesellschaften einer Gruppe zuweisen.
-3. Öffnen Sie eine Firma über ihren Namen. Unter „Gesellschaft bearbeiten“ können Sie die Stammdaten ändern. Wählen Sie „Ohne Gruppe“, um die Zuordnung zu lösen. Gesellschaft, Niederlassungen und bestehende Lesefreigaben bleiben erhalten.
+Für einen einzelnen Betrieb benötigen Sie keine Unternehmensgruppe. Legen Sie die Gesellschaft direkt an.
 
-Die Gruppe dient der Organisation. Sie gewährt keinen Zugriff auf die darin geführten Firmen. Die Rechtsdaten sind eigenständig gepflegte Angaben. Eine Registerprüfung und die Einrichtung der Buchhaltung sind separate Vorgänge. Das Anlegen und Umbenennen von Gruppen kann über [Rollen und Rechte](RECHTE.md) gesondert erlaubt werden.
+1. Wählen Sie „Neue Gesellschaft“. Geben Sie Firmenname, Rechtsform und Sitz ein.
+2. Wählen Sie bei „Unternehmensgruppe“ den Eintrag „Ohne Gruppe“ und anschließend „Gesellschaft speichern“.
+3. Öffnen Sie die Firma über ihren Namen. Unter „Gesellschaft bearbeiten“ können Sie die Stammdaten ändern.
+
+**Optional: mehrere Gesellschaften gruppieren.** Eine Unternehmensgruppe dient der organisatorischen Übersicht über mehrere Gesellschaften desselben Mandanten. Wählen Sie „Neue Gruppe“, geben Sie beispielsweise „Montage Nord“ ein und wählen Sie „Gruppe speichern“. Über „Umbenennen“ lässt sich der Name später ändern. Ordnen Sie die gewünschte Gruppe beim Anlegen oder Bearbeiten einer Gesellschaft zu. Wählen Sie „Ohne Gruppe“, um eine Zuordnung wieder zu lösen. Gesellschaft, Niederlassungen und bestehende Lesefreigaben bleiben erhalten. Die Gruppe selbst gewährt keinen Zugriff auf die darin geführten Firmen. Das Anlegen und Umbenennen von Gruppen kann über [Rollen und Rechte](RECHTE.md) gesondert erlaubt werden.
+
+Die Rechtsdaten sind eigenständig gepflegte Angaben. Eine Registerprüfung und die Einrichtung der Buchhaltung sind separate Vorgänge.
 
 ## Niederlassungen
 
@@ -22,7 +26,7 @@ Die Gruppe dient der Organisation. Sie gewährt keinen Zugriff auf die darin gef
 
 1. Wählen Sie „Neue Abteilung“. Tragen Sie zum Beispiel „Service“ ein und wählen Sie die Niederlassung anhand von Kürzel und Name. Speichern Sie die Abteilung.
 2. Legen Sie über „Neues Team“ ein Team an und wählen Sie die Abteilung. Im Auswahlfeld steht neben „Service“ auch die Niederlassung. Gibt es dort mehrere gleichnamige Abteilungen, erscheint zusätzlich das Ende der jeweiligen Kennung.
-3. Über „Bearbeiten“ ändern Sie den Namen oder die Zuordnung. Wenn eine Abteilung die Niederlassung wechselt, folgen ihre Teams automatisch.
+3. Über „Bearbeiten“ ändern Sie den Namen oder die Zuordnung. Wenn eine Abteilung die Niederlassung wechselt, folgen ihre Teams automatisch. Das Fragezeichen **Hilfe: Niederlassung zuordnen** im Abteilungseditor weist beim Bearbeiten eines bestehenden Eintrags darauf hin; Mitarbeitende und Zugriffsrechte werden dadurch nicht neu zugeordnet.
 
 Mit „Gesellschaftsweit“ führen Sie eine Abteilung ohne feste Niederlassung oder ein Team ohne feste Abteilung. Die Gesellschaft bleibt fest. Eine Zuordnung ändert keine Berechtigung und weist keine Mitarbeitenden zu.
 
