@@ -9,7 +9,7 @@ from uuid import uuid4
 from tenancy_smoke import client
 
 
-def verify_draft_rules(base, accounts, require, portal, sql, hold_writes):
+def verify_draft_rules(base, accounts, require, portal, sql, hold_writes, *, browser=False):
     call = client(base, accounts)
 
     def post(path, data, expected=200):
@@ -22,8 +22,9 @@ def verify_draft_rules(base, accounts, require, portal, sql, hold_writes):
                 body={'handle': 'rechnung.' + uuid4().hex[:12], 'displayName': 'Entwurf'})
     clerk = user['id']
     code = call('a', '/' + clerk + '/activation', collection='users', method='POST')['code']
+    password = token_urlsafe(27)
     session = call(None, '/activate', collection='auth', method='POST',
-                   body={'code': code, 'password': token_urlsafe(27), 'device': 'Büro'})
+                   body={'code': code, 'password': password, 'device': 'Büro'})
     root = '/' + post('', {'requestId': uid(), 'name': 'Auftragsgebundene Regeln'}, 201)['id']
     call('a', root + '/members/' + clerk + '?revision=1', method='PUT')
     matrix = root + '/permissions'
@@ -74,16 +75,20 @@ def verify_draft_rules(base, accounts, require, portal, sql, hold_writes):
                            'name': 'Ventil', 'unit': 'Stk', 'unitNet': '20.00'}]}]}
     quote, other = [post(quotes, terms | {'requestId': uid()}) for _ in range(2)]
     user_id, token = portal
-    released = post(quotes + '/' + quote['id'] + '/release', {'userId': user_id, 'companyId': company,
-                    'customerId': customer_id, 'revision': 1, 'reason': 'Angebot geprüft', 'language': 'de'})
-    publication = root + '/quotes/' + released['release']['id']
-    view = call(None, publication, collection='portal', access=token)
-    variant = view['offer']['variants'][0]
-    proof = call(None, publication + '/accept', collection='portal', access=token, method='POST', body={
-        'quoteId': quote['id'], 'revision': 1, 'variantId': variant['id'], 'currency': 'EUR', 'net': variant['net'],
-        'digest': view['digest'], 'signedName': 'Testkunde', 'confirmed': True})
-    order = post(root + '/projects/orders/from-quote/' + quote['id'], {'revision': 1, 'companyId': company,
-                 'acceptanceId': proof['acceptance']['id']})['order']
+
+    def accepted_order(offer):
+        released = post(quotes + '/' + offer['id'] + '/release', {'userId': user_id, 'companyId': company,
+                        'customerId': customer_id, 'revision': 1, 'reason': 'Angebot geprüft', 'language': 'de'})
+        publication = root + '/quotes/' + released['release']['id']
+        view = call(None, publication, collection='portal', access=token)
+        variant = view['offer']['variants'][0]
+        proof = call(None, publication + '/accept', collection='portal', access=token, method='POST', body={
+            'quoteId': offer['id'], 'revision': 1, 'variantId': variant['id'], 'currency': 'EUR', 'net': variant['net'],
+            'digest': view['digest'], 'signedName': 'Testkunde', 'confirmed': True})
+        return post(root + '/projects/orders/from-quote/' + offer['id'], {'revision': 1, 'companyId': company,
+                     'acceptanceId': proof['acceptance']['id']})['order']
+
+    order = accepted_order(quote)
     orders = root + '/projects/customers/' + customer_id + '/orders'
     similar = post(orders, {'requestId': uid(), 'title': order['title'], 'companyId': company})
     version = post(orders + '/' + order['id'] + '/contract', {'revision': 0, 'base': {
@@ -227,3 +232,13 @@ def verify_draft_rules(base, accounts, require, portal, sql, hold_writes):
     call(None, '/' + session['sessionId'], collection='sessions', method='DELETE', access=session['access'], expected=204)
     read(401, current)
     require(True, 'Revoked draft right and session both deny the rule read')
+
+    if browser:
+        # The HTTP case consumed the first order. Keep its draft and the unaccepted control intact.
+        offer = post(quotes, terms | {'requestId': uid(), 'german': terms['german'] | {'title': 'Bad West'}})
+        fresh = accepted_order(offer)
+        contract = post(orders + '/' + fresh['id'] + '/contract', {'revision': 0, 'base': {
+                        'delivery': str(today), 'reference': 'Montage', 'confirmed': True}})['versions'][0]
+        return {'handle': user['handle'], 'password': password, 'actor': clerk, 'tenant': root[1:],
+                'company': company, 'customer': customer_id, 'recipient': recipient, 'quote': offer['id'],
+                'order': fresh['id'], 'number': fresh['number'], 'contract': contract['id']}
