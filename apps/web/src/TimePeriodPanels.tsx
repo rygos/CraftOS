@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { CalendarDays, ClipboardCheck, RefreshCw } from 'lucide-react';
 import { ActionButton, EmptyState, Panel } from './design';
+import { ContextHelp } from './ContextHelp';
 import { RecordTable } from './RecordTable';
 import { berlinLabel, durationLabel, timeKinds } from './ownTimes';
 import { blockReasons, lastClosedMonth, periodPath, withdrawalPath, type OwnPeriod, type PeriodQueue,
@@ -67,8 +68,12 @@ export function OwnPeriodResult({ page, busy, submit, withdraw }: {
 }) {
   return <>
     <CurrentPeriodSummary page={page} />
-    {page.preview && !page.blocked && <button type="button" className="craft-action primary" disabled={busy}
-      onClick={() => submit(page.preview!)}>Monat einreichen</button>}
+    {page.preview && !page.blocked && <div className="org-actions">
+      <button type="button" className="craft-action primary" disabled={busy}
+        onClick={() => submit(page.preview!)}>Monat einreichen</button>
+      <ContextHelp topic="Monat einreichen"
+        text="Einreichen erstellt einen offenen Antrag. Erst wenn eine andere berechtigte Person Ihrer Niederlassung ihn genehmigt, ist diese Version freigegeben. Das löst keine Abrechnung aus." />
+    </div>}
     {page.items.length > 0 && <>
       <h3>Verlauf</h3>
       <ol className="time-corrections time-periods">{page.items.map(({ submission, decision, withdrawnAt, canWithdraw }) =>
@@ -130,8 +135,11 @@ export function OwnPeriodPanel({ company, back, api, busy, run, clear }: Props) 
   return <Panel titleId="own-period" title="Eigene Monatszeiten" icon={CalendarDays} focusOnOpen
     caption={company.name + ' · Ortszeit Berlin'}
     actions={<ActionButton disabled={busy} onClick={back}>Zur Übersicht</ActionButton>}>
-    <p>Wählen Sie einen abgeschlossenen Monat. Genehmigte Korrekturen sind berücksichtigt.
-      Auftragszeiten sind Teil der Arbeit. Die Freigabe löst keine Abrechnung aus.</p>
+    <div className="org-actions">
+      <p>Wählen Sie einen abgeschlossenen Monat. Genehmigte Korrekturen sind berücksichtigt.</p>
+      <ContextHelp topic="Monatsstand laden"
+        text="Sie sehen Ihre tatsächlich erfassten Zeiten. Beim Laden reichen Sie noch nichts ein. Zwei Stunden Arbeit bleiben zwei Stunden, auch wenn Sie eine davon einem Auftrag zuordnen. Das Soll aus dem Wochenmodell gehört zur Tagesauswertung." />
+    </div>
     <form className="own-time-form" onSubmit={event => { event.preventDefault(); if (!busy) load(); }}>
       <label>Monat<input type="month" value={month} required disabled={busy}
         onChange={event => { clear(); setMonth(event.currentTarget.value); setPage(undefined); }} /></label>
@@ -189,10 +197,17 @@ export function PeriodReviewPanel({ company, first, back, api, busy, run, clear 
     actions={<ActionButton disabled={busy} onClick={back}>Zur Übersicht</ActionButton>}>
     <p>{page.canDecide ? 'Die Entscheidung gilt endgültig für diese Version. Sie löst keine Abrechnung aus.' :
       'Sie können die offenen Monatsanträge lesen.'}</p>
-    <ActionButton disabled={busy} onClick={() => load()}><RefreshCw aria-hidden="true" size={16} />Liste neu laden</ActionButton>
+    <div className="org-actions">
+      <ActionButton disabled={busy} onClick={() => load()}><RefreshCw aria-hidden="true" size={16} />Liste neu laden</ActionButton>
+      <ContextHelp topic="Offene Monatsanträge"
+        text="Hier sehen Sie offene Anträge anderer Personen Ihrer Niederlassung. Vergleichen Sie Monat, Version und Referenz. Prüfen Sie die erfassten Zeiten und mögliche Lücken innerhalb der Schichten." />
+    </div>
     {page.items.length ? <ol className="time-corrections time-periods">{page.items.map(item => <li key={item.id}>
       <h3>{monthLabel(item.month)} · Version {item.version}</h3>
       <Submission item={item} />
+      {page.canDecide && !item.stale && <ContextHelp
+        topic={'Entscheidung für Monat ' + monthLabel(item.month) + ' · ' + item.id.slice(-8)}
+        text="Erst mit „Entscheidung speichern“ wird Ihre Auswahl wirksam. Bei „Genehmigen“ steht die Version für Lohn und Projekt zur getrennten Übernahme bereit. Bei „Ablehnen“ bleibt sie ohne Freigabe." />}
       {page.canDecide && <Decide item={item} key={String(item.stale)} busy={busy} save={save} clear={clear} />}
     </li>)}</ol> : <EmptyState icon={ClipboardCheck}>Keine offenen Monatsanträge in Ihrer Niederlassung.</EmptyState>}
     {page.next && <ActionButton disabled={busy} onClick={() => load(page.next!)}>Weitere Anträge</ActionButton>}
