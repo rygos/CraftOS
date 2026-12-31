@@ -73,7 +73,7 @@ test('combines demands, approves the exact version and verifies uncertain delive
     await page.getByLabel('Lieferantenartikelnummer').press('Enter');
     await expect(page.getByLabel('Lagerkürzel')).toHaveValue(location);
     await expect(page.getByLabel('Menge', { exact: true })).toHaveValue(units);
-    await expect(page.getByLabel('Einzelpreis netto in EUR')).toHaveValue('12,50');
+    await expect(page.getByRole('textbox', { name: 'Einzelpreis netto in EUR', exact: true })).toHaveValue('12,50');
     await click('Bedarf speichern');
     await expect(main.getByText('Lager ' + location, { exact: true })).toBeVisible();
   }
