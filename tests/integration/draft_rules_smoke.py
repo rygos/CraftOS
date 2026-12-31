@@ -104,6 +104,10 @@ def verify_draft_rules(base, accounts, require, portal):
     window = {'regime': 'regular', 'requireOrderReference': False, 'source': 'Testquelle',
               'through': str(today + timedelta(days=90))}
     latest = post(billing + '/rules', profile | {'revision': 1, 'version': 'Stand B', 'policy': window})
+    next_window = window | {'through': str(today + timedelta(days=180))}
+    future = post(billing + '/rules', profile | {'revision': 2, 'version': 'Stand C',
+                  'effective': str(today + timedelta(days=91)),
+                  'policy': next_window})
     key = {'quoteId': quote['id'], 'quoteRevision': 1, 'contractId': version['id'], 'edition': 1,
            'recipientId': recipient, 'routeRevision': 1}
     path = source_path + '/draft-rules-v1?'
@@ -121,11 +125,16 @@ def verify_draft_rules(base, accounts, require, portal):
         grant(missing)
         read(403)
     grant()
-    expected = {k: latest[k] for k in ('revision', 'effective', 'version', 'paymentDays', 'taxBasisPoints',
-                                        'approvalRequired', 'autoDispatch')}
-    expected['policy'] = {k: window[k] for k in ('regime', 'through', 'requireOrderReference')}
-    require(read() == [expected] and party['recipientId'] == recipient and recipient != customer_id,
-            'Only effective editor fields on the precise accepted order after all eight rights and personal access')
+
+    def projection(rule, policy):
+        result = {k: rule[k] for k in ('revision', 'effective', 'version', 'paymentDays', 'taxBasisPoints',
+                                       'approvalRequired', 'autoDispatch')}
+        result['policy'] = {k: policy[k] for k in ('regime', 'through', 'requireOrderReference')}
+        return result
+
+    expected = [projection(future, next_window), projection(latest, window)]
+    require(read() == expected and party['recipientId'] == recipient and recipient != customer_id,
+            'Only winning editor fields per date on the precise accepted order after all eight rights and personal access')
     read(400, url + '&edition=1')
     read(400, url + '&after=' + uid())
     read(403, url.replace(company, uid()))
@@ -139,9 +148,20 @@ def verify_draft_rules(base, accounts, require, portal):
     require(call('a', source_path)['fileId'] is None, 'Stale, unrelated and unaccepted sources never create an invoice')
     post(target + '/recipient', route | {'revision': 1})
     read(409)
-    require(read(200, path + urlencode(key | {'routeRevision': 2})) == [expected], 'Old recipient verification expires')
+    current = path + urlencode(key | {'routeRevision': 2})
+    require(read(200, current) == expected and call('a', source_path)['fileId'] is None,
+            'Old recipient verification expires and opening the new source still creates no draft')
     grant('billing.invoices.edit')
-    read(403, path + urlencode(key | {'routeRevision': 2}))
+    read(403, current)
+    grant()
+    draft = {'customerId': customer_id, 'orderId': order['id'], 'contractId': version['id'], 'recipientRevision': 2,
+             'serviceDate': str(today), 'ruleRevision': latest['revision'], 'months': 0, 'subject': order['title'],
+             'propertyService': False, 'orderReference': 'N-1'}
+    saved = call(None, billing + '/files', method='POST', access=session['access'],
+                 body={'requestId': uid(), 'draft': draft})
+    read(409, current)
+    require(saved['status'] == 'draft' and saved['revision'] == 1 and call('a', source_path)['fileId'] == saved['id'],
+            'An explicit draft blocks first preparation without replacing the existing file')
     call(None, '/' + session['sessionId'], collection='sessions', method='DELETE', access=session['access'], expected=204)
-    read(401)
+    read(401, current)
     require(True, 'Revoked draft right and session both deny the rule read')
