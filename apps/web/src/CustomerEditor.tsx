@@ -1,6 +1,7 @@
 import type { CrmSeriesView } from './CrmSeriesSettings';
 import { useState, type FormEvent } from 'react';
 import { ContactRound, Mail, Phone, Plus } from 'lucide-react';
+import { ContextHelp } from './ContextHelp';
 import { Panel } from './design';
 import { customerKinds, type Contact, type ContactPage, type CrmControls, type CustomerDetail, type CustomerRights } from './customers';
 
@@ -108,7 +109,12 @@ export function CustomerEditor({ api, busy, run, detail, rights, cancel, saved, 
         </div>
         {!automaticNew && <p id="number-help" className="crm-muted">{readonlyNumber ? 'Diese Nummer kann nicht geändert werden.' : 'Die Nummer beginnt mit einem Buchstaben oder einer Ziffer. Erlaubt sind A–Z, 0–9, Punkt, Bindestrich und Unterstrich.'}</p>}
         {rights.editContacts && <>
-          <div className="tenant-row"><h3>Ansprechpartner</h3>
+          <div className="tenant-row">
+            <div className="context-help-field-heading">
+              <h3>Ansprechpartner</h3>
+              {people.some(person => person.linked) && <ContextHelp topic="Zuordnung lösen"
+                text="Zuordnung lösen: Der Kontakt bleibt erhalten. Erst mit ‚Kunde speichern‘ wird die Verbindung zu diesem Kunden entfernt." />}
+            </div>
             <span className="crm-muted">{people.length} von 32</span></div>
           {people.length > 0 && <div className="contact-editors">{people.map(({ key, linked }, index) => <fieldset className="crm-person" key={key}>
             <legend>Kontakt {index + 1}</legend>
@@ -140,8 +146,6 @@ export function CustomerEditor({ api, busy, run, detail, rights, cancel, saved, 
                 onClick={() => find(matches.next!)}>Weitere Kontakte</button>}
             </div>}
           </>}
-          <p className="crm-muted">Das Lösen einer Zuordnung entfernt den Kontakt aus diesem Kundenprofil.
-            Er bleibt im Mandanten verfügbar.</p>
         </>}
         <div className="org-actions">
           <button className="craft-action primary" disabled={automaticNew && !numberSeries.example}>Kunde speichern</button>
