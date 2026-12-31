@@ -1,11 +1,14 @@
 import { companyPath, sourcePath, type BillingIndex, type FileState, type DraftRule, type Source, type SubmittedTerms } from './billing';
+import type { DraftAttempts } from './draftAttempts';
 import type { ContractFile } from './contracts';
 import { conversionPath, type Conversion } from './orderBasis';
 import { checkOrder, checkRecipient, checkRoute } from './orderDraft';
 import type { Quote } from './quotes';
 import type { ProtectedApi } from './SignInPanel';
 
-export type InvoiceSession = { actor: string; deadline: number; current: () => boolean };
+export type InvoiceSession = {
+  actor: string; tenant: string; drafts: DraftAttempts; deadline: number; current: () => boolean;
+};
 type Selection = Pick<Quote, 'companyId' | 'id' | 'customer' | 'revision' | 'state' | 'acceptedRevision' | 'currency'> & {
   variants: { id: string }[];
 };

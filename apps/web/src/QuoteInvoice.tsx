@@ -15,6 +15,9 @@ export function QuoteInvoice({ controls, session, quote }: {
   const [expired, setExpired] = useState(false);
   const [message, setMessage] = useState('');
   const active = useRef<AbortController | null>(null);
+  const submitting = useRef(false);
+  const settled = useRef<(() => void) | undefined>(undefined);
+  const attempt = session.drafts.forQuote(session.actor, session.tenant, quote.companyId, quote.id, quote.revision);
   const dirty = useRef(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -22,6 +25,7 @@ export function QuoteInvoice({ controls, session, quote }: {
   function discard() {
     active.current?.abort();
     active.current = null;
+    settled.current = undefined;
     dirty.current = false;
     setMessage('');
     setData(undefined);
@@ -49,7 +53,7 @@ export function QuoteInvoice({ controls, session, quote }: {
     };
   }, [data]);
 
-  if (expired || !session.current()) return null;
+  if (expired || !attempt.current() || !session.current()) return null;
 
   function cancel() {
     if (controls.busy || (dirty.current && !window.confirm('Ungespeicherte Eingaben verwerfen?'))) return;
@@ -58,18 +62,21 @@ export function QuoteInvoice({ controls, session, quote }: {
   }
 
   function ensure(request: AbortController) {
-    if (active.current !== request || request.signal.aborted || !session.current()) throw 409;
+    if (active.current !== request || request.signal.aborted || !attempt.current() || !session.current()) throw 409;
   }
 
   async function send<T>(request: AbortController, path: string, method: string, body?: object) {
     ensure(request);
     try {
-      const result = await controls.api<T>(path, method, body, request.signal);
+      const response = controls.api<T>(path, method, body, request.signal);
+      // A sent write can commit even if this editor expires or unmounts before its reply.
+      if (method === 'POST') settled.current = attempt.sent();
+      const result = await response;
       ensure(request);
       return result;
     } catch (reason) {
       ensure(request); // A late 401 cannot invalidate another session.
-      if (reason === 401 || reason === 403 || reason === 404 || reason === 409) discard();
+      if (method === 'POST' || reason === 401 || reason === 403 || reason === 404 || reason === 409) discard();
       throw reason;
     }
   }
@@ -98,7 +105,10 @@ export function QuoteInvoice({ controls, session, quote }: {
     <button type="button" ref={button} className="craft-action" disabled={controls.busy} onClick={open}>
       <FilePenLine size={17} aria-hidden="true" />Rechnung vorbereiten
     </button>
-    {!data && message && <small role="status">{message}</small>}
+    {!data && attempt.unresolved() && <p role="alert">
+      Entwurf möglicherweise gespeichert. Vor einem neuen Versuch den Stand unter Rechnungen prüfen.
+    </p>}
+    {!data && message && !attempt.unresolved() && <small role="status">{message}</small>}
     {data && request && <dialog ref={dialog} aria-label="Rechnung vorbereiten" className="quote-invoice"
       onChangeCapture={() => { dirty.current = true; }}
       onCancel={event => { event.preventDefault(); cancel(); }}>
@@ -107,31 +117,28 @@ export function QuoteInvoice({ controls, session, quote }: {
           <button className="craft-link" type="button" disabled={controls.busy} onClick={cancel}>Zurück zum Angebot</button>
           <strong>{data.company.name} · Angebot Stand {quote.revision}</strong>
         </div>
-        {message && <p role="alert">{message}</p>}
         <InvoiceEditor {...controls} page={data.page} company={data.company} source={data.source} path={data.path}
           actor={session.actor} back={cancel}
           index={{ ...data.index, rights: { ...data.index.rights, verify: false } }}
+          run={async (...args) => {
+            // React's busy prop cannot serialize two submits in the same event turn.
+            if (submitting.current || active.current !== request || !session.current()) return;
+            submitting.current = true;
+            try { await controls.run(...args); }
+            finally { submitting.current = false; }
+          }}
           api={<T,>(path: string, method?: string, body?: object) => {
-            // Only the editor's deliberate first draft submission. Verification stays in Billing.
-            if (method !== 'POST' || path !== data.path + '/files' || !body) throw 409;
-            setMessage('');
-            return send<T>(request, path, method, body).catch(reason => {
-              if (active.current === request && session.current()) {
-                setMessage(reason === 400 ? 'Bitte die Eingaben für den Entwurf prüfen.'
-                  : 'Speicherung unklar. Vor einem erneuten Versuch den Stand unter Rechnungen prüfen.');
-              }
-              throw reason;
-            });
+            if (method !== 'POST' || path !== data.path + '/files' || !body || settled.current) throw 409;
+            return send<T>(request, path, method, body);
           }}
           verified={discard} saved={(file, submitted) => {
             ensure(request);
-            try { data.checkDraft(file, session.actor, submitted); }
-            catch {
-              discard();
-              setMessage('Speicherung unklar. Den Stand unter Rechnungen prüfen.');
-              throw 409;
-            }
-            discard();
+            try {
+              data.checkDraft(file, session.actor, submitted);
+              if (!settled.current) throw 409;
+              settled.current();
+            } catch { throw 409; }
+            finally { discard(); }
           }} />
       </div>
     </dialog>}

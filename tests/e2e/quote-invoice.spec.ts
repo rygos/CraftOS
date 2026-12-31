@@ -34,10 +34,13 @@ const sequence = [conversion, '/billing', contract, lookup, conversion, '/billin
 
 test.use({ timezoneId: 'Europe/Berlin' });
 
-for (const scenario of ['cancel', 'save', 'conflict', 'expiry', 'revoked'] as const) {
+for (const scenario of ['cancel', 'save', 'conflict', 'expiry', 'revoked',
+  'lost', 'unavailable', 'mismatch', 'late'] as const) {
   test('accepted quote to first invoice · intercepted ' + scenario + ' after migration', async ({ page, baseURL }) => {
     const reads: string[] = [], errors: string[] = [], writes: unknown[] = [];
     const button = (name: string) => page.getByRole('button', { name, exact: true });
+    let login = 0, expired = false;
+    const uncertain = page.getByText(/Entwurf möglicherweise gespeichert/);
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
     page.on('pageerror', e => errors.push(e.name));
@@ -54,21 +57,29 @@ for (const scenario of ['cancel', 'save', 'conflict', 'expiry', 'revoked'] as co
       const reply = (json: unknown, status = 200) =>
         route.fulfill({ status, json, headers: { 'cache-control': 'no-store' } });
       if (api === '/auth/providers' && req.method() === 'GET') return reply([]);
-      if (api === '/auth/login' && req.method() === 'POST') return reply({ access: 'synthetic', sessionId: id(61),
-        expiresAt: '2030-01-01T06:01:00Z', absoluteEnd: '2030-01-01T06:06:00Z' });
-      if (req.headers().authorization !== 'Bearer synthetic') return unexpected();
-      if (req.method() === 'POST' && api === root + '/organization/search' && !reads.length)
+      if (api === '/auth/login' && req.method() === 'POST') {
+        const now = await page.evaluate(() => Date.now());
+        login++;
+        return reply({ access: 'synthetic-' + login, sessionId: id(60 + login),
+          expiresAt: new Date(now + 60000).toISOString(), absoluteEnd: new Date(now + 360000).toISOString() });
+      }
+      if (req.headers().authorization !== 'Bearer synthetic-' + login) return unexpected();
+      if (req.method() === 'POST' && api === root + '/organization/search' && (!reads.length || login > 1))
         return reply({ items: [company], next: null });
-      if (req.method() === 'POST' && api === root + path + '/files' && (scenario === 'conflict' || scenario === 'save')) {
+      if (req.method() === 'POST' && api === root + path + '/files' &&
+          ['save', 'conflict', 'late', 'lost', 'unavailable', 'mismatch'].includes(scenario)) {
         writes.push(req.postDataJSON());
+        if (scenario === 'lost') return route.abort();
+        if (scenario === 'unavailable') return reply({}, 503);
+        if (scenario === 'late') await held;
         if (scenario === 'conflict') return reply({}, 409);
         return reply({ id: id(22), revision: 1, status: 'draft', approval: null, invoices: [], preparedBy: actor,
           terms: { order: source.order, route: source.recipient.route, rule: { revision: 3 },
-            subject: 'Bad', serviceDate: '2030-01-01', months: 0, propertyService: false, until: null,
+            subject: scenario === 'mismatch' ? 'Andere' : 'Bad', serviceDate: '2030-01-01', months: 0, propertyService: false, until: null,
             orderReference: null, note: null } });
       }
       if (req.method() !== 'GET') return unexpected();
-      if (api === '/tenants') return reply({ userId: actor, tenantIds: [tenant.id] });
+      if (api === '/tenants') return expired ? reply({}, 401) : reply({ userId: actor, tenantIds: [tenant.id] });
       if (api === '/users/me') return reply({ account: { id: actor, handle: 'office', displayName: 'Test',
         enabled: true, revision: 1 }, theme: 'light', density: 'standard', canManageUsers: false });
       if (api === '/tenants/choices') return reply({ items: [tenant], next: null });
@@ -78,7 +89,7 @@ for (const scenario of ['cancel', 'save', 'conflict', 'expiry', 'revoked'] as co
       if (p === '/workspace') return reply({ quotes: true, invoices: true, orders: true });
       if (p === '/crm/customers/summary') return reply([]);
       if (p === '/sales/quotes/availability' + query) return reply({ enabled: true });
-      if (p === '/sales/quotes/overview?through=2030-01-01&companyId=' + companyId && !reads.length)
+      if (p === '/sales/quotes/overview?through=2030-01-01&companyId=' + companyId && (!reads.length || login > 1))
         return reply({ total: 1, active: 0, expiring: 0, days: [], recent: [] });
       if (p === '/sales/quotes' + query) return reply({ items: [quote], rights: { orders: true }, next: null });
       if (p === '/sales/quotes/' + quote.id + query + '&revision=2') return reply(quote);
@@ -96,18 +107,22 @@ for (const scenario of ['cancel', 'save', 'conflict', 'expiry', 'revoked'] as co
       return unexpected();
     });
     await page.goto('/mandanten');
-    await page.getByLabel('Benutzername', { exact: true }).fill('office');
-    await page.getByLabel('Passwort', { exact: true }).fill('synthetic-local-office-only');
-    await page.getByLabel('Gerätename', { exact: true }).fill('Test');
-    await button('Anmelden').click();
-    await button(tenant.name).click();
-    await navigate(page, 'Angebote');
-    await expect(button(company.name)).toBeVisible();
-    await button(company.name).click();
-    await button(quote.title).click();
+    async function enterQuote() {
+      await page.getByLabel('Benutzername', { exact: true }).fill('office');
+      await page.getByLabel('Passwort', { exact: true }).fill('synthetic-local-office-only');
+      await page.getByLabel('Gerätename', { exact: true }).fill('Test');
+      await button('Anmelden').click();
+      await button(tenant.name).click();
+      await navigate(page, 'Angebote');
+      await expect(button(company.name)).toBeVisible();
+      await button(company.name).click();
+      await button(quote.title).click();
+    }
+    await enterQuote();
     const open = button('Rechnung vorbereiten');
     await expect(open).toBeEnabled();
     expect(reads).toEqual([]);
+    await expect(uncertain).toHaveCount(0);
     await open.press('Enter');
     const editor = page.getByRole('dialog', { name: 'Rechnung vorbereiten' });
     await expect.poll(() => reads).toEqual(sequence);
@@ -137,18 +152,50 @@ for (const scenario of ['cancel', 'save', 'conflict', 'expiry', 'revoked'] as co
       } else {
         await editor.getByLabel('Vertragsstand, Empfänger und Beträge geprüft.').check();
         expect(writes).toEqual([]);
-        await button('Entwurf speichern').click();
+        if (scenario === 'save') {
+          await button('Entwurf speichern').evaluate(button => {
+            const form = (button as HTMLButtonElement).form!;
+            form.requestSubmit();
+            form.requestSubmit();
+          });
+        } else await button('Entwurf speichern').click();
+        if (scenario === 'late') {
+          await expect.poll(() => writes.length).toBe(1);
+          expired = true;
+          await page.clock.fastForward(61000);
+          await expect(editor).toHaveCount(0);
+          await expect(uncertain).toHaveCount(0);
+          release();
+          await button('Sicherheit').click();
+          await button('Mandanten').click();
+          await expect(button('Anmelden')).toBeVisible();
+          expired = false;
+          await enterQuote();
+        }
         await expect(open).toBeEnabled();
         const saved = page.getByText('Entwurf gespeichert.', { exact: true });
         if (scenario === 'save') await expect(saved).toBeVisible();
-        else await expect(saved).toHaveCount(0);
+        else {
+          await expect(saved).toHaveCount(0);
+          await expect(uncertain).toBeVisible();
+        }
         expect(writes).toEqual([expect.objectContaining({ requestId: expect.any(String), draft: expect.objectContaining({
           customerId, orderId, contractId: edition.id, ruleRevision: 3, recipientRevision: 6, subject: 'Bad' }) })]);
       }
     }
     await expect(editor).toHaveCount(0);
-    if (scenario !== 'conflict' && scenario !== 'save') expect(writes).toEqual([]);
+    if (['cancel', 'expiry', 'revoked'].includes(scenario)) expect(writes).toEqual([]);
+    if (['cancel', 'expiry', 'revoked', 'save'].includes(scenario)) await expect(uncertain).toHaveCount(0);
     expect(reads).toEqual(sequence);
+    if (scenario === 'lost') {
+      await open.click();
+      await expect(editor).toBeVisible();
+      expect(reads).toEqual([...sequence, ...sequence]);
+      await expect(editor.getByLabel('Vertragsstand, Empfänger und Beträge geprüft.')).not.toBeChecked();
+      await button('Zurück zum Angebot').click();
+      expect(writes).toHaveLength(1);
+      await expect(uncertain).toBeVisible();
+    }
     expect(errors).toEqual([]);
   });
 }

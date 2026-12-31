@@ -19,6 +19,7 @@ import type { StockAccess, StockErrors, StockPage } from './stock';
 import type { PurchaseAccess, Board } from './purchases';
 import { companyPath, type BillingIndex, type InvoicePage } from './billing';
 import type { ProjectIndex } from './projects';
+import { DraftAttempts } from './draftAttempts';
 import type { InvoiceSession } from './quoteInvoiceSource';
 import type { QuoteSelection } from './QuotePanel';
 import type { Quote, QuoteList } from './quotes';
@@ -85,6 +86,7 @@ const messages: Record<number, string> = {
 
 export function TenantPage() {
   const access = useRef('');
+  const [drafts] = useState(() => new DraftAttempts());
   const [board] = useState(() => new BoardSessions());
   useLayoutEffect(() => () => board.invalidate(), [board]);
   const [session, setSession] = useState<Session>();
@@ -145,6 +147,7 @@ export function TenantPage() {
   async function logout() {
     if (busy) return;
     board.logout();
+    drafts.clear();
     if (!session) { disconnect(); return; }
     setBusy(true);
     let ended = false;
@@ -356,6 +359,7 @@ export function TenantPage() {
     if (selection) {
       if (!selection.observeTenant(view.id, verifiedActor)) return false;
     } else board.invalidate();
+    if (verifiedActor) drafts.select(verifiedActor, view.id);
     setTenant(view);
     setChoices(current => {
       const choice = { id: view.id, name: view.name };
@@ -381,6 +385,7 @@ export function TenantPage() {
     const [me, page] = await Promise.all([users<Profile>('/me'), api<Choices>('/choices')]);
     if (!identity.current()) return;
     identity.observeActor(current.userId, me.account?.id);
+    if (current.userId && current.userId === me.account?.id) drafts.identify(current.userId);
     setChoices(page);
     setProfile(me);
     setAccount(current);
@@ -669,7 +674,7 @@ export function TenantPage() {
           const invoice = session?.sessionId && session.access === access.current && verifiedActor &&
             account?.tenantIds.includes(tenant.id) && rights?.orders && rights.quotes && rights.invoices &&
             deadline && Number.isFinite(deadline) && deadline > Date.now()
-            ? { actor: verifiedActor, deadline, current: () => generation.current() && Date.now() < deadline } : undefined;
+            ? { actor: verifiedActor, tenant: tenant.id, drafts, deadline, current: () => generation.current() && Date.now() < deadline } : undefined;
           const [{ QuotePanel }, first] = await Promise.all([import('./QuotePanel'), companyList()]);
           let selected: QuoteSelection | undefined;
           if (jump?.area === 'quotes') {
