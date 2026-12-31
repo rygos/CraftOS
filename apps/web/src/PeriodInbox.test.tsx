@@ -9,6 +9,8 @@ const item = { id: 'monat', month: '2025-01', version: 3, previousId: 'vorgaenge
 
 test('only permitted destinations are offered and opening the page never dispatches anything', () => {
   const pay = renderToStaticMarkup(<PeriodInbox {...controls} payroll projects={false} />);
+  expect(pay).toContain('Hilfe: Monatszeiten übernehmen');
+  expect(pay).toContain('getrennte Eingänge');
   expect(pay).toContain('Lohneingang');
   expect(pay).not.toContain('Projekteingang');
   const projects = renderToStaticMarkup(<PeriodInbox {...controls} payroll={false} projects />);

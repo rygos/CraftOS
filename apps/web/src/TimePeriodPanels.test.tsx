@@ -22,7 +22,11 @@ test('only the last completed Berlin month is suggested across a year and both D
   expect(periodPath('betrieb', '2027-10')).toBe('/time-tracking/companies/betrieb/me/periods/2027-10');
   expect(periodPath('betrieb')).toBe('/time-tracking/companies/betrieb/periods');
   expect(withdrawalPath('betrieb', 'antrag')).toBe('/time-tracking/companies/betrieb/me/periods/antrag/withdraw');
-  expect(renderToStaticMarkup(<OwnPeriodPanel {...controls} />)).not.toContain('Monat einreichen');
+  const html = renderToStaticMarkup(<OwnPeriodPanel {...controls} />);
+  expect(html).toContain('Hilfe: Monatsstand laden');
+  expect(html).toContain('tatsächlich erfassten Zeiten');
+  expect(html).toContain('Wochenmodell');
+  expect(html).not.toContain('Monat einreichen');
 });
 
 test('a readable snapshot displays offsets and exact durations with no decision for a reader', () => {
@@ -33,6 +37,8 @@ test('a readable snapshot displays offsets and exact durations with no decision 
   expect(html).toContain('1 Std. 0,0000001 Sek.');
   expect(html).toContain('02:30 UTC+02:00');
   expect(html).toContain('02:30:00,0000001 UTC+01:00');
+  expect(html).toContain('Hilfe: Offene Monatsanträge');
+  expect(html).not.toContain('Hilfe: Entscheidung');
   expect(html).not.toContain('Entscheidung speichern');
   expect(html).not.toContain('Monatsantrag zurücknehmen');
 });
@@ -49,8 +55,10 @@ test('a reviewed zero successor explains why its previous approval is still refe
 test('outdated submissions allow only rejection and pagination stays available', () => {
   const render = (stale: boolean) => renderToStaticMarkup(<PeriodReviewPanel {...controls}
     first={{ items: [{ ...item, stale }], canDecide: true, next: 'weiter' }} />);
+  expect(render(false)).toContain('Hilfe: Entscheidung für Monat 10.2027');
   expect(render(false)).toContain('Genehmigen');
   const stale = render(true);
+  expect(stale).not.toContain('Hilfe: Entscheidung');
   expect(stale).not.toContain('Genehmigen');
   expect(stale).toContain('Ablehnen');
   expect(stale).toContain('Stand überholt');
@@ -75,7 +83,9 @@ test('an unresolved stamp has no zero totals or correction prompt when no shift 
   expect(stale).not.toContain('Monat einreichen');
   const cleared = loadedMonth({ ...page, blocked: null, preview: 'neu' });
   expect(cleared).toContain('leeren Folgestand');
-  expect(cleared).toContain('Monat einreichen');
+  expect(cleared).toContain('Hilfe: Monat einreichen');
+  expect(cleared).toContain('offenen Antrag');
+  expect(cleared).toContain('>Monat einreichen</button>');
 });
 
 test('existing work stays visible as a partial total until all stamps are resolved', () => {

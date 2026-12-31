@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { checkPeriodHelp } from './period-help';
 import { checkPlanning, openPlanning } from './planning';
 
-test.use({ timezoneId: 'America/New_York' });
+test.use({ hasTouch: true, timezoneId: 'America/New_York' });
 
 test('receives two independent monthly receipts without personal times after migration', async ({ page }) => {
   const open = () => openPlanning(page, 'Monatsübergabe · Werkstatt', 'Monatszeiten übernehmen', 'b');
@@ -30,6 +31,8 @@ test('receives two independent monthly receipts without personal times after mig
   await button('Projekteingang').click();
   await expect(item).not.toContainText(pay);
   await page.setViewportSize({ width: 390, height: 900 });
+  await checkPeriodHelp(page, 'Hilfe: Monatszeiten übernehmen', /getrennte Eingänge/);
+  await expect(page.getByRole('heading', { name: 'Eingang für Projekt' })).toBeVisible();
   const project = await receive('projects', 'Für Projekt übernehmen');
   expect(project).not.toBe(pay);
   await checkPlanning(page);

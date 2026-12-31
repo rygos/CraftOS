@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Inbox, RefreshCw } from 'lucide-react';
+import { ContextHelp } from './ContextHelp';
 import { CompanyPicker } from './CompanyPicker';
 import { ActionButton, EmptyState, Panel } from './design';
 import { berlinLabel } from './ownTimes';
@@ -70,6 +71,8 @@ export function PeriodInbox({ companies, payroll, projects, api, busy, run, clea
     <div className="org-actions">
       {payroll && <ActionButton disabled={busy} onClick={() => load('payroll')}>Lohneingang</ActionButton>}
       {projects && <ActionButton disabled={busy} onClick={() => load('projects')}>Projekteingang</ActionButton>}
+      <ContextHelp topic="Monatszeiten übernehmen"
+        text="Lohn und Projekt haben getrennte Eingänge mit eigenen Rechten und Belegen. Vergleichen Sie Monat, Version und Freigabe vor der Übernahme. Übernehmen Sie frühere Freigaben im selben Eingang zuerst, soweit sie für Sie zugänglich sind." />
     </div>
     {visible && <section aria-labelledby="period-target">
       <h3 id="period-target">Eingang für {names[visible.target]}</h3>

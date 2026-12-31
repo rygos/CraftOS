@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { checkPeriodHelp } from './period-help';
 import { checkPlanning, openPlanning } from './planning';
 
-test.use({ timezoneId: 'America/New_York' });
+test.use({ hasTouch: true, timezoneId: 'America/New_York' });
 
 test('submits precise Berlin actuals and preserves another person’s monthly decision after migration', async ({ page }) => {
   const open = (account: string) => openPlanning(page, 'Monatsprüfung · Montage', 'Eigene Zeiten', account);
@@ -43,6 +44,10 @@ test('submits precise Berlin actuals and preserves another person’s monthly de
     await expect(button('Entscheidung speichern')).toBeDisabled();
     await page.getByRole('combobox', { name: /Entscheidung für Monat 10.2025/ })
       .selectOption({ label: approved ? 'Genehmigen' : 'Ablehnen' });
+    await checkPeriodHelp(page, 'Hilfe: Offene Monatsanträge', /anderer Personen/);
+    await checkPeriodHelp(page, /^Hilfe: Entscheidung für Monat 10.2025/, /getrennten Übernahme/);
+    await expect(page.getByRole('combobox', { name: /Entscheidung für Monat 10.2025/ }))
+      .toHaveValue(approved ? 'approve' : 'decline');
     await checkPlanning(page);
     const sent = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/' + id + '/decision'));
     await button('Entscheidung speichern').press('Enter');
@@ -54,6 +59,9 @@ test('submits precise Berlin actuals and preserves another person’s monthly de
 
   await applicant();
   await expect(totals).toHaveText(actuals);
+  await checkPeriodHelp(page, 'Hilfe: Monatsstand laden', /tatsächlich erfassten Zeiten/);
+  await checkPeriodHelp(page, 'Hilfe: Monat einreichen', /offenen Antrag/);
+  await expect(page.getByLabel('Monat', { exact: true })).toHaveValue('2025-10');
   await page.getByText('Abschnitte ansehen', { exact: true }).click();
   const intervals = page.getByRole('table', { name: 'Monatsabschnitte in Berliner Ortszeit' });
   await expect(intervals).toContainText('02:30 UTC+02:00');
@@ -81,6 +89,9 @@ test('submits precise Berlin actuals and preserves another person’s monthly de
   await expect(totals).toHaveText(['1 Min.', '0 Min.', '0 Min.']);
   await applicant();
   await expect(totals).toHaveText(['1 Std. 1 Min. 0,0000001 Sek.', ...actuals.slice(1)]);
+  await checkPeriodHelp(page, 'Hilfe: Monatsstand laden', /Wochenmodell/);
+  await checkPeriodHelp(page, 'Hilfe: Monat einreichen', /andere berechtigte Person/);
+  await expect(page.getByLabel('Monat', { exact: true })).toHaveValue('2025-10');
   const next = await submit(2);
   await expect(history.first()).toContainText('Vorherige Freigabe ' + first);
   await review(next, false);
