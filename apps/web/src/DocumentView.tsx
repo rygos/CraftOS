@@ -56,6 +56,9 @@ export function DocumentView(props: Editor | ProjectReader) {
   const [confirm, setConfirm] = useState(false);
   const base = path + '/' + row.id;
   const ready = row.file.state === 'ready';
+  const labels = !editor && row.links?.propertyId ? row.labels : undefined;
+  const property = typeof labels?.property === 'string' && labels.property.trim();
+  const equipment = typeof labels?.equipment === 'string' && row.links.equipmentId && labels.equipment.trim();
 
   function change(route: string, data: object, success: string) {
     if (!editor) return;
@@ -87,6 +90,8 @@ export function DocumentView(props: Editor | ProjectReader) {
         </Tag></dd></div>
         <div><dt>Datei · Version {row.file.version}</dt><dd>{row.file.fileName} · {row.file.size} Byte</dd></div>
         <div><dt>Zugriff</dt><dd>{row.team ? 'Berechtigtes Team' : 'Privat'}</dd></div>
+        {property && <div><dt>Objekt</dt><dd>{property}</dd></div>}
+        {equipment && <div><dt>Anlage</dt><dd>{equipment}</dd></div>}
       </dl>
       <small className="crm-muted">Dokument-ID · <code>{row.id}</code></small>
       {ready && <div className="org-actions">

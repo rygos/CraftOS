@@ -7,7 +7,7 @@ const back = 'Zurück zu den Projektdokumenten';
 const choice = 'Raumplan · Plan.txt · Version 2';
 const id = (n: number) => '00000000-0000-4000-8000-10000000000' + n;
 
-async function documents(page: Page, customer = true) {
+async function documents(page: Page, { customer = true, linked = true } = {}) {
   const button = await openPlanning(page, 'Angebotswerkstatt', customer ? 'Kundenstamm' : 'Projekte & Aufträge');
   if (customer) {
     await button('Bauverein Hafen').click();
@@ -19,16 +19,19 @@ async function documents(page: Page, customer = true) {
   expect(response.ok()).toBe(true);
   const record = await response.json();
   const { project } = record;
-  const links = { customerId: project.customerId, projectId: project.id, propertyId: id(7) };
+  const links = { customerId: project.customerId, projectId: project.id,
+    ...(linked ? { propertyId: id(7), equipmentId: id(6) } : {}) };
   const body = (version: number) => 'Plan Raum 0' + version;
   const rows = [1, 2].map(version => ({
     id: id(version), title: 'Raumplan', links, team: true, revision: 3,
     canClassify: true, canComplete: true, canEdit: true, assignedToMe: true,
-    category: 'report', dueOn: '2031-01-10', labels: { customer: 'Bauverein Hafen', project: project.name },
+    category: 'report', dueOn: '2031-01-10', labels: { customer: 'Bauverein Hafen',
+      project: project.name, property: 'OB-7 · Listenstand', equipment: 'AN-6 · Listenstand' },
     file: { id: id(version + 2), state: 'ready', format: 'txt', fileName: 'Plan.txt', size: 12, version,
       digest: createHash('sha256').update(body(version)).digest('hex') }
   }));
-  const row = rows[1];
+  const row = { ...rows[1], labels: { ...rows[1].labels,
+    property: 'OB-7 · Werkhalle Nord', equipment: 'AN-6 · Heizkreisverteilerwerkstatt' } };
   const file = response.url();
   const root = file.split('/projects/customers/')[0] + '/documents';
   const list = root + '?projectId=' + project.id;
@@ -70,12 +73,16 @@ test('opens only the selected project document and returns through fresh project
     if (element) void (window as Window & { recordDocumentAction?: (name: string) => void })
       .recordDocumentAction?.(element.textContent?.trim() ?? '');
   }, true));
+  await page.setViewportSize({ width: 320, height: 720 });
   await button(choice).press('Enter');
   await expect(page.locator('#document-detail')).toBeFocused();
   await expect(page.getByText(row.id, { exact: true })).toBeVisible();
   await expect(page.getByText('Datei · Version 2')).toBeVisible();
   await expect(page.getByText('PR-401 · Sanierung Hafen · Leseansicht')).toBeVisible();
   const view = page.locator('.work-pair').filter({ has: page.locator('#document-detail') });
+  await expect(view.getByText(row.labels.property, { exact: true })).toBeVisible();
+  await expect(view.getByText(row.labels.equipment, { exact: true })).toBeVisible();
+  await expect(view).not.toContainText('Listenstand');
   await expect(view.locator('form, input, select, a, textarea')).toHaveCount(0);
   await expect(view.locator('button')).toHaveText([back, 'Herunterladen']);
   await checkPlanning(page);
@@ -100,8 +107,12 @@ test('opens only the selected project document and returns through fresh project
 });
 
 test('preserves the ordinary project upload while the selected detail stays read-only after migration', async ({ page }) => {
-  const { button, unexpected } = await documents(page, false);
+  const { button, unexpected, row } = await documents(page, { customer: false, linked: false });
   await button(choice).tap();
+  const view = page.getByRole('region', { name: 'Raumplan', exact: true });
+  await expect(view).toBeVisible();
+  await expect(view).not.toContainText(row.labels.property);
+  await expect(view).not.toContainText(row.labels.equipment);
   await expect(button('Neue Version')).toHaveCount(0);
   await button(back).click();
   await button('Dokument hochladen').click();
