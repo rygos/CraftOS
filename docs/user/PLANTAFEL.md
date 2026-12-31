@@ -22,6 +22,14 @@ Zum Verschieben eine Ressourcenbuchung öffnen. Die bestehende Pflicht bleibt er
 
 **Qualifikation erneut prüfen** weist nach **Aktualisieren** auf eine Lücke bei einem künftigen Einsatz hin. Prüfen Sie Zeitraum und verantwortliche Person. Stimmen Sie eine Korrektur mit der Personalverwaltung ab oder wählen Sie eine geeignete andere Person oder Zeit. Nach erneuter Deckung verschwindet der Hinweis beim Aktualisieren. CraftOS bucht weder automatisch um noch sagt es selbst ab. Die [Absage im Kalender](KALENDER.md) bleibt möglich.
 
+## Mobilen Auftrag für eine Person freigeben
+
+Ein gebuchter Teamtermin gibt noch keinen mobilen Auftrag frei. Wenn nach der Buchung **Mobiler Auftrag** erscheint, wählen Sie **Zuordnung prüfen**, dann Projekt, Aufgabe und eine gebuchte Person. Bestätigen Sie mit **Freigeben**.
+
+**Serverfreigabe bestätigt** bedeutet, dass der Auftrag für die ausgewählte Person beim nächsten berechtigten Online-Abruf verfügbar ist. Die Meldung sagt nichts darüber aus, ob das Gerät den Auftrag bereits empfangen hat.
+
+Mit **Freigabe entziehen** nehmen Sie die Freigabe für diese Person zurück. Niemand rückt automatisch nach. **Stand erneut prüfen** zeigt nur den aktuellen Serverstand.
+
 ## Routenfolge prüfen
 
 Die Fragezeichen bei den Stopp-Zeitfenstern und manuellen Fahrzeiten erklären die Aufenthaltsdauer, getrennte Fahrtrichtungen und den Unterschied zwischen fehlenden, null Minuten und unerreichbaren Fahrzeiten. Die Hilfe ändert keine Eingaben und verwirft keinen vorhandenen Vorschlag.
