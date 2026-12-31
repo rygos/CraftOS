@@ -5,7 +5,7 @@ import { choiceFor, previewTax, selection, taxModes, zero, type Choice } from '.
 import { useState } from 'react';
 import { BadgeCheck, FilePenLine, ReceiptText } from 'lucide-react';
 import { applicable, channels, eur, interval, preview, sourcePath, type BillingControls, type DraftRule, type FileState,
-  type Route, type Source } from './billing';
+  type Route, type Source, type SubmittedTerms } from './billing';
 import { EmptyState, Panel, Tag } from './design';
 import { BillAmounts, InvoiceParty } from './InvoiceSummary';
 import { StageAmounts } from './InvoiceProgress';
@@ -14,7 +14,7 @@ import { date, field } from './sales';
 
 type Props = Omit<BillingControls, 'page'> & {
   page: { rules: DraftRule[] };
-  source: Source; previous?: FileState; saved: (data: FileState) => void; verified: (source: Source) => void;
+  source: Source; previous?: FileState; saved: (data: FileState, submitted: SubmittedTerms) => void; verified: (source: Source) => void;
 };
 
 function RecipientForm({ source, verified, index, run, api, busy, path }: Props) {
@@ -138,7 +138,7 @@ export function InvoiceEditor(props: Props) {
             const input = previous ? { revision: previous.revision, digest: previous.digest, action: 'edit',
               reason: removeTax ? field(form, 'resetReason') : null, confirmed: form.has('confirmed'), draft } : { requestId, draft };
             void run(async () => saved(await api<FileState>(path + '/files' + (previous ? '/' + previous.id : ''),
-              'POST', input)), 'Entwurf gespeichert.', choice ?
+              'POST', input), draft), 'Entwurf gespeichert.', choice ?
                 'Steuerfall und Pflichtangaben prüfen. Bei § 13b müssen Empfänger und Gültigkeit der Bescheinigung zum Leistungstag passen.' : mode !== 'standard' ?
                 'Bitte Leistungsstand, Vorbelege und Zahlungen prüfen. Wenn sich der Stand geändert hat, Vorgang neu öffnen.' :
                 'Prüfen Sie den Betreff, den Leistungszeitpunkt und das Ende des Abrechnungsplans.');

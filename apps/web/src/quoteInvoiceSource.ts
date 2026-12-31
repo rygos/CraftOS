@@ -1,4 +1,4 @@
-import { companyPath, sourcePath, type BillingIndex, type FileState, type DraftRule, type Source } from './billing';
+import { companyPath, sourcePath, type BillingIndex, type FileState, type DraftRule, type Source, type SubmittedTerms } from './billing';
 import type { ContractFile } from './contracts';
 import { conversionPath, type Conversion } from './orderBasis';
 import { checkOrder, checkRecipient, checkRoute } from './orderDraft';
@@ -73,9 +73,17 @@ export async function quoteInvoice(quote: Selection, api: ProtectedApi) {
     routeRevision: String(fresh.route.revision) });
   const rules = await api<DraftRule[]>(sourcePath(path, customerId, order.id) + '/draft-rules-v1?' + query);
   if (!Array.isArray(rules) || !rules.length || rules.some(rule => !revision(rule.revision))) throw 409;
-  const checkDraft = (file: FileState, actor: string) => {
+  // The editor trims before sending. Match .NET Trim / IsNullOrWhiteSpace on the transmitted text.
+  const trim = (text: string) => text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
+  const optional = (text: string | null) => text && trim(text) || null;
+  const checkDraft = (file: FileState, actor: string, sent: SubmittedTerms) => {
     if (!file || !id(file.id) || file.preparedBy !== actor || file.revision !== 1 || file.status !== 'draft' ||
         file.approval !== null || file.invoices.length || file.terms.correction) throw 409;
+    const saved = file.terms;
+    if (saved.rule.revision !== sent.ruleRevision || !rules.some(rule => rule.revision === sent.ruleRevision) ||
+        saved.subject !== trim(sent.subject) || saved.serviceDate !== sent.serviceDate ||
+        saved.months !== sent.months || saved.until !== sent.until || saved.propertyService !== sent.propertyService ||
+        saved.orderReference !== optional(sent.orderReference) || saved.note !== optional(sent.note)) throw 409;
     checkOrder(file.terms.order, { ...order, name: order.title }, edition);
     checkRoute(file.terms.route, fresh.route);
   };

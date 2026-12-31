@@ -123,9 +123,9 @@ export function QuoteInvoice({ controls, session, quote }: {
               throw reason;
             });
           }}
-          verified={discard} saved={file => {
+          verified={discard} saved={(file, submitted) => {
             ensure(request);
-            try { data.checkDraft(file, session.actor); }
+            try { data.checkDraft(file, session.actor, submitted); }
             catch {
               discard();
               setMessage('Speicherung unklar. Den Stand unter Rechnungen prüfen.');

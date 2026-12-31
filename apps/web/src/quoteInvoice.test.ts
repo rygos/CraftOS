@@ -132,10 +132,21 @@ test('an unavailable or denied last lookup never returns the earlier source', as
 test('only the matching first draft receipt for this actor, contract and route can confirm a save', async () => {
   const { read, last } = check();
   const { checkDraft } = await quoteInvoice(quote, read);
+  const sent = { subject: ' Bad ', serviceDate: '2030-01-02', months: 0, until: null,
+    orderReference: ' Bestellnummer ', note: '  ', propertyService: false, ruleRevision: 3 };
   const receipt = { id: id(22), revision: 1, status: 'draft', approval: null, invoices: [], preparedBy: id(21),
-    terms: { order: last.source.order, route: last.source.recipient.route } } as unknown as FileState;
-  expect(() => checkDraft(receipt, id(21))).not.toThrow();
-  expect(() => checkDraft(receipt, id(20))).toThrow();
+    terms: { order: last.source.order, route: last.source.recipient.route, subject: 'Bad',
+      serviceDate: sent.serviceDate, months: 0, until: null, propertyService: false, orderReference: 'Bestellnummer',
+      note: null, rule: { revision: 3 } } } as unknown as FileState;
+  expect(() => checkDraft(receipt, id(21), sent)).not.toThrow();
+  expect(() => checkDraft(receipt, id(20), sent)).toThrow();
+  for (const change of [{ subject: 'Anders' }, { serviceDate: '2030-01-01' }, { months: 3 },
+    { until: '2030-12-31' }, { propertyService: true }, { orderReference: 'Andere' }, { note: 'Hinweis' },
+    { rule: { revision: 2 } }]) {
+    const other = structuredClone(receipt);
+    Object.assign(other.terms, change);
+    expect(() => checkDraft(other, id(21), sent)).toThrow();
+  }
   for (const mutate of [
     (file: FileState) => { file.terms.order.contractId = id(90); },
     (file: FileState) => { file.terms.order.orderId = id(90); },
@@ -144,6 +155,6 @@ test('only the matching first draft receipt for this actor, contract and route c
   ]) {
     const other = structuredClone(receipt);
     mutate(other);
-    expect(() => checkDraft(other, id(21))).toThrow();
+    expect(() => checkDraft(other, id(21), sent)).toThrow();
   }
 });

@@ -52,6 +52,9 @@ export type Terms = {
   orderReference: string | null; months: number; until: string | null; propertyService: boolean;
   totals: { net: string; rate: string; tax: string; gross: string; payable: string };
 };
+// Direct fields persisted by InvoiceRules.Terms. Calculated financial values stay server-owned.
+export type SubmittedTerms = Pick<Terms, 'subject' | 'serviceDate' | 'months' | 'propertyService' |
+  'orderReference' | 'note' | 'until'> & { ruleRevision: number };
 export const states = {
   draft: 'Entwurf', submitted: 'Zur Prüfung', approved: 'Freigegeben', rejected: 'Abgelehnt',
   issued: 'Ausgestellt', cancelled: 'Storniert', active: 'Aktiv', paused: 'Pausiert',

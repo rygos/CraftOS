@@ -63,7 +63,9 @@ for (const scenario of ['cancel', 'save', 'conflict', 'expiry', 'revoked'] as co
         writes.push(req.postDataJSON());
         if (scenario === 'conflict') return reply({}, 409);
         return reply({ id: id(22), revision: 1, status: 'draft', approval: null, invoices: [], preparedBy: actor,
-          terms: { order: source.order, route: source.recipient.route } });
+          terms: { order: source.order, route: source.recipient.route, rule: { revision: 3 },
+            subject: 'Bad', serviceDate: '2030-01-01', months: 0, propertyService: false, until: null,
+            orderReference: null, note: null } });
       }
       if (req.method() !== 'GET') return unexpected();
       if (api === '/tenants') return reply({ userId: actor, tenantIds: [tenant.id] });
