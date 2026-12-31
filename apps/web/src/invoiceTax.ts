@@ -33,7 +33,7 @@ export const zero = (mode: TaxMode) => mode !== 'regular';
 export const rateLabel = (rule: Rule) =>
   rule.policy?.regime === 'small' ? taxModes.small : rule.taxBasisPoints / 100 + ' % Umsatzsteuer';
 
-export function choiceFor(mode: TaxMode, rule: Rule, count: number): Choice {
+export function choiceFor(mode: TaxMode, rule: Pick<Rule, 'taxBasisPoints'>, count: number): Choice {
   return { mode, lines: Array.from({ length: count }, (_, i) => ({
     position: i + 1, cost: 'other', basisPoints: zero(mode) ? 0 : rule.taxBasisPoints,
   })) };

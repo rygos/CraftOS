@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { BadgeCheck } from 'lucide-react';
-import { eur, type Order, type Route, type Rule, type Terms } from './billing';
+import { eur, type Order, type Route, type DraftRule, type Terms } from './billing';
 import { choiceFor, costLabels, reverse, taxModes, type Choice, type Classification,
   type Cost, type Split, type TaxDraft, type TaxMode } from './invoiceTax';
 import { date, when } from './sales';
 
 type TaxProps = {
-  choice: Choice | null; saved?: TaxDraft; select: (next: Choice | null) => void; rule: Rule;
+  choice: Choice | null; saved?: TaxDraft; select: (next: Choice | null) => void; rule: DraftRule;
   order: Order; route: Route; day: string; single: boolean; busy: boolean;
 };
 

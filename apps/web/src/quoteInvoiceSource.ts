@@ -1,4 +1,4 @@
-import { companyPath, sourcePath, type BillingIndex, type FileState, type InvoicePage, type Source } from './billing';
+import { companyPath, sourcePath, type BillingIndex, type FileState, type DraftRule, type Source } from './billing';
 import type { ContractFile } from './contracts';
 import { conversionPath, type Conversion } from './orderBasis';
 import { checkOrder, checkRecipient, checkRoute } from './orderDraft';
@@ -60,8 +60,6 @@ export async function quoteInvoice(quote: Selection, api: ProtectedApi) {
   };
 
   const first = await source();
-  // This is the editor's existing company rules endpoint. Ignore its entire invoice list.
-  const { rules } = await api<InvoicePage>(path);
   const again = await basis();
   if (again.order.id !== order.id || again.order.title !== order.title || again.order.number !== order.number ||
       again.terms.acceptanceId !== terms.acceptanceId ||
@@ -70,6 +68,11 @@ export async function quoteInvoice(quote: Selection, api: ProtectedApi) {
   const { index, company } = await access();
   const fresh = await source();
   checkRoute(first.route, fresh.route);
+  const query = new URLSearchParams({ quoteId: quote.id, quoteRevision: String(version),
+    contractId: edition.id, edition: String(edition.number), recipientId: fresh.route.party.recipientId,
+    routeRevision: String(fresh.route.revision) });
+  const rules = await api<DraftRule[]>(sourcePath(path, customerId, order.id) + '/draft-rules-v1?' + query);
+  if (!Array.isArray(rules) || !rules.length || rules.some(rule => !revision(rule.revision))) throw 409;
   const checkDraft = (file: FileState, actor: string) => {
     if (!file || !id(file.id) || file.preparedBy !== actor || file.revision !== 1 || file.status !== 'draft' ||
         file.approval !== null || file.invoices.length || file.terms.correction) throw 409;

@@ -4,7 +4,7 @@ import { TaxFields } from './InvoiceTax';
 import { choiceFor, previewTax, selection, taxModes, zero, type Choice } from './invoiceTax';
 import { useState } from 'react';
 import { BadgeCheck, FilePenLine, ReceiptText } from 'lucide-react';
-import { applicable, channels, eur, interval, preview, sourcePath, type BillingControls, type FileState,
+import { applicable, channels, eur, interval, preview, sourcePath, type BillingControls, type DraftRule, type FileState,
   type Route, type Source } from './billing';
 import { EmptyState, Panel, Tag } from './design';
 import { BillAmounts, InvoiceParty } from './InvoiceSummary';
@@ -13,7 +13,7 @@ import { previewStage, stageNames, type Mode } from './progressBilling';
 import { date, field } from './sales';
 
 type Props = Omit<BillingControls, 'page'> & {
-  page: Pick<BillingControls['page'], 'rules'>;
+  page: { rules: DraftRule[] };
   source: Source; previous?: FileState; saved: (data: FileState) => void; verified: (source: Source) => void;
 };
 

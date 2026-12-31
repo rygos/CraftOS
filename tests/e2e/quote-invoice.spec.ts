@@ -28,7 +28,9 @@ const conversion = '/projects/orders/from-quote/' + quote.id + query + '&revisio
 const path = '/billing/companies/' + companyId;
 const link = '/customers/' + customerId + '/orders/' + orderId;
 const lookup = path + link, contract = '/projects' + link + '/contract';
-const sequence = [conversion, '/billing', contract, lookup, path, conversion, '/billing', lookup];
+const rulesPath = lookup + '/draft-rules-v1?quoteId=' + quote.id + '&quoteRevision=2&contractId=' +
+  id(8) + '&edition=3&recipientId=' + id(9) + '&routeRevision=6';
+const sequence = [conversion, '/billing', contract, lookup, conversion, '/billing', lookup, rulesPath];
 
 test.use({ timezoneId: 'Europe/Berlin' });
 
@@ -82,14 +84,14 @@ for (const scenario of ['cancel', 'save', 'conflict', 'expiry', 'revoked'] as co
       if (p === conversion) return reply({ order, terms });
       if (p === '/billing') return reply({ rights: { edit: true, verify: true }, companies: [company], today: '2030-01-01' });
       if (p === contract) return reply({ order, versions: [edition], changes: [{ status: 'pending', proposed: { lines: [{ name: 'Zusatz', quantity: '99', unit: 'Stk', net: '990.00' }] } }] });
-      if (p === path) return reply({ rules: [{ revision: 3, effective: '2029-01-01', version: 'A',
-        paymentDays: 14, taxBasisPoints: 1900 }], items: [{ subject: 'Fremder Vorgang' }] });
-      if (p !== lookup) return unexpected();
       if (reads.length === sequence.length) {
         if (scenario === 'revoked') return reply({}, 403);
         if (scenario === 'expiry') await held;
       }
-      return reply(source);
+      if (p === rulesPath) return reply([{ revision: 3, effective: '2029-01-01', version: 'A',
+        paymentDays: 14, taxBasisPoints: 1900, approvalRequired: true, autoDispatch: false, policy: null }]);
+      if (p === lookup) return reply(source);
+      return unexpected();
     });
     await page.goto('/mandanten');
     await page.getByLabel('Benutzername', { exact: true }).fill('office');

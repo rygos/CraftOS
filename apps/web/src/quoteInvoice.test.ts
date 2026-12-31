@@ -12,7 +12,9 @@ const path = '/billing/companies/' + companyId;
 const link = '/customers/' + customerId + '/orders/' + orderId;
 const lookup = path + link;
 const contract = '/projects' + link + '/contract';
-const sequence = [conversion, '/billing', contract, lookup, path, conversion, '/billing', lookup];
+const rulesPath = lookup + '/draft-rules-v1?quoteId=' + quote.id + '&quoteRevision=2&contractId=' +
+  id(8) + '&edition=3&recipientId=' + id(9) + '&routeRevision=6';
+const sequence = [conversion, '/billing', contract, lookup, conversion, '/billing', lookup, rulesPath];
 
 function fixture() {
   const entry = { id: orderId, companyId, customerId, title: 'Bad', number: 'A1', fromQuote: true };
@@ -30,12 +32,12 @@ function fixture() {
   const basis = { order: entry, terms };
   return structuredClone({ basis, index, agreement: { order: entry, versions: [edition],
     changes: [{ status: 'pending', proposed: { quantity: '99' } }] }, source,
-    page: { rules: [{ revision: 3 }], items: [{ subject: 'Fremder Vorgang' }] } });
+    rules: [{ revision: 3 }] });
 }
 
 function check() {
   const first = fixture(), last = fixture();
-  const responses = [first.basis, first.index, first.agreement, first.source, first.page, last.basis, last.index, last.source];
+  const responses = [first.basis, first.index, first.agreement, first.source, last.basis, last.index, last.source, last.rules];
   const paths: string[] = [];
   const read: ProtectedApi = async <T>(path: string, method = 'GET', body?: object) => {
     expect([method, body]).toEqual(['GET', undefined]);
@@ -103,16 +105,24 @@ test('loss of edit rights or company before the final source read stops the hand
     const { last, paths, read } = check();
     Object.assign(last.index, change);
     await expect(quoteInvoice(quote, read)).rejects.toBe(403);
-    expect(paths).toEqual(sequence.slice(0, -1));
+    expect(paths).toEqual(sequence.slice(0, -2));
   }
 });
 
+
+test('a company page or missing rule cannot replace the order-specific projection', async () => {
+  for (const rules of [[], { rules: [{ revision: 2 }], items: [] }, [{ revision: 0 }]]) {
+    const { read } = check();
+    await expect(quoteInvoice(quote, async <T>(path: string) =>
+      path === rulesPath ? rules as T : read<T>(path))).rejects.toBe(409);
+  }
+});
 
 test('an unavailable or denied last lookup never returns the earlier source', async () => {
   for (const status of [401, 403, 404, 409]) {
     const { paths, read } = check();
     await expect(quoteInvoice(quote, async <T>(path: string) => {
-      if (paths.length === 7 && path === lookup) throw status;
+      if (paths.length === 7 && path === rulesPath) throw status;
       return read<T>(path);
     })).rejects.toBe(status);
     expect(paths).toEqual(sequence.slice(0, -1));

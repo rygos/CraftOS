@@ -1,4 +1,5 @@
 using CraftOS.Billing.Contracts.V1;
+using CraftOS.Identity.Contracts.V1;
 using CraftOS.Purchasing.Contracts.V1;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -26,6 +27,23 @@ public static class BillingEndpoints
             IBilling invoices, CancellationToken ct) => invoices.Verify(tenantId, companyId, customerId, input, ct));
         parties.MapGet("/orders/{orderId:guid}", (Guid tenantId, Guid companyId, Guid customerId, Guid orderId,
             IBilling invoices, CancellationToken ct) => invoices.Source(tenantId, companyId, customerId, orderId, ct));
+
+        parties.MapGet("/orders/{orderId:guid}/draft-rules-v1", async (HttpContext context, Guid tenantId,
+            Guid companyId, Guid customerId, Guid orderId, Guid quoteId, long quoteRevision, Guid contractId,
+            int edition, Guid recipientId, long routeRevision, IActiveSession session, IBilling invoices, CancellationToken ct) =>
+        {
+            var query = context.Request.Query;
+            if (query.Count != 6 || query.Any(pair => pair.Value.Count != 1) ||
+                context.Request.Method != HttpMethods.Get ||
+                context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestBodyDetectionFeature>()?.CanHaveBody != false)
+                return Results.BadRequest();
+            await session.Check(ct);
+            var rules = await invoices.DraftRules(tenantId, companyId, customerId, orderId,
+                new(quoteId, quoteRevision, contractId, edition, recipientId, routeRevision), ct);
+            await session.Check(ct);
+            ct.ThrowIfCancellationRequested();
+            return Results.Ok(rules);
+        });
 
         var files = company.MapGroup("/files");
         files.MapPost("", (Guid tenantId, Guid companyId, NewInvoice input, IBilling invoices, CancellationToken ct) =>

@@ -10,6 +10,34 @@ public sealed partial class InvoiceLedger
     private async Task<long> LastSequence(Guid tenant, Guid company, CancellationToken ct) =>
         await Documents(tenant, company).MaxAsync(r => (long?)r.Sequence, ct) ?? 0;
 
+    public Task<DraftRule[]> DraftRules(Guid tenant, Guid company, Guid customer, Guid order,
+        DraftRuleKey key, CancellationToken ct) =>
+        gate.WithActor(tenant, async actor =>
+        {
+            if (!Authorize(actor, company, "draft")) throw Forbidden();
+            if (order == Guid.Empty || customer == Guid.Empty || key.QuoteId == Guid.Empty ||
+                key.ContractId == Guid.Empty || key.RecipientId == Guid.Empty ||
+                key.QuoteRevision <= 0 || key.Edition <= 0 || key.RouteRevision <= 0) throw Invalid();
+            var party = await sources.DraftParty(tenant, company, customer, order, key, ct);
+            return await Scope(tenant, company, "read", async _ =>
+            {
+                var recipient = await Match(tenant, company, party, ct);
+                if (!recipient.Current || recipient.Route?.Revision != key.RouteRevision ||
+                    await Steps(tenant, company).AnyAsync(r => r.OrderId == order, ct)) throw Conflict();
+
+                // The editor can change the service date. Only the winning revision per effective
+                // date can be selected, in the same order as Applicable. Never read invoice summaries.
+                var rules = Rules(tenant, company);
+                var rows = await rules.Where(r => !rules.Any(other =>
+                        other.Effective == r.Effective && other.Revision > r.Revision))
+                    .OrderByDescending(r => r.Effective).Select(r => r.Content).ToArrayAsync(ct);
+                return rows.Select(Decode<InvoiceRule>).Select(rule => new DraftRule(rule.Revision,
+                    rule.Effective, rule.Version, rule.TaxBasisPoints, rule.PaymentDays, rule.ApprovalRequired,
+                    rule.AutoDispatch, rule.Policy is { } policy
+                        ? new DraftTaxWindow(policy.Through, policy.Regime, policy.RequireOrderReference) : null)).ToArray();
+            }, ct);
+        }, ct);
+
     public Task<InvoicePage> List(Guid tenant, Guid company, Guid? after, CancellationToken ct) =>
         Scope<InvoicePage>(tenant, company, "read", async _ =>
         {

@@ -48,6 +48,12 @@ public sealed record InvoiceSeller(string Name, BillAddress Address, string VatI
 public sealed record InvoiceRule(long Revision, DateOnly Effective, string Version, InvoiceSeller Seller,
     int TaxBasisPoints, int PaymentDays, bool ApprovalRequired, bool AutoDispatch, string Evidence, Guid VerifiedBy,
     DateTime VerifiedAt, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] TaxWindow? Policy = null);
+// Only the first-draft editor. No seller profile, verification evidence or invoice history.
+public sealed record DraftRuleKey(Guid QuoteId, long QuoteRevision, Guid ContractId, int Edition,
+    Guid RecipientId, long RouteRevision);
+public sealed record DraftTaxWindow(DateOnly Through, string Regime, bool RequireOrderReference);
+public sealed record DraftRule(long Revision, DateOnly Effective, string Version, int TaxBasisPoints,
+    int PaymentDays, bool ApprovalRequired, bool AutoDispatch, DraftTaxWindow? Policy);
 public sealed record BillParty(Guid CustomerId, long CustomerRevision, Guid RecipientId, long RecipientRevision,
     string Number, string Name, string Kind, Guid AddressId, BillAddress Address);
 public sealed record InvoiceRoute(long Revision, BillParty Party, string Kind, string Email, string BuyerReference,
@@ -89,6 +95,7 @@ public interface IInvoicePrinter
 
 public partial interface IBilling
 {
+    Task<DraftRule[]> DraftRules(Guid tenant, Guid company, Guid customer, Guid order, DraftRuleKey key, CancellationToken ct);
     Task<BillingIndex> Index(Guid tenant, CancellationToken ct);
     Task<InvoicePage> List(Guid tenant, Guid company, Guid? after, CancellationToken ct);
     Task<InvoiceRule> Configure(Guid tenant, Guid company, SetInvoiceRule input, CancellationToken ct);

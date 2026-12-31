@@ -385,7 +385,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                     'OpenAPI includes warehouse access, locations and material safety')
                 billing = '/api/v1/tenants/{tenantId}/billing/companies/{companyId}'
                 require(all(billing + path in spec['paths'] for path in ('', '/rules', '/customers/{customerId}/recipient',
-                        '/customers/{customerId}/orders/{orderId}', '/files', '/files/{id}', '/files/{id}/run', '/files/{id}/payments',
+                        '/customers/{customerId}/orders/{orderId}', '/customers/{customerId}/orders/{orderId}/draft-rules-v1',
+                        '/files', '/files/{id}', '/files/{id}/run', '/files/{id}/payments',
                         '/files/{id}/correction', '/invoices/{invoiceId}/dispatch', '/invoices/{invoiceId}/original', '/invoices/{invoiceId}/receipt',
                         '/invoices/{invoiceId}/account', '/invoices/{invoiceId}/account/qr',
                         '/invoices/{invoiceId}/account/test-reply', '/invoices/{invoiceId}/account/confirm',
@@ -794,6 +795,8 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 from quotes_smoke import verify_quotes
                 from portal_fixture import portal_accounts
                 recipients = portal_accounts(base, accounts)
+                from draft_rules_smoke import verify_draft_rules
+                verify_draft_rules(base, accounts, require, recipients[0])
                 verify_project_document = verify_quotes(base, accounts, sql, require, recipients,
                     capture=invoice_samples.__setitem__ if invoice_samples is not None else None)
                 verify_project_document()
