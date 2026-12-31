@@ -2,6 +2,8 @@
 
 Öffnen Sie im richtigen Betrieb **Personal & Planung → Eigene Zeiten**. Bei mehreren Gesellschaften wählen Sie die passende Gesellschaft. CraftOS verwendet Ihre aktive Verknüpfung im [Personalverzeichnis](MITARBEITENDE.md). Sie wählen keine Person aus.
 
+Erfassen Sie die tatsächlichen Zeiten. Für jeden Abschnitt geben Sie Beginn und Ende an. Die Dauer ergibt sich aus der verstrichenen Zeit. Erst mit **Zeit speichern** legen Sie Ihre eigene Aufzeichnung an. Damit ist noch keine Arbeit einem Projekt zugeordnet oder freigegeben.
+
 ## Im Testlabor ausprobieren
 
 Melden Sie sich mit dem [lokalen Testzugang](../operations/TESTLABOR.md) an. Wählen Sie **Nordhafen · Einsatzplanung → Personal & Planung → Eigene Zeiten**. Ihr Testkonto ist bereits mit **Alex Beispiel (NH-217)** verknüpft.
@@ -18,6 +20,8 @@ Für den **16.01.2026** sind bereits zwei [Auftragszeiten im Testlabor](../opera
 2. Mit **Abschnitt hinzufügen** übernehmen Sie das letzte Ende als neuen Beginn. Wählen Sie die passende Zeitart für den neuen Abschnitt.
 3. Prüfen Sie die Angaben vor **Zeit speichern**. Die Bestätigung zeigt die einzelnen Abschnitte und je eine Summe für Arbeit, Fahrt und Pause. Das Original bleibt erhalten. Bei einem falschen letzten Arbeitsende können Sie mit dem passenden Recht eine [Zeitkorrektur beantragen](ZEITKORREKTUREN.md).
 4. **Zur Übersicht** zeigt die neuesten Aufzeichnungen zuerst. Öffnen Sie einen Eintrag, um die Details auch nach einer neuen Anmeldung wiederzusehen. Mit **Ältere Aufzeichnungen** blättern Sie weiter, mit **Neueste laden** kehren Sie zur ersten Seite zurück.
+
+Die Fragezeichen im Formular erklären die Berliner Ortszeit, die Wahl des UTC-Versatzes und die Behandlung von Lücken. Sie können die Hinweise anklicken, antippen oder mit der Tastatur öffnen. Mit **Escape** schließen Sie den Hinweis und kehren zum Fragezeichen zurück. Ihre Eingaben bleiben erhalten.
 
 Beispiel für einen Arbeitstag
 
@@ -46,7 +50,7 @@ Für diesen Ablauf müssen Ihre eigene Zeitaufzeichnung und das Projekt im selbe
 4. Wählen Sie erneut **Arbeit zuordnen**. Wählen Sie die Prüfung des zweiten Teilauftrags und **Nicht abrechenbar**. Speichern Sie 08:45 bis 09:15.
 5. Öffnen Sie dieselbe Aufzeichnung erneut. Die Arbeit bleibt bei **2 Std.** Davon sind **1 Std. 15 Min.** zugeordnet, **45 Min.** abrechenbar und **30 Min.** nicht abrechenbar. Darunter sehen Sie die Einträge und die Summen je Projekt, Teilauftrag und Tätigkeit.
 
-Direkt nach **Zeit speichern** sehen Sie die bestätigte Aufzeichnung. Über **Auftragszeiten** können Sie sofort weiterarbeiten. Erst beim erneuten Öffnen der Aufzeichnung prüft CraftOS, ob es einen eindeutigen Vorschlag gibt.
+Direkt nach **Zeit speichern** sehen Sie die gespeicherte Aufzeichnung. Mit dem passenden Recht können Sie über **Auftragszeiten** sofort weiterarbeiten. Erst beim erneuten Öffnen der Aufzeichnung prüft CraftOS, ob es einen eindeutigen Vorschlag für **Arbeit direkt zuordnen** gibt. Das Fragezeichen daneben erklärt den Unterschied zwischen Ihrer erfassten Zeit und der Zuordnung. Der Vorschlag übernimmt nur den Zeitraum. Projekt, Tätigkeit und Abrechenbarkeit wählen Sie selbst.
 
 Bei **Arbeit direkt zuordnen** prüft CraftOS die Aufzeichnung und den Vorschlag erneut. Hat sich der Zeitraum geändert, öffnen Sie die Aufzeichnung neu. **Abbrechen** führt von diesem Direkteinstieg zurück zur Aufzeichnung. Erst **Zuordnung speichern** legt eine Auftragszeit an.
 

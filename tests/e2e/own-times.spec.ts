@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { checkPlanning, openPlanning } from './planning';
 
-test.use({ timezoneId: 'America/New_York' });
+test.use({ timezoneId: 'America/New_York', hasTouch: true });
 
 test('records and reopens personal work, travel and break intervals after migration', async ({ page }) => {
   const open = () => openPlanning(page, 'Zeiterfassung · Testwerk', 'Eigene Zeiten', 'b');
@@ -9,6 +9,34 @@ test('records and reopens personal work, travel and break intervals after migrat
   const row = (index: number) => page.getByRole('group', { name: 'Abschnitt ' + index, exact: true });
   const input = (index: number, label: string) => row(index).getByLabel(label, { exact: true });
   const select = (index: number, name: string) => row(index).getByRole('combobox', { name, exact: true });
+
+  let requests = 0;
+  page.on('request', () => { requests++; });
+
+  async function checkHelp(topic: string, description: RegExp, touch: boolean) {
+    const help = button('Hilfe: ' + topic);
+    const id = await help.getAttribute('aria-controls');
+    const panel = page.locator('[id="' + id + '"]');
+    const before = requests;
+    await expect(help).toHaveAttribute('aria-expanded', 'false');
+    await expect(panel).toBeHidden();
+    if (touch) await help.tap();
+    else await help.press('Enter');
+    await expect(help).toHaveAttribute('aria-expanded', 'true');
+    await expect(help).toHaveAttribute('aria-describedby', id + '-text');
+    await expect(help).toHaveAccessibleDescription(description);
+    await expect(panel).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await checkPlanning(page);
+    if (touch) await help.tap();
+    else {
+      await page.keyboard.press('Escape');
+      await expect(help).toBeFocused();
+    }
+    await expect(help).toHaveAttribute('aria-expanded', 'false');
+    await expect(panel).toBeHidden();
+    expect(requests).toBe(before);
+  }
 
   await expect(page.locator('#own-time-list')).toBeFocused();
   await button('Zeit erfassen').press('Enter');
@@ -18,6 +46,10 @@ test('records and reopens personal work, travel and break intervals after migrat
   await select(1, 'Beginn · UTC-Versatz').selectOption('+02:00');
   await input(1, 'Ende · Uhrzeit').fill('02:30');
   await select(1, 'Ende · UTC-Versatz').selectOption('+01:00');
+  await checkHelp('Berliner Datum und Zeitumstellung', /02:30 UTC.*eine Stunde/, false);
+  await expect(input(1, 'Beginn · Datum')).toHaveValue('2027-10-31');
+  await expect(select(1, 'Beginn · UTC-Versatz')).toHaveValue('+02:00');
+  await expect(select(1, 'Ende · UTC-Versatz')).toHaveValue('+01:00');
   await checkPlanning(page);
 
   const created = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/me/timesheets'));
@@ -60,6 +92,13 @@ test('records and reopens personal work, travel and break intervals after migrat
   await select(2, 'Beginn · UTC-Versatz').selectOption('+01:00');
   await input(2, 'Ende · Uhrzeit').fill('02:45');
   await select(2, 'Ende · UTC-Versatz').selectOption('+01:00');
+  await page.setViewportSize({ width: 320, height: 900 });
+  await checkHelp('Zeitarten und Lücken', /Lücke.*ohne Projektzuordnung oder Freigabe/, true);
+  await expect(select(1, 'Zeitart')).toHaveValue('Travel');
+  await expect(input(1, 'Ende · Uhrzeit')).toHaveValue('02:30:00,0000001');
+  await expect(select(2, 'Zeitart')).toHaveValue('Break');
+  await expect(input(2, 'Beginn · Uhrzeit')).toHaveValue('02:35');
+  await page.setViewportSize({ width: 390, height: 900 });
   await button('Zeit speichern').click();
   await expect(totals).toHaveText(['0 Min.', '0,0000001 Sek.', '10 Min.']);
   await expect(sections).toContainText('02:30:00,0000001 UTC+01:00');
