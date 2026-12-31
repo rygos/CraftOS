@@ -13,9 +13,12 @@ stimmten die vier gefüllten Journaltabellen einschließlich der privaten Quittu
 überein. Der [Mandantenexport](../operations/RECOVERY.md) bleibt davon getrennt.
 Der Lauf scheiterte anschließend bei der Sicherheitsprüfung.
 
-Für den mit `main` synchronisierten Stand stehen die vollständige reguläre CI und
-die erneute Prüfung von Datenbank, RLS, Restore und Browser am exakten Commit aus.
-Es gibt keine Produktivfreigabe und keinen vollständigen Nachweis für Vollbackup-Format 2.
+Anschließend bestanden für den [PR-Stand `78bccb14`](https://github.com/rygos/CraftOS/actions/runs/52435776787)
+und den [integrierten Stand `22fe7126`](https://github.com/rygos/CraftOS/actions/runs/52441636334)
+jeweils alle vier Jobs `source`, `backend`, `web` und `flutter`.
+Diese Läufe belegen weder eine Produktivfreigabe noch das vollständige Vollbackup-Format 2.
+Für die drei weiteren [Katalognummernkreise](../project/NUMBER-SERIES-INVENTORY.md#katalogstand-zu-368)
+steht die gemeinsame Prüfung noch aus.
 
 ## Historischer Zwischenstand der isolierten Quellstufe
 

@@ -8,10 +8,13 @@ Katalogzugriff. Der Host registriert die zugehörigen Routen. Die Web-Tests und
 
 Im [Lauf 51647603858 für `2560ebb5`](https://github.com/rygos/CraftOS/actions/runs/51647603858)
 bestanden Web-, PostgreSQL-, Chromium- und Restore-Prüfungen. Der Lauf scheiterte
-anschließend bei der Sicherheitsprüfung. Für den mit `main` synchronisierten Stand
-stehen die vollständige reguläre CI und die erneuten Datenbank-, Restore- und
-Browserprüfungen am exakten Commit aus. Der [Journalnachweis](../testing/P02-05-ASSEMBLY-NUMBER-LEDGER.md)
-belegt weder eine Produktivfreigabe noch das vollständige Vollbackup-Format 2.
+anschließend bei der Sicherheitsprüfung.
+
+Am 29.12.2026 wurde [#413](https://github.com/rygos/CraftOS/pull/413) in `main` übernommen.
+Für den [PR-Stand `78bccb14`](https://github.com/rygos/CraftOS/actions/runs/52435776787)
+und den [Main-Stand `22fe7126`](https://github.com/rygos/CraftOS/actions/runs/52441636334)
+bestanden jeweils alle vier CI-Jobs. Der [Journalnachweis](../testing/P02-05-ASSEMBLY-NUMBER-LEDGER.md)
+grenzt diese Prüfung von der Produktivfreigabe und dem vollständigen Vollbackup-Format 2 ab.
 
 ## Historischer Zwischenstand des isolierten Web-Bausteins
 
