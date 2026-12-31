@@ -12,7 +12,8 @@ import { StageAmounts } from './InvoiceProgress';
 import { previewStage, stageNames, type Mode } from './progressBilling';
 import { date, field } from './sales';
 
-type Props = BillingControls & {
+type Props = Omit<BillingControls, 'page'> & {
+  page: Pick<BillingControls['page'], 'rules'>;
   source: Source; previous?: FileState; saved: (data: FileState) => void; verified: (source: Source) => void;
 };
 

@@ -5,6 +5,8 @@ import type { Approval } from './approvals';
 import { QuoteApproval } from './QuoteApproval';
 import type { CatalogControls } from './catalog';
 import { display, netChange, unitPrice } from './prices';
+import { QuoteInvoice } from './QuoteInvoice';
+import type { InvoiceSession } from './quoteInvoiceSource';
 import { QuoteDetail } from './QuoteDetail';
 import { RevisionForm } from './RevisionForm';
 import { quotePath, type History, type Quote, type QuoteItem, type Rights } from './quotes';
@@ -72,7 +74,8 @@ function Comparison({ shown, other }: { shown: Quote; other: Quote }) {
   </Panel>;
 }
 
-export function QuoteHistory({ item, company, controls, rights, show, back }: {
+export function QuoteHistory({ item, company, controls, rights, show, back, invoice }: {
+  invoice?: InvoiceSession;
   item: Quote; company: TemplateCompany; controls: CatalogControls; rights: Rights; show: (item: Quote) => void; back: () => void;
 }) {
   const { api, run, busy, clear } = controls;
@@ -100,6 +103,7 @@ export function QuoteHistory({ item, company, controls, rights, show, back }: {
   function load(revision: number, asComparison: boolean) {
     void run(async () => {
       const quote = await api<Quote>(path + '?companyId=' + company.id + '&revision=' + revision);
+      if (quote.id !== item.id || quote.companyId !== company.id || quote.revision !== revision) throw 409;
       if (asComparison) compare(quote);
       else { show(quote); compare(undefined); }
     }, asComparison ? 'Fassungen verglichen.' : 'Fassung geladen.');
@@ -122,6 +126,8 @@ export function QuoteHistory({ item, company, controls, rights, show, back }: {
         <button type="button" className="craft-action" disabled={busy} onClick={() => versions()}>
           <HistoryIcon size={17} aria-hidden="true" />{history ? 'Verlauf aktualisieren' : 'Versionsverlauf'}
         </button>
+        {invoice && rights.orders && !comparison && item.companyId === company.id && item.state === 'accepted' &&
+          item.currency === 'EUR' && <QuoteInvoice key={item.id + ':' + item.revision} quote={item} session={invoice} controls={controls} />}
         {(rights.release || rights.proof || rights.orders) && <button type="button" className="craft-action" disabled={busy}
           onClick={() => void run(async () => review(await api<Approval>(path + '/approval?companyId=' + company.id +
             '&revision=' + item.revision)), 'Freigabestand geladen.')}>

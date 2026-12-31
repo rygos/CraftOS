@@ -9,6 +9,7 @@ import type { Approval } from './approvals';
 import { QuoteApproval } from './QuoteApproval';
 import { gaebPath, type Drafts, type GaebOffer } from './gaeb';
 import { GaebPanel } from './GaebPanel';
+import type { InvoiceSession } from './quoteInvoiceSource';
 import { QuoteHistory } from './QuoteHistory';
 import { QuoteEditor } from './QuoteEditor';
 import { quotePath, type Quote, type QuoteList, type QuoteRow } from './quotes';
@@ -20,7 +21,9 @@ type View = { company: TemplateCompany; rows: QuoteList };
 export type QuoteSelection = View & { detail?: Quote };
 type EditorSetup = QuoteSources & { offer?: GaebOffer };
 
-export function QuotePanel({ first, selected, ...controls }: CatalogControls & { first: CompanyMatches; selected?: QuoteSelection }) {
+export function QuotePanel({ first, selected, invoice, ...controls }: CatalogControls & {
+  first: CompanyMatches; selected?: QuoteSelection; invoice?: InvoiceSession;
+}) {
   const { busy, run, api, clear } = controls;
   const [view, setView] = useState<View | undefined>(selected);
   const [inactive, setInactive] = useState<TemplateCompany>();
@@ -53,8 +56,11 @@ export function QuotePanel({ first, selected, ...controls }: CatalogControls & {
   const { company, rows } = view;
   const through = today();
   function show(row: QuoteRow) {
-    void run(async () => setDetail(await api<Quote>(quotePath + '/' + row.id +
-      '?companyId=' + company.id + '&revision=' + row.revision)), 'Angebot geladen.');
+    void run(async () => {
+      const item = await api<Quote>(quotePath + '/' + row.id + '?companyId=' + company.id + '&revision=' + row.revision);
+      if (item.id !== row.id || item.companyId !== company.id || item.revision !== row.revision) throw 409;
+      setDetail(item);
+    }, 'Angebot geladen.');
   }
   if (review) return <QuoteApproval quote={{ ...review.row, companyId: company.id }} rights={rows.rights}
     first={review.status} controls={controls} back={() => load(company)} />;
@@ -99,7 +105,7 @@ export function QuotePanel({ first, selected, ...controls }: CatalogControls & {
         </> : <p>Erstellen Sie zuerst unter „Dokumentvorlagen“ eine Vorlage für diese Gesellschaft.</p>}
         <button className="craft-link" disabled={busy} onClick={() => { clear(); edit(undefined); }}>Zur Angebotsliste</button>
       </Panel>)
-      : detail ? <QuoteHistory item={detail} company={company} show={setDetail} controls={controls}
+      : detail ? <QuoteHistory item={detail} invoice={invoice} company={company} show={setDetail} controls={controls}
           rights={rows.rights} back={() => load(company)} />
         : <Panel titleId="quote-list" title="Angebotsübersicht" icon={FileText}
           caption={rows.items.length + (rows.items.length === 1 ? ' Angebot' : ' Angebote') + ' geladen'}
