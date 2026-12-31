@@ -44,7 +44,7 @@ test('resumes setup after signing out and opens exactly one configured company a
     name: 'Interne Rechenbelege (M36) und deren Nummernkreise aktivieren', exact: true
   });
   const help = button('Hilfe: Interne Rechenbelege (M36)');
-  const explanation = page.getByText('Diese Auswahl ist freiwillig und betrifft nur interne Rechenbelege', { exact: false });
+  const explanation = page.getByText('Die Aktivierung ist freiwillig. M36 ermöglicht interne Rechenbelege', { exact: false });
   await expect(numbering).toBeVisible();
   await expect(numbering).not.toBeChecked();
   await expect(help).toHaveAttribute('aria-expanded', 'false');
@@ -53,7 +53,8 @@ test('resumes setup after signing out and opens exactly one configured company a
   await page.keyboard.press('Enter');
   await expect(explanation).toBeVisible();
   await expect(help).toHaveAttribute('aria-expanded', 'true');
-  await expect(explanation).toContainText('Sie aktiviert keine Rechnungsstellung oder anderen fachlichen Nummernkreise.');
+  await expect(explanation).toContainText('ist auch für Angebote und eigene Auftragsnummernformate erforderlich.');
+  await expect(explanation).toContainText('Die Auswahl aktiviert keine Rechnungsstellung und legt keine Nummernkreise an.');
   await page.keyboard.press('Escape');
   await expect(help).toBeFocused();
   await expect(explanation).toBeHidden();
@@ -104,5 +105,23 @@ test('resumes setup after signing out and opens exactly one configured company a
   await expect(page.getByText('Verden', { exact: true })).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'HB-01' })).toContainText('Werkstatt');
   await button('Unternehmenskonfiguration').click();
-  await expect(button('Nummernkreise und Rechenbelege aktivieren')).toBeVisible();
+  const activate = button('Nummernkreise und Rechenbelege aktivieren');
+  await expect(activate).toBeVisible();
+  const orders = page.getByRole('region', { name: 'Auftragsnummern', exact: true });
+  const format = orders.getByLabel('Nummernformat');
+  await button('Auftragsnummernkreis öffnen').click();
+  await expect(orders.getByText('Standard', { exact: true })).toBeVisible();
+  await expect(format).toHaveCount(0);
+  await button('Zur Nummernkreisübersicht').click();
+
+  // Enabling M36 permits configuration without creating a series.
+  const beforeActivation = setupWrites;
+  await activate.click();
+  await expect(page.getByText('Noch kein Rechenbelegkreis eingerichtet.')).toBeVisible();
+  await button('Auftragsnummernkreis öffnen').click();
+  await expect(orders.getByText('Standard', { exact: true })).toBeVisible();
+  await expect(format).toBeEditable();
+  expect(setupWrites).toBe(beforeActivation + 1);
+  await navigate(page, 'Übersicht');
+  await expect(button('Angebote öffnen')).toBeVisible();
 });

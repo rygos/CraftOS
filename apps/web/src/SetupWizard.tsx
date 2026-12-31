@@ -82,7 +82,7 @@ export function SetupWizard({ view, setView, busy, api, open, leave, run }: Prop
               <input name="enableNumbering" type="checkbox" disabled={busy} defaultChecked={view.enableNumbering} />
               Interne Rechenbelege (M36) und deren Nummernkreise aktivieren
             </label>
-            <ContextHelp topic="Interne Rechenbelege (M36)" text="Diese Auswahl ist freiwillig und betrifft nur interne Rechenbelege und deren eigene Nummernkreise. Sie aktiviert keine Rechnungsstellung oder anderen fachlichen Nummernkreise. Briefkopf und Kreise richten Sie später in der Unternehmenskonfiguration ein." />
+            <ContextHelp topic="Interne Rechenbelege (M36)" text="Die Aktivierung ist freiwillig. M36 ermöglicht interne Rechenbelege und ist auch für Angebote und eigene Auftragsnummernformate erforderlich. Die Auswahl aktiviert keine Rechnungsstellung und legt keine Nummernkreise an. Briefkopf und Nummernkreise richten Sie später in der Unternehmenskonfiguration ein." />
           </div>}
         </>}
         {step === 'review' && <dl className="org-profile">
