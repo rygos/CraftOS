@@ -82,3 +82,31 @@ Paralleltest oder P07 beginnt. Für einen dauerhaften Testserver mit Kundendaten
 Datenfreigabe, Isolation, Betriebs-, Sicherheits-, Datenschutz-, Wiederherstellungs- und Geräteprüfungen
 erforderlich. Die Altsoftware bleibt führend. Keine automatische externe Übermittlung,
 produktive Buchhaltung, Lohnabrechnung oder technische Fachfreigabe.
+
+### Synthetische Beispiele für den Büroabgleich
+
+Im [Vorschlag für vier Wochen Parallelbetrieb](https://github.com/rygos/CraftOS/blob/f8be2955b2cf14b124b8e0bec6d7b62edbe43a92/docs/testing/P19-19-PARALLELBETRIEB.md)
+bleibt die führende Altsoftware bewusst getrennt. Die Beispiele erteilen keine Freigabe für
+Kundeninstallation, Geräte, Feldtest oder Produktivbetrieb.
+
+- **Zeiten.** Zuerst vorhandene UTC-Zeitpunkte oder Zeitangaben mit Versatz nutzen.
+  [Berlin am 31.10.2027](../testing/P05-06-EIGENERFASSUNG.md) von 02:30 UTC+02:00 bis
+  02:30 UTC+01:00 ergibt 60 Minuten. Steht nur zweimal „02:30“ da, sind Beginn und Ende
+  jeweils **nicht prüfbar**. Eine beidseits separat belegte Dauer derselben Zeitart bleibt
+  vergleichbar. Ohne eigenen Beleg ist auch die Dauer **nicht prüfbar**. Nichts raten oder doppelt abtippen.
+- **Angebot.** Im [Browserfall „Bad West“](../../tests/e2e/quote-invoice-real.spec.ts) öffnet
+  nach Auswahl des angenommenen Angebots bei vorhandener Berechtigung ein Klick auf
+  **Rechnung vorbereiten** den Entwurf ohne erneute Eingabe von Kundendaten, Positionen oder Mengen.
+  Zwei weitere Klicks folgen nach der Prüfung von Vertragsstand, Empfänger und Beträgen.
+  Erst die Prüfung bestätigen, dann **Entwurf speichern**. Keine Latenzmessung oder Rechnungsausstellung.
+- **Gerätewechsel oder Reset.** Vorher jeden offenen [Vorgang](../testing/P06-05-OFFLINE-QUEUE.md)
+  mit dem passenden Büro-Beleg abgleichen (Profil, Vorgangs-ID, Art, Version und Inhalt).
+  Bleibt etwas offen, das betroffene Gerät sicher aufbewahren, weder zurücksetzen
+  noch neu zuordnen. Bei [Verlust](../user/OFFLINE-ZUGANG.md) sofort den Betrieb über den vereinbarten
+  Vorfallweg informieren und Anmeldung und Geräteprofil getrennt widerrufen. Keine Rückgabe abwarten.
+- **Künftige autorisierte [Wiederherstellungsprobe](../operations/RECOVERY.md#offline-geräte).**
+  Die Sicherung enthält im Beispiel eine alte [Paketfreigabe](../testing/P06-02-OFFLINE-DOWNLOAD.md),
+  die erst danach widerrufen wurde. Historische Paketbytes und heutige Berechtigung getrennt prüfen.
+  Ist der aktuelle Widerrufsstand unklar oder noch nicht abgeglichen, bleibt das Ziel isoliert.
+  Kein neuer Paketdownload, keine Verlängerung. Ausstehende verschlüsselte Arbeit erhalten.
+  Die Entscheidung zur operativen Paketfreigabe steht aus.
