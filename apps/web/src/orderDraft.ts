@@ -14,7 +14,8 @@ export function draftEligible(item: RegisterItem, { order, versions }: ContractF
     current?.work.currency === 'EUR' && [item.id, item.companyId, item.customerId, current.id].every(guid) && revision(current.number);
 }
 
-function checkOrder(order: Order, item: RegisterItem, current: ContractVersion) {
+export function checkOrder(order: Order, item: Pick<RegisterItem, 'id' | 'name' | 'number' | 'customerId' | 'companyId'>,
+  current: ContractVersion) {
   if (order.orderId !== item.id || order.companyId !== item.companyId || order.customerId !== item.customerId) throw 404;
   const { work } = current;
   // ContractRules.Work and InvoiceRules.Text already trim position names on the server.
@@ -27,7 +28,7 @@ function checkOrder(order: Order, item: RegisterItem, current: ContractVersion) 
       })) throw 409;
 }
 
-function checkRecipient(party: Party, current: Party) {
+export function checkRecipient(party: Party, current: Party) {
   if (!guid(current.recipientId) || !guid(current.addressId) || !revision(current.customerRevision) ||
       !revision(current.recipientRevision) || party.customerId !== current.customerId || party.recipientId !== current.recipientId ||
       party.addressId !== current.addressId || party.customerRevision !== current.customerRevision ||
@@ -37,7 +38,7 @@ function checkRecipient(party: Party, current: Party) {
       party.address.country !== current.address.country) throw 409;
 }
 
-function checkRoute(saved: Route, current: Route) {
+export function checkRoute(saved: Route, current: Route) {
   if (saved.revision !== current.revision || saved.kind !== current.kind || saved.email !== current.email ||
       saved.buyerReference !== current.buyerReference || saved.vendorNumber !== current.vendorNumber ||
       saved.evidence !== current.evidence || saved.verifiedBy !== current.verifiedBy || saved.verifiedAt !== current.verifiedAt) throw 409;

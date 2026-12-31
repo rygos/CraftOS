@@ -406,3 +406,16 @@
   .billing-area .invoice-match :is(.craft-action, .org-actions) { width: 100%; }
   .invoice-match .bill-context { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
 }
+
+.quote-invoice {
+  margin: auto;
+  width: min(78rem, 96vw);
+  max-height: 94dvh;
+  padding: var(--craft-gap);
+  border: 1px solid var(--craft-border);
+  border-radius: 1rem;
+  background: var(--craft-surface);
+  color: inherit;
+  text-align: start;
+}
+.quote-invoice::backdrop { background: rgb(12 24 32 / 50%); }

@@ -5,7 +5,7 @@ using static CraftOS.Context.ModuleException;
 
 namespace CraftOS.Billing;
 
-public sealed class BillingSources(ICustomers customers, IOrderContracts orders)
+public sealed class BillingSources(ICustomers customers, IOrderContracts orders, IOrderConversion conversions)
 {
     private async Task<(CustomerSummary Customer, AddressBookView Book)> Customer(Guid tenant, Guid id, CancellationToken ct)
     {
@@ -40,6 +40,32 @@ public sealed class BillingSources(ICustomers customers, IOrderContracts orders)
         {
             return null;
         }
+    }
+
+    // Bind the verified acceptance pins and the current billable contract, not just the recipient.
+    public sealed record DraftObservation(OrderEntry Linked, Guid AcceptanceId, Guid ReleaseId, Guid VariantId,
+        DateTime AcceptedAt, string Digest, BillableOrder Order, BillParty Party)
+    {
+        public bool Matches(DraftObservation other) =>
+            Order.Lines.SequenceEqual(other.Order.Lines) &&
+            this == other with { Order = other.Order with { Lines = Order.Lines } };
+    }
+
+    public async Task<DraftObservation> DraftParty(Guid tenant, Guid company, Guid customer, Guid order,
+        DraftRuleKey key, CancellationToken ct)
+    {
+        var accepted = await conversions.Prepare(tenant, company, key.QuoteId, key.QuoteRevision, ct);
+        if (accepted.Order is not { FromQuote: true } linked || linked.Id != order ||
+            linked.CustomerId != customer || linked.CompanyId != company || accepted.Terms.CustomerId != customer ||
+            accepted.Terms.CompanyId != company || accepted.Terms.QuoteId != key.QuoteId ||
+            accepted.Terms.Revision != key.QuoteRevision || accepted.Terms.Currency != "EUR") throw Conflict();
+
+        var (current, party) = await Load(tenant, company, customer, order, ct);
+        if (current.ContractId != key.ContractId || current.Edition != key.Edition ||
+            party.CustomerId != customer || party.RecipientId != key.RecipientId) throw Conflict();
+        var proof = accepted.Terms;
+        return new(linked, proof.AcceptanceId, proof.ReleaseId, proof.VariantId, proof.AcceptedAt, proof.Digest,
+            current, party);
     }
 
     public async Task<(BillableOrder Order, BillParty Party)> Load(Guid tenant, Guid company, Guid customer,

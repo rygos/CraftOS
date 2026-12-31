@@ -23,6 +23,10 @@ export type Rule = {
   approvalRequired: boolean; autoDispatch: boolean; evidence: string; verifiedAt: string; verifiedBy: string;
   seller: { name: string; address: Address; vatId: string; contact: string; phone: string; email: string; iban: string };
 };
+export type DraftRule = Pick<Rule, 'revision' | 'effective' | 'version' | 'taxBasisPoints' |
+  'paymentDays' | 'approvalRequired' | 'autoDispatch'> & {
+  policy?: Pick<TaxWindow, 'through' | 'regime' | 'requireOrderReference'> | null;
+};
 export type Party = {
   customerId: string; customerRevision: number; recipientId: string; recipientRevision: number;
   number: string; name: string; kind: 'business' | 'private'; addressId: string; address: Address;
@@ -48,6 +52,9 @@ export type Terms = {
   orderReference: string | null; months: number; until: string | null; propertyService: boolean;
   totals: { net: string; rate: string; tax: string; gross: string; payable: string };
 };
+// Direct fields persisted by InvoiceRules.Terms. Calculated financial values stay server-owned.
+export type SubmittedTerms = Pick<Terms, 'subject' | 'serviceDate' | 'months' | 'propertyService' |
+  'orderReference' | 'note' | 'until'> & { ruleRevision: number };
 export const states = {
   draft: 'Entwurf', submitted: 'Zur Prüfung', approved: 'Freigegeben', rejected: 'Abgelehnt',
   issued: 'Ausgestellt', cancelled: 'Storniert', active: 'Aktiv', paused: 'Pausiert',
@@ -97,7 +104,7 @@ export const eur = (value: string) => money(value, 'EUR');
 export const address = (data: Address) => [data.street, data.postalCode + ' ' + data.city, data.country].join(' · ');
 export const interval = (months: number) => months === 1 ? 'Monatlich' : months === 3 ? 'Vierteljährlich'
   : months === 6 ? 'Halbjährlich' : months === 12 ? 'Jährlich' : 'Einmalig';
-export function applicable(rules: Rule[], date: string) {
+export function applicable<T extends DraftRule>(rules: T[], date: string) {
   const rule = rules.find(r => r.effective <= date);
   return rule?.policy && rule.policy.through < date ? undefined : rule;
 }

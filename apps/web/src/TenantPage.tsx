@@ -19,6 +19,8 @@ import type { StockAccess, StockErrors, StockPage } from './stock';
 import type { PurchaseAccess, Board } from './purchases';
 import { companyPath, type BillingIndex, type InvoicePage } from './billing';
 import type { ProjectIndex } from './projects';
+import { DraftAttempts, unconfirmedDraft } from './draftAttempts';
+import type { InvoiceSession } from './quoteInvoiceSource';
 import type { QuoteSelection } from './QuotePanel';
 import type { Quote, QuoteList } from './quotes';
 import { OrganizationPanel, type Organization, type OrganizationRequest } from './OrganizationPanel';
@@ -71,7 +73,7 @@ type Place =
   | { id: 'documents'; first: DocumentPage }
   | { id: 'templates'; first: CompanyMatches }
   | { id: 'costs'; Panel: typeof import('./CalculationPanel').CalculationPanel; initial: CostWorkspace }
-  | { id: 'quotes'; Panel: typeof import('./QuotePanel').QuotePanel; first: CompanyMatches; selected?: QuoteSelection };
+  | { id: 'quotes'; Panel: typeof import('./QuotePanel').QuotePanel; first: CompanyMatches; selected?: QuoteSelection; invoice?: InvoiceSession };
 
 const messages: Record<number, string> = {
   400: 'Eingaben prüfen: Name oder Konto-ID ist ungültig.',
@@ -84,6 +86,7 @@ const messages: Record<number, string> = {
 
 export function TenantPage() {
   const access = useRef('');
+  const [drafts] = useState(() => new DraftAttempts());
   const [board] = useState(() => new BoardSessions());
   useLayoutEffect(() => () => board.invalidate(), [board]);
   const [session, setSession] = useState<Session>();
@@ -144,6 +147,7 @@ export function TenantPage() {
   async function logout() {
     if (busy) return;
     board.logout();
+    drafts.clear();
     if (!session) { disconnect(); return; }
     setBusy(true);
     let ended = false;
@@ -280,6 +284,7 @@ export function TenantPage() {
           : 'Der Vorgang konnte nicht abgeschlossen werden. Bitte aktualisieren Sie die Ansicht.');
         return;
       } else if (place.id === 'quotes' && reason !== 403 && reason !== 404) {
+        if (reason === unconfirmedDraft) return;
         setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
           ? 'Stand, Währung oder Übersetzung prüfen. Bei parallelen Änderungen den Versionsverlauf aktualisieren.'
           : reason === 413 ? 'Dieser Entwurf ist zu umfangreich.'
@@ -355,6 +360,7 @@ export function TenantPage() {
     if (selection) {
       if (!selection.observeTenant(view.id, verifiedActor)) return false;
     } else board.invalidate();
+    if (verifiedActor) drafts.select(verifiedActor, view.id);
     setTenant(view);
     setChoices(current => {
       const choice = { id: view.id, name: view.name };
@@ -380,6 +386,7 @@ export function TenantPage() {
     const [me, page] = await Promise.all([users<Profile>('/me'), api<Choices>('/choices')]);
     if (!identity.current()) return;
     identity.observeActor(current.userId, me.account?.id);
+    if (current.userId && current.userId === me.account?.id) drafts.identify(current.userId);
     setChoices(page);
     setProfile(me);
     setAccount(current);
@@ -663,6 +670,12 @@ export function TenantPage() {
         break;
       case 'quotes':
         void perform(async () => {
+          const generation = board.observation(access);
+          const deadline = session && Math.min(Date.parse(session.expiresAt), Date.parse(session.absoluteEnd));
+          const invoice = session?.sessionId && session.access === access.current && verifiedActor &&
+            account?.tenantIds.includes(tenant.id) && rights?.orders && rights.quotes && rights.invoices &&
+            deadline && Number.isFinite(deadline) && deadline > Date.now()
+            ? { actor: verifiedActor, tenant: tenant.id, drafts, deadline, current: () => generation.current() && Date.now() < deadline } : undefined;
           const [{ QuotePanel }, first] = await Promise.all([import('./QuotePanel'), companyList()]);
           let selected: QuoteSelection | undefined;
           if (jump?.area === 'quotes') {
@@ -670,9 +683,10 @@ export function TenantPage() {
             const key = '?companyId=' + company.id;
             const rows = await scoped<QuoteList>('/sales/quotes' + key);
             const detail = quote ? await scoped<Quote>('/sales/quotes/' + quote.id + key + '&revision=' + quote.revision) : undefined;
+            if (quote && (detail?.id !== quote.id || detail.revision !== quote.revision || detail.companyId !== company.id)) throw 409;
             selected = { company, rows, detail };
           }
-          setPlace({ id, Panel: QuotePanel, first, selected });
+          if (generation.current()) setPlace({ id, Panel: QuotePanel, first, selected, invoice });
         }, 'Angebote geladen.');
         break;
       default: setPlace({ id });
@@ -788,7 +802,7 @@ export function TenantPage() {
       {place.id === 'suppliers' && <place.Panel key={tenant.id} {...controls} index={place.index} />}
       {place.id === 'invoices' && <place.Panel {...controls} index={place.index} first={place.first}
         actor={account.userId} orders={!!rights?.orders} />}
-      {place.id === 'quotes' && <place.Panel {...controls} first={place.first} selected={place.selected} />}
+      {place.id === 'quotes' && <place.Panel {...controls} first={place.first} selected={place.selected} invoice={place.invoice} />}
       {place.id === 'costs' && <place.Panel {...controls} initial={place.initial} />}
       {id === 'transfer' && tenant.canManage && <TransferPanel run={perform} busy={busy} clear={clear}
         previewPrices={(profile, data, signal) => readScoped('/transfers/' + profile + '/preview', signal, data)}
