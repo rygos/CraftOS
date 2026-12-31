@@ -11,7 +11,8 @@ from uuid import uuid4
 def client(base, directory):
     opener = build_opener(ProxyHandler({}))
 
-    def call(account, path='', *, collection='tenants', access=None, method='GET', body=None, expected=200, origin=None, timeout=5):
+    def call(account, path='', *, collection='tenants', access=None, method='GET', body=None, expected=200,
+             origin=None, timeout=5, ubl_original=False):
         headers = {'Content-Type': 'application/json'}
         if origin:
             headers['Origin'] = origin
@@ -30,6 +31,17 @@ def client(base, directory):
                 return response.status
             if response.status != expected:
                 raise RuntimeError(f'{collection} {method}: expected {expected}, got {response.status}')
+            if ubl_original:
+                if response.geturl() != req.full_url:
+                    raise RuntimeError('Unexpected original download location')
+                if expected == 200:
+                    if (response.headers.get('Cache-Control') != 'private, no-store'
+                            or response.headers.get_content_type() != 'application/xml'):
+                        raise RuntimeError('Expected an uncached UBL original')
+                    return response.read()
+                if expected != 404 or response.headers.get('Cache-Control') != 'no-store' or response.read():
+                    raise RuntimeError('Expected an uncached, empty missing-original response')
+                return None
             if response.headers.get('Cache-Control') != 'no-store':
                 raise RuntimeError('Tenant data must not be cached')
             return json.loads(response.read() or 'null')
