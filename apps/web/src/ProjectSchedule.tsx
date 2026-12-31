@@ -41,6 +41,8 @@ function Details({ record, busy, item, choose, back, edit, modify, actor, archiv
   const { task } = item;
   const { schedule, rights, packages } = record;
   const work = packages.find(p => p.id === task.packageId)!;
+  const site = rights.properties && record.sites.find(s => s.id === work.siteId);
+  const order = rights.orders && work.orderId && record.orders.find(o => o.id === work.orderId);
   const phase = schedule.phases.find(p => p.id === task.phaseId);
   const prior = schedule.items.filter(row => task.predecessors.includes(row.task.id));
   const later = schedule.items.filter(row => row.task.predecessors.includes(task.id));
@@ -62,6 +64,8 @@ function Details({ record, busy, item, choose, back, edit, modify, actor, archiv
         {!task.done && <button className="craft-action" disabled={busy} onClick={() => edit({ kind: 'delay', item })}>
           Verzögerung erfassen</button>}</>}>
       <div className="project-strip">
+        {site && <div className="org-unit"><small>Baustelle</small><strong>{site.name} · {site.number}</strong></div>}
+        {order && <div className="org-unit"><small>Teilauftrag</small><strong>{order.number}</strong></div>}
         <div className="org-unit"><small>Verantwortlich</small><strong>{task.responsible.name}</strong></div>
         <div className="org-unit"><small>Frühester Beginn</small>{date(task.earliest)}</div>
         <div className="org-unit"><small>Prognose</small><strong>{spanText(item)}</strong></div>

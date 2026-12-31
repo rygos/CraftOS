@@ -10,7 +10,7 @@
 
 ## Den Zeitplan lesen und ändern
 
-Balken zeigen die Dauer, Rauten die Meilensteine und gestrichelte Linien die Vertragsfristen. Folgen Sie den Pfeilen von den Vorgängern zu den Nachfolgern. Wählen Sie eine Zeile, um die kompletten Namen, Termine, Zuständigkeiten und Prüfpunkte zu sehen. Dieselben Daten stehen unter dem Diagramm nach Phasen geordnet. Die Fristenübersicht nennt auch die Abweichung in Kalendertagen. Die Baustellenansicht blendet andere Vorgänge und deren Verknüpfungen aus. Der berechnete Termin bezieht weiterhin alle Abhängigkeiten ein.
+Balken zeigen die Dauer, Rauten die Meilensteine und gestrichelte Linien die Vertragsfristen. Folgen Sie den Pfeilen von den Vorgängern zu den Nachfolgern. Öffnen Sie einen Vorgang im Diagramm oder in der Liste unter der jeweiligen Phase. Neben den Terminen, Zuständigkeiten und Prüfpunkten sehen Sie je nach Leserecht die **Baustelle** und die Nummer des **Teilauftrags** aus dem zugehörigen Arbeitspaket. Die Fristenübersicht nennt auch die Abweichung in Kalendertagen. Die Baustellenansicht blendet andere Vorgänge und deren Verknüpfungen aus. Der berechnete Termin bezieht weiterhin alle Abhängigkeiten ein.
 
 - Ein Vorgang beginnt frühestens am gewählten Datum und frühestens am Tag nach dem Ende des letzten Vorgängers. Seine eigenen Verzögerungen kommen anschließend dazu. Wochenenden und Feiertage zählen mit. Ein Meilenstein belegt genau einen Kalendertag.
 - **Vorgang bearbeiten** ändert zum Beispiel Dauer, Prüfpunkte, Vorgänger oder Zuständigkeit. Art und Arbeitspaket bleiben fest. Ein Vorgang kann sich weder direkt noch über seine Nachfolger selbst voraussetzen. Bei zeitgleicher Bearbeitung laden Sie die Akte neu und prüfen den aktuellen Stand.
