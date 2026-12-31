@@ -81,6 +81,8 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
             require(not list(vault_path.glob('*.cob')), 'Changed document content cannot become a recovery set')
         finally:
             store.put(sample, library[sample])
+        from recovery_cutoff import prepare_cutoff
+        after_snapshot = prepare_cutoff(call, sql, require)
         capture = operation('snapshot')
         identifier = capture['set']
         path = vault_path / identifier
@@ -148,10 +150,12 @@ def verify_recovery(source, app, sql, require, sites, period_scope, crm_number_s
                                       'documents.form_edition', 'documents.form_field', 'documents.search_segment',
                                       'assets.equipment', 'assets.spare_position', 'assets.component_change')),
                 'Set contains object, necessary configuration, multiple tenants and populated CRM, catalog, media and asset tables')
+        verify_cutoff = after_snapshot(manifest)
         from period_recovery_smoke import verify_period_restore
         verify_period_restore(command, database(source), files['database.dump'], work, app,
                               source / '.craftos-dev/host-runtime.conn', source / '.craftos-dev/accounts',
-                              period_scope, require, crm_number_scope=crm_number_scope, assembly_number_scope=assembly_number_scope)
+                              period_scope, require, verify_cutoff=verify_cutoff,
+                              crm_number_scope=crm_number_scope, assembly_number_scope=assembly_number_scope)
         write_file(path, raw[:-1] + bytes([raw[-1] ^ 1]), replace=True)
         operation('drill', success=False)
         write_file(path, raw, replace=True)

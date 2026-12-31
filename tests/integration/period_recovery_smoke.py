@@ -13,7 +13,8 @@ from host_smoke import browser_process, free_ports, get
 from tenancy_smoke import client
 
 
-def verify_period_restore(command, db, archive, work, app, runtime, accounts, scope, require, crm_number_scope=None, assembly_number_scope=None):
+def verify_period_restore(command, db, archive, work, app, runtime, accounts, scope, require, *,
+                          verify_cutoff, crm_number_scope=None, assembly_number_scope=None):
     # Reuse the disposable cluster's roles. Never write to the source database.
     def psql(name):
         return [*db, 'psql', '-X', '-qAt', '-w', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', name]
@@ -167,6 +168,7 @@ def verify_period_restore(command, db, archive, work, app, runtime, accounts, sc
         return prior
 
     with restored(archive) as (name, host, call, _):
+        verify_cutoff(call, query, name)
         require(restored_heads(query, name) == heads, 'Restored mobile history hash, protected head and runtime RLS')
         require(mobile_content(name) == mobile_source, 'Restored exact mobile receipts and claims match original source')
         require(transfer_content(name) == transfer_source, 'Restored exact transfer seal, approval and receipt metadata match original source')
