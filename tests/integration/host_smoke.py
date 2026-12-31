@@ -796,7 +796,7 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 from portal_fixture import portal_accounts
                 recipients = portal_accounts(base, accounts)
                 from draft_rules_smoke import verify_draft_rules
-                verify_draft_rules(base, accounts, require, recipients[0], sql, hold_writes)
+                draft_case = verify_draft_rules(base, accounts, require, recipients[0], sql, hold_writes, browser=browser)
                 verify_project_document = verify_quotes(base, accounts, sql, require, recipients,
                     capture=invoice_samples.__setitem__ if invoice_samples is not None else None)
                 verify_project_document()
@@ -904,6 +904,10 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                     with tempfile.TemporaryDirectory(prefix='craftos-e2e-accounts-') as browser_dir:
                         for user in ('a', 'b'):
                             shutil.copy(accounts / user, browser_dir)
+                        login_values += (draft_case['password'],)
+                        fixture = Path(browser_dir) / 'quote.json'
+                        fixture.touch(mode=0o600, exist_ok=False)
+                        fixture.write_text(json.dumps(draft_case), encoding='utf-8')
                         verify_migrated_browser(host, checkout, web_env, browser_dir, log)
                 if providers:
                     from providers_smoke import verify_providers
