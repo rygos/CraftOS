@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Hash } from 'lucide-react';
 import { Panel, Tag } from './design';
+import { ContextHelp } from './ContextHelp';
 import type { CrmControls } from './customers';
 
 export type CrmNumberKind = 'customer' | 'property';
@@ -46,7 +47,10 @@ export function CrmSeriesSettings({ first, api, busy, run, back }: CrmControls &
     <div><button type="button" className="craft-link" disabled={busy} onClick={back}>Zur Nummernkreisübersicht</button></div>
     <Panel icon={Hash} titleId="crm-number-settings" title={crmSeriesTitle(settings.kind)} caption="Mandantenweit · alle Gesellschaften" focusOnOpen
       actions={<Tag>{settings.revision ? 'Stand ' + settings.revision : 'Standard'}</Tag>}>
-      <p>Aktueller Modus: <strong>{settings.mode === 'automatic' ? 'Automatisch' : 'Manuell'}</strong>.</p>
+      <div className="context-help-field-heading">
+        <p>Aktueller Modus: <strong>{settings.mode === 'automatic' ? 'Automatisch' : 'Manuell'}</strong>.</p>
+        <ContextHelp topic="Geltungsbereich der CRM-Nummernkreise" text="Kunden und Objekte haben getrennte Nummernkreise. Jeder Kreis gilt für alle Gesellschaften dieses Mandanten, auch wenn Sie ihn über eine einzelne Gesellschaft öffnen. Aufträge, interne Rechenbelege und Rechnungen haben eigene Regeln." />
+      </div>
       {settings.revision > 0 && <p>Nächster sicherer Zähler: <strong>{settings.next > maximum ? 'Erschöpft' : settings.next}</strong>
         {settings.example && <> · Beispiel: {settings.example}</>}</p>}
       <p>Bereits vergebene und importierte Nummern bleiben geschützt. Eine Vorschau reserviert keine Nummer.
@@ -66,9 +70,12 @@ export function CrmSeriesSettings({ first, api, busy, run, back }: CrmControls &
         <div className="crm-fields">
           <label>Mindeststellen<input type="number" min={1} max={12} required value={digits} disabled={busy}
             onChange={event => { setDigits(event.target.value); setPlan(undefined); }} /></label>
-          <label>Gewünschter nächster Zähler<input type="number" min={1} max={maximum} value={start} disabled={busy}
-            onChange={event => { setStart(event.target.value); setPlan(undefined); }} />
-            <small>Bei manuell optional. Automatisch braucht einen ausdrücklich gewählten sicheren Stand.</small></label>
+          <div className="context-help-field-heading">
+            <label>Gewünschter nächster Zähler<input type="number" min={1} max={maximum} value={start} disabled={busy}
+              onChange={event => { setStart(event.target.value); setPlan(undefined); }} />
+              <small>Bei manuell optional. Automatisch braucht einen ausdrücklich gewählten sicheren Stand.</small></label>
+            <ContextHelp topic="Sicherer nächster CRM-Zähler" text="Die Untergrenze berücksichtigt bestehende, archivierte, reservierte und importierte Nummern. Bei manueller Vergabe ist der Startwert optional; bei Automatik wählen Sie ihn bewusst. Die Vorschau reserviert keine Nummer. Übernehmen Sie die Untergrenze oder ändern Sie Eingaben, prüfen Sie erneut, bevor Sie speichern. Automatische Nummern werden erst beim Anlegen eines Kunden oder Objekts zugeteilt." />
+          </div>
         </div>
         <label>Grund der Änderung<input name="crm-reason" maxLength={240} required value={reason} disabled={busy}
           onChange={event => { setReason(event.target.value); setPlan(undefined); }} /></label>
