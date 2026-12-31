@@ -19,7 +19,7 @@ import type { StockAccess, StockErrors, StockPage } from './stock';
 import type { PurchaseAccess, Board } from './purchases';
 import { companyPath, type BillingIndex, type InvoicePage } from './billing';
 import type { ProjectIndex } from './projects';
-import { DraftAttempts } from './draftAttempts';
+import { DraftAttempts, unconfirmedDraft } from './draftAttempts';
 import type { InvoiceSession } from './quoteInvoiceSource';
 import type { QuoteSelection } from './QuotePanel';
 import type { Quote, QuoteList } from './quotes';
@@ -284,6 +284,7 @@ export function TenantPage() {
           : 'Der Vorgang konnte nicht abgeschlossen werden. Bitte aktualisieren Sie die Ansicht.');
         return;
       } else if (place.id === 'quotes' && reason !== 403 && reason !== 404) {
+        if (reason === unconfirmedDraft) return;
         setError(reason === 400 ? (invalid ?? 'Bitte die Angaben prüfen.') : reason === 409
           ? 'Stand, Währung oder Übersetzung prüfen. Bei parallelen Änderungen den Versionsverlauf aktualisieren.'
           : reason === 413 ? 'Dieser Entwurf ist zu umfangreich.'

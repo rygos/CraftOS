@@ -178,6 +178,7 @@ for (const scenario of ['cancel', 'save', 'conflict', 'expiry', 'revoked',
         else {
           await expect(saved).toHaveCount(0);
           await expect(uncertain).toBeVisible();
+          await expect(page.getByText(/Versuchen Sie es erneut/)).toHaveCount(0);
         }
         expect(writes).toEqual([expect.objectContaining({ requestId: expect.any(String), draft: expect.objectContaining({
           customerId, orderId, contractId: edition.id, ruleRevision: 3, recipientRevision: 6, subject: 'Bad' }) })]);

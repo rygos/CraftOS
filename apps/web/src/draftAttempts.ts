@@ -1,3 +1,6 @@
+// The prepared draft already presents a scoped warning for this outcome.
+export const unconfirmedDraft = Symbol();
+
 // Host-memory lifetime only. Keep no form values, credentials or previous responses.
 export class DraftAttempts {
   private actor?: string;

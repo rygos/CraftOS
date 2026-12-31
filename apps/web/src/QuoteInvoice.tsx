@@ -3,6 +3,7 @@ import { FilePenLine } from 'lucide-react';
 import type { CatalogControls } from './catalog';
 import type { Quote } from './quotes';
 import { quoteInvoice, type InvoiceSession } from './quoteInvoiceSource';
+import { unconfirmedDraft } from './draftAttempts';
 import { InvoiceEditor } from './InvoiceEditor';
 import './billing.css';
 
@@ -76,7 +77,9 @@ export function QuoteInvoice({ controls, session, quote }: {
       return result;
     } catch (reason) {
       ensure(request); // A late 401 cannot invalidate another session.
+      const sent = method === 'POST' && !!settled.current;
       if (method === 'POST' || reason === 401 || reason === 403 || reason === 404 || reason === 409) discard();
+      if (sent && reason !== 401 && reason !== 403 && reason !== 404) throw unconfirmedDraft;
       throw reason;
     }
   }
@@ -137,7 +140,7 @@ export function QuoteInvoice({ controls, session, quote }: {
               data.checkDraft(file, session.actor, submitted);
               if (!settled.current) throw 409;
               settled.current();
-            } catch { throw 409; }
+            } catch { throw unconfirmedDraft; }
             finally { discard(); }
           }} />
       </div>
