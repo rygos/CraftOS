@@ -26,6 +26,15 @@ test('assigns saved work to two open project tasks without changing the recordin
     if (url.pathname.startsWith('/api/')) calls.push(request.method() + ' ' + url.pathname + url.search);
   }
   page.on('request', record);
+  const help = button('Hilfe: Arbeit direkt zuordnen');
+  await help.press('Space');
+  await expect(help).toHaveAccessibleDescription(/Vorschlag.*Zuordnung speichern.*ungeprüfte Auftragszeit/);
+  await expect(totals).toHaveText(['2 Std.', '0 Min.', '0 Min.']);
+  await checkPlanning(page);
+  await page.keyboard.press('Escape');
+  await expect(help).toBeFocused();
+  await expect(help).toHaveAttribute('aria-expanded', 'false');
+  expect(calls).toEqual([]);
   await direct.press('Enter');
   await expect(page.locator('#allocate-work')).toBeFocused();
   expect(calls).toEqual(['GET ' + path, 'GET ' + path + '/allocations', 'GET ' + projects]);
@@ -48,6 +57,7 @@ test('assigns saved work to two open project tasks without changing the recordin
   await direct.click();
   await expect(page.getByRole('alert')).toContainText('Aufzeichnung neu öffnen');
   await expect(direct).toHaveCount(0);
+  await expect(help).toHaveCount(0);
   await expect(page.locator('#allocate-work')).toHaveCount(0);
   expect(calls).toEqual(['GET ' + path, 'GET ' + path + '/allocations']);
   // A temporary suggestion failure must preserve the normal detail and list.
@@ -198,6 +208,7 @@ test('confirms a new recording without loading allocations after migration', asy
   await expect(page.getByText('Zeitaufzeichnung gespeichert.', { exact: true })).toBeVisible();
   await expect(page.locator('.own-time-totals dd')).toHaveText(['1 Std.', '0 Min.', '0 Min.']);
   await expect(button('Auftragszeiten')).toBeEnabled();
+  await expect(button('Hilfe: Arbeit direkt zuordnen')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Arbeit direkt zuordnen/ })).toHaveCount(0);
   expect(calls).toEqual(['POST ' + new URL(response.url()).pathname]);
 });

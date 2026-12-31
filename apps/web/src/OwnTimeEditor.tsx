@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Clock3, Plus, Trash2 } from 'lucide-react';
 import { dayInBerlin } from './calendar';
+import { ContextHelp } from './ContextHelp';
 import { ActionButton, Panel } from './design';
 import type { StockControls } from './stock';
 import type { TemplateCompany } from './templates';
@@ -71,8 +72,12 @@ export function OwnTimeEditor({ company, api, busy, clear, run, saved, back }: P
         interrupted: 'Die Bestätigung fehlt. Sie können die unveränderten Angaben erneut senden.'
       });
     }}>
-      <p>Uhrzeit als 08:30 eingeben. Bei Bedarf Sekunden und bis zu sieben Nachkommastellen ergänzen.
-        Über Mitternacht das Enddatum ändern.</p>
+      <div className="context-help-field-heading">
+        <p>Uhrzeit als 08:30 eingeben. Bei Bedarf Sekunden und bis zu sieben Nachkommastellen ergänzen.
+          Über Mitternacht das Enddatum ändern.</p>
+        <ContextHelp topic="Berliner Datum und Zeitumstellung"
+          text="Geben Sie den tatsächlichen Beginn und das Ende in Berliner Ortszeit an, unabhängig von der Gerätezeitzone. Über Mitternacht wählen Sie den Folgetag als Enddatum. Bei der Zeitumstellung im Herbst wählen Sie den UTC-Versatz. Von 02:30 UTC+02:00 bis 02:30 UTC+01:00 dauert der Abschnitt eine Stunde. Im Frühjahr übersprungene Uhrzeiten sind ungültig." />
+      </div>
       {rows.map((row, i) => <fieldset key={i} disabled={busy}>
         <legend>Abschnitt {i + 1}</legend>
         <div className="own-time-kind">
@@ -91,8 +96,12 @@ export function OwnTimeEditor({ company, api, busy, clear, run, saved, back }: P
           <Plus size={16} aria-hidden="true" />Abschnitt hinzufügen
         </ActionButton>
       </div>
-      <p>Vom ersten Beginn bis zum letzten Ende entsteht eine gemeinsame Aufzeichnung. Lücken zählen
-        zu keiner Zeitart. Prüfen Sie alle Angaben vor dem Speichern. Die ursprüngliche Aufzeichnung bleibt erhalten.</p>
+      <div className="context-help-field-heading">
+        <p>Vom ersten Beginn bis zum letzten Ende entsteht eine gemeinsame Aufzeichnung. Lücken zählen
+          zu keiner Zeitart. Prüfen Sie alle Angaben vor dem Speichern. Die ursprüngliche Aufzeichnung bleibt erhalten.</p>
+        <ContextHelp topic="Zeitarten und Lücken"
+          text="Für eine durchgehende Zeit genügt ein Abschnitt. Für einen Wechsel zwischen Arbeit, Fahrt und Pause fügen Sie einen Abschnitt hinzu. Er beginnt zunächst am bisherigen Ende. Eine Lücke von 10:15 bis 10:30 liegt innerhalb der Aufzeichnung, zählt aber für keine der drei Summen. „Zeit speichern“ erfasst Ihre eigene Zeit ohne Projektzuordnung oder Freigabe." />
+      </div>
       {problem && <p role="alert" className="own-time-problem">{problem}</p>}
       <div className="org-actions">
         <button className="craft-action primary" type="submit" aria-disabled={busy}>Zeit speichern</button>

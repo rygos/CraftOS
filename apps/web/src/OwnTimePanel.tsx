@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Clock3, Plus, RefreshCw } from 'lucide-react';
 import { CompanyPicker } from './CompanyPicker';
+import { ContextHelp } from './ContextHelp';
 import { ActionButton, EmptyState, Panel } from './design';
 import { RecordTable } from './RecordTable';
 import { OwnTimeEditor } from './OwnTimeEditor';
@@ -118,9 +119,13 @@ export function OwnTimePanel({ companies, first, ...controls }: Props) {
           setView({ kind: 'corrections', company, history, access: view.access });
         }, 'Zeitkorrekturen geladen.')}>Zeitkorrekturen</ActionButton>}
       </div>
-      {range && <ActionButton disabled={busy} onClick={() => assign(range)}>
-        Arbeit direkt zuordnen · {berlinLabel(range.start)} bis {berlinLabel(range.end)}
-      </ActionButton>}
+      {range && <div className="context-help-field-heading">
+        <ActionButton disabled={busy} onClick={() => assign(range)}>
+          Arbeit direkt zuordnen · {berlinLabel(range.start)} bis {berlinLabel(range.end)}
+        </ActionButton>
+        <ContextHelp topic="Arbeit direkt zuordnen"
+          text="Ihre eigene Zeit ist bereits gespeichert. Der Zeitraum ist ein Vorschlag für die Zuordnung von Arbeit. Prüfen Sie Beginn und Ende und wählen Sie Projekt, Tätigkeit und Abrechenbarkeit. Erst „Zuordnung speichern“ legt eine ungeprüfte Auftragszeit an. Die erfasste Dauer bleibt gleich. Es erfolgt keine Freigabe für Projekt-Ist oder Lohn." />
+      </div>}
       <RecordTable caption="Erfasste Abschnitte" entries={sheet.intervals} rowKey={row => row.start}
         columns={[
           { label: 'Zeitart', render: row => timeKinds[row.kind] },
