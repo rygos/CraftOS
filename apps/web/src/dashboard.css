@@ -227,9 +227,10 @@
 .mix-contents li:nth-child(2) .key-dot { border-radius: 50%; }
 .mix-contents li:nth-child(3) .key-dot { transform: rotate(45deg) scale(.8); border-radius: .0625rem; }
 .dashboard .personal-queue { gap: .875rem; padding-block: var(--craft-padding); }
+.personal-queue h2 { scroll-margin-block-start: var(--craft-padding); }
 .personal-queue ul { display: grid; gap: .5rem 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
 .dashboard .personal-queue li { border-top: 1px solid var(--craft-border); padding: .75rem 0 0; }
-.personal-queue button {
+.personal-queue li button {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
@@ -329,11 +330,11 @@
   .dashboard .company-control select { padding-inline-start: .5rem; }
   .dashboard-section-title .toolbar, .period-picker { flex-wrap: wrap; }
   .period-picker { flex-basis: 100%; }
-  .personal-queue button { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .personal-queue li button { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
   .personal-queue time, .personal-queue time strong { display: inline-block; }
   .personal-queue time strong { margin-inline-end: .25rem; }
   .personal-queue button > span { grid-column: 1 / -1; }
-  .personal-queue button svg { grid-area: 1 / 2; }
+  .personal-queue li button svg { grid-area: 1 / 2; }
 }
 @container (max-width: 15.75rem) {
   .volume-plot { display: block; min-height: 0; }

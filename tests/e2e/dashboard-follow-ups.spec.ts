@@ -1,0 +1,66 @@
+import { expect, test } from '@playwright/test';
+import { checkPlanning, openPlanning } from './planning';
+
+test.use({ hasTouch: true });
+
+test('jumps to loaded personal follow-ups and back without opening a customer after migration', async ({ page }) => {
+  const item = { id: 'follow-up', customerId: 'client', customer: 'Hafenbau', title: 'Rückruf Hafen', due: '2025-01-10' };
+  let reply: 'filled' | 'empty' | 503 | 403 = 'filled';
+  await page.route('**/api/v1/tenants/*/crm/leads/upcoming?*', route => {
+    expect(route.request().method()).toBe('GET');
+    if (typeof reply === 'number') return route.fulfill({ status: reply });
+    const items = reply === 'filled' ? [item] : [];
+    return route.fulfill({ json: { items, total: items.length } });
+  });
+  const button = await openPlanning(page, 'Angebotswerkstatt', 'Übersicht');
+  const jump = button('Zu meinen Wiedervorlagen');
+  const title = page.getByRole('heading', { name: 'Meine nächsten Wiedervorlagen' });
+  const back = button('Zurück zum Schnellzugriff');
+  const entry = page.getByRole('button', { name: /Rückruf Hafen/ });
+  await expect(jump).toBeEnabled();
+  await expect(page.getByText('Übersicht wird geladen …')).toHaveCount(0);
+  const url = page.url();
+  const requests: string[] = [];
+  page.on('request', request => requests.push(request.url()));
+  await jump.press('Enter');
+  await expect(title).toBeFocused();
+  await expect(title).toHaveCSS('outline-style', 'solid');
+  await page.keyboard.press('Tab');
+  await expect(entry).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(jump).toBeFocused();
+  await page.setViewportSize({ width: 320, height: 720 });
+  await jump.tap();
+  await expect(title).toBeFocused();
+  await expect(entry).toBeInViewport({ ratio: 1 });
+  await expect(back).toBeInViewport({ ratio: 1 });
+  await back.tap();
+  await expect(jump).toBeFocused();
+  await expect(jump).toBeInViewport({ ratio: 1 });
+  expect(page.url()).toBe(url);
+  expect(requests).toEqual([]);
+  await checkPlanning(page);
+
+  reply = 'empty';
+  await button('Übersicht aktualisieren').click();
+  await expect(page.getByText('Keine fälligen Wiedervorlagen in den nächsten sieben Tagen.')).toBeVisible();
+  await expect(entry).toHaveCount(0);
+  await expect(jump).toHaveCount(0);
+  await expect(back).toHaveCount(0);
+  reply = 503;
+  await button('Übersicht aktualisieren').click();
+  await expect(page.getByRole('alert')).toContainText('nicht vollständig geladen');
+  await expect(title).toHaveCount(0);
+  await expect(jump).toHaveCount(0);
+  reply = 'filled';
+  await button('Erneut versuchen').click();
+  await expect(jump).toBeEnabled();
+  reply = 403;
+  await button('Übersicht aktualisieren').click();
+  await expect(page.getByLabel('Aktiver Mandant')).toHaveValue('');
+  await expect(jump).toHaveCount(0);
+  await expect(entry).toHaveCount(0);
+  await expect(back).toHaveCount(0);
+});
