@@ -299,4 +299,6 @@ def verify_activities(base, accounts, sql, require):
     result = sql(' '.join(f'SELECT count(*) FROM {table};' for table in tables), 'craftos_host_runtime')
     require([line for line in result.stdout.splitlines() if line.isdigit()] == ['0'] * len(tables),
             'Missing request scope hides all activity tables and the customer history view')
-    return token, another, code, extra_code, passphrase, extra_passphrase
+    require(uid != outsider and token != another, 'Portal recipient and outsider have distinct accounts and sessions')
+    recipients = (uid, token), (outsider, another)
+    return recipients, (token, another, code, extra_code, passphrase, extra_passphrase)
