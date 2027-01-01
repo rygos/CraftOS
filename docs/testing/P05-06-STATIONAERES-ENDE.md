@@ -38,6 +38,13 @@ Die Einreichung bleibt bis zur Klärung gesperrt. Vorherige Entscheidungen
 bleiben im Verlauf sichtbar. Die Darstellung nutzt den vorhandenen Status und enthält
 keine Karten- oder Terminaldaten.
 
+**Monatsstand prüfen.** Bei **Ungeklärte Stempelung** bestätigt das Laden
+nur den Abruf. Wählen Sie nach der Klärung für denselben Monat erneut
+**Monatsstand laden**. Prüfen Sie im obigen Beispiel für Januar 2027 die
+2 Stunden Arbeit und 15 Minuten Pause. Unter **Abschnitte ansehen** können
+Sie Beginn, Pause und Ende vergleichen. Bleibt der Hinweis stehen oder
+schlägt das Laden fehl, ist die Klärung in dieser Ansicht nicht bestätigt.
+
 ## Vertrauensgrenze
 
 - `PendingStampJournal.StationaryEnds` bindet serverseitig genau einen Prüfer
