@@ -17,7 +17,7 @@ Direkt unter der Begrüßung öffnen Sie je nach Berechtigung Projektakten oder 
 | --- | --- |
 | Ein Angebot prüfen | In der Übersicht die Gesellschaft wählen und unter „Zuletzt bearbeitet“ ein Angebot öffnen. Für Änderungen „Versionsverlauf“ und anschließend „Mit Stand … vergleichen“ wählen. „Alle Angebote“ öffnet die Angebotsliste dieser Gesellschaft. |
 | Interessenten anrufen | Unter „Kundenstruktur“ die Zeile „Interessenten“ auswählen. Die Liste enthält nur aktive Interessenten. „Alle Kunden“ zeigt den gesamten aktiven Bestand. |
-| Eine Wiedervorlage bearbeiten | In „Meine nächsten Wiedervorlagen“ einen Vorgang öffnen. Im zugehörigen Kundenprofil über „Aktivitäten und Vertrieb“ zur Pipeline gehen. Die Liste enthält die ersten fünf eigenen Termine bis einschließlich heute plus sechs Tage, auch überfällige. |
+| Eine Wiedervorlage bearbeiten | Bei vorhandenen Einträgen springt „Zu meinen Wiedervorlagen“ im Schnellzugriff direkt zur Liste. Mit Tab erreichen Sie den ersten Eintrag. Öffnen Sie den Vorgang und gehen Sie im Kundenprofil über „Aktivitäten und Vertrieb“ zur Pipeline. „Zurück zum Schnellzugriff“ führt von der Liste wieder nach oben. Die Liste enthält die ersten fünf eigenen Termine bis einschließlich heute plus sechs Tage, auch überfällige. |
 
 Die Angebotszahlen beziehen sich auf die ausgewählte Gesellschaft. Der Kundenbestand und Ihre Wiedervorlagen beziehen sich auf den Mandanten. Jede Angebotsreihe zählt mit ihrem letzten Stand einmal. „In der Angebotsfrist“ zählt Entwürfe und freigegebene Angebote ab dem Angebotsdatum bis zum letzten Tag der Frist. Angenommene und zurückgezogene Angebote bleiben in der Gesamtzahl. Den jeweiligen Stand finden Sie am Angebot.
 

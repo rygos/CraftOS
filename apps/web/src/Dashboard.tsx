@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react';
-import { ArrowUpRight, Building2, CalendarDays, CalendarRange, ChevronDown, ChevronLeft, ChevronRight,
+import { ArrowUpRight, BellRing, Building2, CalendarDays, CalendarRange, ChevronDown, ChevronLeft, ChevronRight,
   Clock3, FolderOpen, HardHat, RefreshCw, type LucideIcon } from 'lucide-react';
 import { Comparison } from './Comparison';
 import { CustomersByKind, Indicators, MyFollowUps, RecentQuotes } from './DashboardWidgets';
@@ -44,7 +44,9 @@ function greeting() {
   return hour < 5 || hour >= 18 ? 'Guten Abend' : hour < 11 ? 'Guten Morgen' : 'Guten Tag';
 }
 
-function Shortcuts({ access, busy, open }: Pick<Props, 'access' | 'busy' | 'open'>) {
+function Shortcuts({ access, busy, open, hasFollowUps }: Pick<Props, 'access' | 'busy' | 'open'> & {
+  hasFollowUps: boolean;
+}) {
   const links: { id: Destination; icon: LucideIcon; label?: string }[] = [];
   if (access.projects || access.orders) {
     const label = access.projects ? (access.orders ? 'Projekte & Aufträge' : 'Projektakten') : 'Aufträge';
@@ -54,13 +56,21 @@ function Shortcuts({ access, busy, open }: Pick<Props, 'access' | 'busy' | 'open
   if (access.ownTimes) links.push({ id: 'ownTimes', icon: Clock3 });
   if (access.calendar) links.push({ id: 'calendar', icon: CalendarDays });
   if (access.documents) links.push({ id: 'documents', icon: FolderOpen });
-  if (!links.length) return null;
+  if (!links.length && !hasFollowUps) return null;
   return <nav className="dashboard-actions" aria-label="Schnellzugriff">
     {links.map(({ id, icon: Icon, label }) =>
       <button key={id} type="button" className="craft-action" disabled={busy} onClick={() => open(id)}>
         <Icon size={18} aria-hidden="true" />
         <span>{label ?? titles[id]}<span className="sr-only"> öffnen</span></span>
       </button>)}
+    {hasFollowUps && <button id="due-shortcut" type="button" className="craft-action" disabled={busy} onClick={() => {
+      const title = document.getElementById('due-title');
+      title?.scrollIntoView({ block: 'start' });
+      title?.focus();
+    }}>
+      <BellRing size={18} aria-hidden="true" />
+      <span>Zu meinen Wiedervorlagen</span>
+    </button>}
   </nav>;
 }
 
@@ -118,7 +128,7 @@ export function Dashboard(props: Props) {
         </button> : null}
       </div>
     </header>
-    <Shortcuts access={access} busy={busy} open={open} />
+    <Shortcuts access={access} busy={busy} open={open} hasFollowUps={!!due?.data?.items.length} />
     {failed && <div className="feedback" role="alert">
       Die Übersicht konnte nicht vollständig geladen werden.
       <button type="button" className="craft-link" disabled={busy} onClick={reload}>Erneut versuchen</button>

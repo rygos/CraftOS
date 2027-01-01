@@ -1,4 +1,4 @@
-import { ArrowRight, BellRing, ChevronRight, Clock3, FileText } from 'lucide-react';
+import { ArrowRight, ArrowUp, BellRing, ChevronRight, Clock3, FileText } from 'lucide-react';
 import type { CustomerKind } from './customers';
 import { count, formatDay, inSixDays, quoteState, type CustomerCount, type QuoteOverview, type Upcoming } from './dashboard';
 import type { QuoteRow } from './quotes';
@@ -96,7 +96,7 @@ export function MyFollowUps({ queue, through, show, busy }: Disabled & {
 }) {
   return <section className="craft-panel personal-queue" aria-labelledby="due-title">
     <div className="dashboard-section-title">
-      <h2 id="due-title">Meine nächsten Wiedervorlagen</h2>
+      <h2 id="due-title" tabIndex={-1}>Meine nächsten Wiedervorlagen</h2>
       <p>{queue.items.length < queue.total && 'Erste ' + queue.items.length + ' von ' + count(queue.total) + ' · '}Bis {date(inSixDays(through))}</p>
     </div>
     {!queue.items.length ? <p className="dashboard-empty">Keine fälligen Wiedervorlagen in den nächsten sieben Tagen.</p> :
@@ -111,5 +111,9 @@ export function MyFollowUps({ queue, through, show, busy }: Disabled & {
           <ChevronRight size={17} aria-hidden="true" />
         </button>
       </li>)}</ul>}
+    {queue.items.length > 0 && <button type="button" className="dashboard-link" disabled={busy}
+      onClick={() => document.getElementById('due-shortcut')?.focus()}>
+      <ArrowUp size={16} aria-hidden="true" />Zurück zum Schnellzugriff
+    </button>}
   </section>;
 }
