@@ -65,6 +65,8 @@ test('outdated submissions allow only rejection and pagination stays available',
   expect(stale).toContain('Weitere Anträge');
 });
 
+const stampCheck = 'Wählen Sie dann erneut „Monatsstand laden“ und prüfen Sie die Zeiten.';
+
 function loadedMonth(page: OwnPeriod) {
   const noAction = () => { throw Error('Keine automatische Monatsaktion'); };
   return renderToStaticMarkup(<OwnPeriodResult page={page} busy={false} submit={noAction} withdraw={noAction} />);
@@ -75,6 +77,8 @@ test('an unresolved stamp has no zero totals or correction prompt when no shift 
   const page: OwnPeriod = { month: item.month, current: empty, blocked: 'Stamp', preview: null, items: [] };
   const html = loadedMonth(page);
   expect(html).toContain('Ungeklärte Stempelung · 10.2027');
+  expect(html).toContain('Das Laden bestätigt die Stempelung nicht.');
+  expect(html).toContain(stampCheck);
   expect(html).toContain('Eine Monatsfreigabe ist erst nach der Klärung möglich.');
   expect(html).not.toContain('own-time-totals');
   expect(html).not.toContain('0 Min.');
@@ -91,6 +95,7 @@ test('an unresolved stamp has no zero totals or correction prompt when no shift 
 test('existing work stays visible as a partial total until all stamps are resolved', () => {
   const page: OwnPeriod = { month: item.month, current: item.report, blocked: 'Stamp', preview: null, items: [] };
   const html = loadedMonth(page);
+  expect(html).toContain(stampCheck);
   expect(html).toContain('Bisher erfasste Zeiten');
   expect(html).toContain('Die ungeklärte Stempelung ist in diesen Summen noch nicht enthalten.');
   expect(html).toContain('1 Std. 0,0000001 Sek.');
@@ -98,6 +103,8 @@ test('existing work stays visible as a partial total until all stamps are resolv
   const cleared = loadedMonth({ ...page, blocked: null, preview: 'neu' });
   expect(cleared).toContain('Aktueller Stand · 10.2027');
   expect(cleared).not.toContain('Ungeklärte Stempelung');
+  expect(cleared).not.toContain(stampCheck);
+  expect(loadedMonth({ ...page, blocked: 'Correction' })).not.toContain(stampCheck);
   expect(cleared).toContain('1 Std. 0,0000001 Sek.');
 });
 
