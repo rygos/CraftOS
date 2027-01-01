@@ -44,6 +44,7 @@ public static class PermissionNames
     public const string BookResources = "scheduling.resources.book";
     public const string ReadMobileOrders = "scheduling.mobile.read";
     public const string AssignMobileOrders = "scheduling.mobile.assign";
+    public const string PublishChecklists = "fieldservice.checklists.publish";
     public const string ManageResources = "scheduling.resources.manage";
     public const string RenameTenant = "tenant.rename";
     public const string EditGroups = "groups.edit";
@@ -202,7 +203,9 @@ public static class PermissionNames
     public static bool DirectTransferVote(string? value) => value is
         VotePayrollOriginal or VotePayrollNew or VoteProjectsOriginal or VoteProjectsNew;
 
-    public static bool Known(string? value) => DirectTransferVote(value) || value is RenameTenant or EditGroups
+    public static bool PersonalOnly(string? value) => DirectTransferVote(value) || value == PublishChecklists;
+
+    public static bool Known(string? value) => PersonalOnly(value) || value is RenameTenant or EditGroups
         or ReadStaff or EditStaff or LinkStaffAccounts or ReadAbsences or EditAbsences
         or ReadWorkModels or EditWorkModels or EvaluateOwnDay
         or ReadWorkWarnings or AcknowledgeWorkWarnings

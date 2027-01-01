@@ -22,10 +22,11 @@ public sealed class ModuleActor(Guid tenantId, Guid userId, Guid membershipId, b
     public Guid MembershipId { get; } = membershipId;
     public bool Owner => owner;
     public IReadOnlyList<ModuleCompany> Companies { get; } = companies ?? [];
-    // These four decisions require live personal evidence. Neither ownership
-    // nor a generic module permission snapshot can authorize them.
+    // Ownership and generic snapshots cannot authorize transfer votes or
+    // the assignment-only publication right.
     public bool Can(string permission) => permission switch
     {
+        "fieldservice.checklists.publish" => false,
         "timetracking.transfer.payroll.original.vote" or "timetracking.transfer.payroll.new.vote" or
         "timetracking.transfer.projects.original.vote" or "timetracking.transfer.projects.new.vote" => false,
         _ => owner || permissions.Contains(permission)

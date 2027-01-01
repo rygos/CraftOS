@@ -15,8 +15,15 @@ internal static class PermissionScope
 
     internal static string[] Resolve(MemberPolicy policy, IEnumerable<PermissionRole> roles) =>
         roles.Where(r => policy.RoleIds.Contains(r.Id)).SelectMany(r => r.Permissions)
-            .Where(p => !PermissionNames.DirectTransferVote(p))
-            .Union(policy.Allow).Except(policy.Deny).Where(PermissionNames.Known).Order(StringComparer.Ordinal).ToArray();
+            .Where(p => !PermissionNames.PersonalOnly(p))
+            .Union(policy.Allow).Except(policy.Deny).Where(PermissionNames.Known)
+            // Publication is recorded in Allow/Deny only, never as an effective capability.
+            .Where(p => p != PermissionNames.PublishChecklists).Order(StringComparer.Ordinal).ToArray();
+
+    internal static bool ChangesPersonalRights(MemberPolicy? old, MemberPolicy next) =>
+        ChangesTransferVotes(old, next)
+        || (old?.Allow.Contains(PermissionNames.PublishChecklists) ?? false) != next.Allow.Contains(PermissionNames.PublishChecklists)
+        || (old?.Deny.Contains(PermissionNames.PublishChecklists) ?? false) != next.Deny.Contains(PermissionNames.PublishChecklists);
 
     internal static bool ChangesTransferVotes(MemberPolicy? old, MemberPolicy next) =>
         !Same(old?.Allow, next.Allow) || !Same(old?.Deny, next.Deny);
@@ -37,7 +44,7 @@ public sealed class PermissionReader(IdentityDbContext db) : IPermissionReader
             if (policy is null) return [];
             var roles = await db.Set<PermissionRole>().Where(r =>
                 r.TenantId == tenantId && policy.RoleIds.Contains(r.Id)).ToArrayAsync(ct);
-            return PermissionScope.Resolve(policy, roles).Where(p => !PermissionNames.DirectTransferVote(p)).ToArray();
+            return PermissionScope.Resolve(policy, roles).Where(p => !PermissionNames.PersonalOnly(p)).ToArray();
         }, ct);
 }
 
@@ -50,7 +57,7 @@ public sealed class PermissionService(IdentityDbContext db, ILoginActor actor, I
         string[]? permissions, CancellationToken ct) =>
         InDirectory(tenantId, revision, async (_, next) =>
         {
-            if (permissions?.Any(PermissionNames.DirectTransferVote) == true)
+            if (permissions?.Any(PermissionNames.PersonalOnly) == true)
                 throw new AccountException(AccountError.Invalid);
             var label = AccessKeys.Label(name);
             var key = label.Normalize().ToUpperInvariant();
@@ -84,7 +91,7 @@ public sealed class PermissionService(IdentityDbContext db, ILoginActor actor, I
                 m.TenantId == tenantId && m.MembershipId == binding && m.UserId == userId, ct);
             // WithMemberDirectory already holds the tenant FOR UPDATE and verifies
             // its administrator. A full replacement can also revoke by omission.
-            if (PermissionScope.ChangesTransferVotes(old, policy))
+            if (PermissionScope.ChangesPersonalRights(old, policy))
             {
                 if (actor.UserId == userId) throw new AccountException(AccountError.Forbidden);
                 await db.LockSession(actor, ct);
@@ -128,7 +135,7 @@ public sealed class PermissionService(IdentityDbContext db, ILoginActor actor, I
                 return new MemberRights(m.Key, m.Value, [], [], [], []);
             return new MemberRights(m.Key, m.Value, policy.RoleIds, policy.Allow, policy.Deny, PermissionScope.Resolve(policy, roles));
         }).ToArray();
-        return new(revision, roles.Select(r => new RoleView(r.Id, r.Name, r.Permissions.Where(p => !PermissionNames.DirectTransferVote(p)).ToArray())).ToArray(), rows);
+        return new(revision, roles.Select(r => new RoleView(r.Id, r.Name, r.Permissions.Where(p => !PermissionNames.PersonalOnly(p)).ToArray())).ToArray(), rows);
     }
 
     private static string[] Validate(string[]? permissions)

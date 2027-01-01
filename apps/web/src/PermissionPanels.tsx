@@ -21,6 +21,9 @@ const transferVotes = [
   { id: 'timetracking.transfer.projects.new.vote', title: 'Projektübergabe · neue Niederlassung abstimmen' }
 ];
 
+const publishChecklists = { id: 'fieldservice.checklists.publish', title: 'Auftragsunterlagen veröffentlichen und entziehen' };
+const personalOnly = [...transferVotes, publishChecklists];
+
 export const actions = [
   { id: 'tenant.rename', title: 'Mandant umbenennen' },
   { id: 'groups.edit', title: 'Gruppen bearbeiten' },
@@ -101,6 +104,7 @@ export const actions = [
   { id: 'scheduling.resources.manage', title: 'Ressourcen, Freigaben und Testwetter verwalten' },
   { id: 'scheduling.mobile.read', title: 'Eigene mobile Aufträge lesen' },
   { id: 'scheduling.mobile.assign', title: 'Mobile Aufträge zuweisen und entziehen' },
+  publishChecklists,
   { id: 'inventory.stock.read', title: 'Bestände und Nachschub je Gesellschaft lesen' },
   { id: 'inventory.levels.edit', title: 'Mindest-, Melde- und Zielbestände pflegen' },
   { id: 'inventory.stock.post', title: 'Lagerzugänge und -ausgänge buchen' },
@@ -219,7 +223,7 @@ export const actions = [
 
 const departments: Record<string, string> = {
   tenant: 'Organisation', groups: 'Organisation', crm: 'Kunden und Vertrieb', projects: 'Aufträge und Projekte',
-  communication: 'Nachrichten', portal: 'Kundenportal', catalog: 'Artikel und Preise', documents: 'Dokumente',
+  fieldservice: 'Außendienst', communication: 'Nachrichten', portal: 'Kundenportal', catalog: 'Artikel und Preise', documents: 'Dokumente',
   sales: 'Kalkulation und Angebote', assets: 'Anlagen', timetracking: 'Zeiterfassung', payroll: 'Lohn'
 };
 type Permission = (typeof actions)[number];
@@ -236,7 +240,7 @@ function PermissionFields({ individual = false, children }: { individual?: boole
   const query = filter.trim().toLocaleLowerCase('de');
   const matches = new Set<string>();
   const available = [...groups].map(([name, entries]) =>
-    [name, individual ? entries : entries.filter(entry => !transferVotes.includes(entry))] as const);
+    [name, individual ? entries : entries.filter(entry => !personalOnly.includes(entry))] as const);
   for (const [name, entries] of available) {
     for (const entry of entries) {
       if ((name + ' ' + entry.title).toLocaleLowerCase('de').includes(query)) matches.add(entry.id);
@@ -248,7 +252,7 @@ function PermissionFields({ individual = false, children }: { individual?: boole
       <label>Rechte filtern<input type="search" value={filter}
         onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
         onChange={event => setFilter(event.target.value)} /></label>
-      <span aria-live="polite">{matches.size} von {individual ? actions.length : actions.length - transferVotes.length} Rechten</span>
+      <span aria-live="polite">{matches.size} von {individual ? actions.length : actions.length - personalOnly.length} Rechten</span>
       {filter && <button className="craft-link" type="button" onClick={() => setFilter('')}>Filter löschen</button>}
     </div>
     {/* Keep filtered controls mounted and enabled so FormData includes every selection. */}
@@ -297,7 +301,7 @@ export function Permissions({ api, busy, run, tenantId, personal }: Controls & {
     if (!subject) return;
     const data = new FormData(event.currentTarget);
     // Full replacement: a legacy local edit must preserve inaccessible direct choices.
-    const chosen = (choice: 'allow' | 'deny') => actions.filter(a => !personal && transferVotes.includes(a)
+    const chosen = (choice: 'allow' | 'deny') => actions.filter(a => !personal && personalOnly.includes(a)
       ? subject[choice].includes(a.id) : data.get(a.id) === choice).map(a => a.id);
     request('/members/' + subject.userId, 'PUT', {
       revision: view?.revision, membershipId: subject.membershipId, roleIds: data.getAll('role'), allow: chosen('allow'), deny: chosen('deny')
@@ -345,11 +349,13 @@ export function Permissions({ api, busy, run, tenantId, personal }: Controls & {
         <PermissionFields individual={personal}>{a => <label>{a.title}
           <select name={a.id} disabled={busy} defaultValue={subject.deny.includes(a.id) ? 'deny' :
             subject.allow.includes(a.id) ? 'allow' : 'inherit'}>
-            <option value="inherit">{transferVotes.includes(a) ? 'Nicht erteilt' : 'Aus Rollen übernehmen'}</option>
+            <option value="inherit">{personalOnly.includes(a) ? 'Nicht erteilt' : 'Aus Rollen übernehmen'}</option>
             <option value="allow">Persönlich erlauben</option>
             <option value="deny">Sperren</option>
           </select>
         </label>}</PermissionFields>
+        {personal && <p>Auftragsunterlagen veröffentlichen und entziehen · {subject.allow.includes(publishChecklists.id)
+          ? 'Zugewiesen' : 'Nicht zugewiesen'}. Die Zuweisung ermöglicht noch keine Veröffentlichung und keinen Download.</p>}
         <p>Aktuell wirksam · {describe(subject.effective)}</p>
         <div><button type="submit" className="craft-action primary" disabled={busy}>Rechte speichern</button></div>
       </form>
