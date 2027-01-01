@@ -31,10 +31,13 @@ class InstallerStageTests(InstallerFixture):
         for key, value in {**self.pins, **changes}.items():
             if value is not None:
                 argv += [f"--{key}", str(value)]
-        return subprocess.run(
+        result = subprocess.run(
             argv + list(extra), cwd=self.root, env=self.env if env is None else env,
             capture_output=True, text=True, timeout=15, check=False,
         )
+        if result.returncode:
+            self.assertEqual(result.stdout, "")
+        return result
 
     def tool(self, name, body):
         program = self.bin / name
@@ -112,6 +115,14 @@ class InstallerStageTests(InstallerFixture):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Keine Engine- oder Portprüfung", result.stdout)
             self.assertIn("Keine Signatur", result.stdout)
+            self.assertEqual(result.stderr, "")
+            self.assertEqual(result.stdout.splitlines(), [
+                "Private Kandidatenkopie und Installationszuordnung stimmen. Keine Engine- oder Portprüfung.",
+                f"Geprüfte Revision: {REVISION}",
+                f"Vorgesehene Engine: {self.pins['engine']}",
+                "Dienststatus und Sicherungsalter ungeprüft. Keine Startfreigabe.",
+                "Keine Signatur, keine Installation, keine Restore- oder Produktionsfreigabe.",
+            ])
         self.assertEqual(before, self.snapshot())
 
     def test_existing_private_state_is_never_replaced(self):
