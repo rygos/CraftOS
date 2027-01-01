@@ -46,6 +46,12 @@ Nur für `after` begrenzt [Playwright](../../tests/e2e/playwright.config.ts) die
 - Client-SBOMs beschreiben aufgelöste Eingaben, nicht exakt die nach Bundling bzw. AOT-Kompilierung enthaltenen Komponenten. Für Web gibt es getrennte Build- und Laufzeitgraphen. Bei Flutter ergänzen der tatsächlich eingebettete `NOTICES.Z` und native ELF-/Linker-Daten den Pub-Graphen; Systembibliotheken des Zielsystems sind nicht Bestandteil des Tarballs. Die vollständige Zuordnung zu Distributionsdateien und Ziellaufzeiten sowie Freigabe und Notices aller Drittanbieter bleiben offen. Scannerbefunde sind keine pauschale Lizenzfreigabe.
 - Alle Jobs verwenden GitHub-hosted Ubuntu 24.04, vollständige First-Party-Action-SHAs, keine persistierten Git-Credentials und `contents: read`. Es gibt kein `pull_request_target`, keine expliziten Repository-Secrets, keinen SDK-Cache und keinen kostenpflichtigen Runner. Zeitlimits, Abbruch älterer Läufe je Ref und drei Tage Aufbewahrung begrenzen Verbrauch; das verbleibende Kontingent ist im GitHub-Billing zu prüfen. Runnerpakete und die Schwachstellendatenbank ändern sich unabhängig vom Git-Stand; die Trivy-Version und der Datenbankstand werden im Bericht erfasst.
 
+## Datenstand der regulären Trivy-Scans
+
+[ci_trivy.py](../../tools/ci_trivy.py) prüft pro Job vor und nach den Scans die öffentlichen Manifeste von `ghcr.io/aquasecurity/trivy-db:2` und `mirror.gcr.io/aquasec/trivy-db:2` über HTTPS. Stimmen Typ, Größe und SHA-256 des Layers überein, genügt ein Download von GHCR. Nur bei abweichendem Digest wird auch der Mirror-Layer geprüft. Der Herausgeber muss mindestens ebenso aktuell sein. Bei gleichem `UpdatedAt` müssen die entpackten Dateien übereinstimmen. Ein Wechsel während der Prüfung, fehlende Belege oder ein Fehler beim Abruf stoppen den Job.
+
+Der Job bindet alle Scans an die geprüften Dateien in einem leeren privaten Cache. `--skip-db-update` verhindert einen zweiten, unabhängigen DB-Wechsel durch Trivy. Der tatsächliche Download darf höchstens sechs Stunden zurückliegen. Bei mehr als 24 Stunden seit `UpdatedAt` oder erreichtem `NextUpdate` meldet die CI eine Warnung mit dem Alter des nachgewiesenen aktuellen Stands. Die Routing-Zusammenfassung enthält unter `trivyDatabase` die Identitäten, Zeiten und den Warnstatus. Getrennte historische Messungen behalten ihre bisherigen Zeitgrenzen.
+
 ## Artefakte und lokale Prüfung
 
 Ein erfolgreicher Push- oder manuell gestarteter Job lädt seinen Kandidaten mit vollständiger Commit-SHA im Namen hoch. Pull Requests laden nur Berichte hoch und können dadurch die Build- und Scanpfade ausführen, ohne auslieferbare Pakete zu veröffentlichen. Die Kandidaten enthalten `BUILD-INFO.txt` und `SHA256SUMS`. Nach dem Entpacken des GitHub-Downloads in seinem Verzeichnis `sha256sum --check SHA256SUMS` ausführen. Die Prüfsummen belegen Integrität innerhalb des Kandidaten, keine Signatur oder Produktivfreigabe.
@@ -62,15 +68,14 @@ export PATH="$ci_tmp/bin:$PATH"
 actionlint .github/workflows/ci.yml
 bash tools/ci_scan.sh source "$ci_tmp/source-reports"
 bash tools/ci_bundle.sh backend-linux-amd64 "$ci_tmp/backend-bundle"
-bash tools/ci_scan.sh backend "$ci_tmp/backend-reports" "$ci_tmp/backend-bundle/"*.oci.tar
-bash tools/ci_scan.sh dev-images "$ci_tmp/backend-reports" # nach host_smoke.py
+# Nach host_smoke.py mit den dort gezogenen Entwicklungsimages.
 # Mit eingerichtetem CI-Chromium. Für Standard-Docker in den folgenden drei Zeilen podman durch docker ersetzen.
 bash tools/probes/p05-11/build_stage.sh podman "$ci_tmp/routing.stage"
 CRAFTOS_ROUTING_IMAGE_RECORD="$ci_tmp/routing.json" python3 -B tests/integration/local_lab_smoke.py --engine podman --browser
-bash tools/ci_scan.sh routing-images "$ci_tmp/backend-reports" podman "$ci_tmp/routing.json"
-bash tools/ci_scan.sh web "$ci_tmp/web-reports"
+python3 -B tools/ci_trivy.py backend "$ci_tmp/backend-reports" podman "$ci_tmp/routing.json" "$ci_tmp/backend-bundle/"*.oci.tar
+python3 -B tools/ci_trivy.py web "$ci_tmp/web-reports"
 bash tools/ci_bundle.sh web "$ci_tmp/web-bundle"
-bash tools/ci_scan.sh flutter "$ci_tmp/flutter-reports"
+python3 -B tools/ci_trivy.py flutter "$ci_tmp/flutter-reports"
 bash tools/ci_bundle.sh flutter-linux-amd64 "$ci_tmp/flutter-bundle"
 ```
 

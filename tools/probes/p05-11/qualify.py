@@ -156,7 +156,7 @@ def checked_build(reports, stage, live, source, tools, engine, commit):
     return build
 
 
-def qualify(work, engine):
+def qualify(work, engine, database=None):
     reports = work / 'reports'
 
     def load(name):
@@ -177,7 +177,7 @@ def qualify(work, engine):
     vendor, rejection = verify_vendor(work / 'distribution', load('vendor'))
     require(vendor['debsecan']['records'].keys() == vendor['tracker']['sid'].keys() == origin['lineage'].keys(),
             'different advisory coverage')
-    proof = measurement(reports, engine, datetime.now(timezone.utc))
+    proof = measurement(reports, engine, datetime.now(timezone.utc), database)
     scans = {}
     for name in SCANS:
         item = proof['scans'][name]
@@ -199,6 +199,8 @@ def qualify(work, engine):
                   runtimeId=identity(live['image']), runtimeLayers=layers(live['layers']),
                   vendor=vendor, originalDebianCheck=rejection, source=origin, build=build,
                   verifiedComponent='craftos-rapidjson-headers@backport.1', platform='linux/amd64')
+    if database is not None:
+        result['trivyDatabase'] = database.summary(proof['measuredAt'])
     payload = encode(result)
     require(len(payload) <= 256 * 1024, 'oversized measurement')
     public = work / 'public'
@@ -208,6 +210,7 @@ def qualify(work, engine):
     print('Debian rapidjson-dev', VERSION, 'BLOCKED:', BACKPORT, 'open.')
     print('Verified craftos-rapidjson-headers@backport.1 for this Linux/amd64 routing image only.',
           'Proof SHA-256:', sha(payload))
+    return result.get('trivyDatabase')
 
 
 if __name__ == '__main__':
