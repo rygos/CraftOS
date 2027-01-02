@@ -56,6 +56,67 @@ Alle 17 P06-Pakete bleiben formal offen. Die folgenden integrierten Teilnachweis
 - **P06-04/05/17:** [Native SQLCipher-Prüfungen](../testing/P06-04-NATIVE.md) liefen auf [Android-KVM/API 34 x86_64](https://github.com/rygos/CraftOS/actions/runs/51250431462/job/158308225711) und [iOS mit unsigniertem ARM64-Build und iPhone-Simulator](https://github.com/rygos/CraftOS/actions/runs/51246269295/job/158294487949). Die frühere [Drei-Prozess-Warteschlangenprobe](../testing/P06-05-NATIVE.md) bestand auf [Android](https://github.com/rygos/CraftOS/actions/runs/51265026619/job/158355963392) und [iOS-Simulator](https://github.com/rygos/CraftOS/actions/runs/51268227259/job/158366457966); sie nutzte simulierte Uhrproben und einen synthetischen Empfänger. [#388](https://github.com/rygos/CraftOS/pull/388) ([CI](https://github.com/rygos/CraftOS/actions/runs/51381825217)) belegt zusätzlich einen begrenzten typisierten Client und exakte Quittungsprüfung. Keine tatsächliche vollständige Drei-Tage-Geräte-/Server-Synchronisation, kein vorzeitiger Betriebssystemneustart-Fall und kein vollständiger Abgleich nach Zuordnungsentzug. Der [prozessübergreifende iOS-Startnachweis mit geschützter Geräteautorität](../testing/P06-04-GERAET.md) bleibt gesondert offen.
 - **Weitere isolierte Nachweise:** [Material-Fachkern](../testing/P06-07-MATERIALSCAN.md), [Medientransfer](../testing/P06-08-MEDIENTRANSFER.md), [Berichtsvorschau](../testing/P06-09-MOBILE-REPORT-PREVIEW.md), [synthetische Unterschrifts-Erfassung](../testing/P06-10-SYNTHETIC-SIGNATURE-PREVIEW.md), [Checklisten-Vorschau](../testing/P06-12-MOBILE-CHECKLIST-PREVIEW.md) und [manuelles Aufmaß](../testing/P06-14-AUFMASS.md) beschreiben jeweils ihre eigenen Prüfgrenzen. Daraus folgen kein produktiver Scan, keine Lager-/Einkaufsbuchung, keine echte Kundenunterschrift, keine vollständige Abschlussmappe und kein kalibrierter Grundriss-/IFC-/Messgerätenachweis.
 
+## Mehrtägiger Einsatz mit Tagesbuchungen
+
+**Fachentscheidung vom 01.01.2027 zu [#267](https://github.com/rygos/CraftOS/issues/267).**
+Die Disposition bucht die Einsatztage einzeln und weist jeden Termin
+im Voraus ausdrücklich einer gebuchten Person für denselben konkreten Auftrag zu.
+Im Prüffall übernimmt dieselbe Person alle drei Tage. Die
+[Höchstgrenze von 1.440 Minuten je Termin](../../src/Modules/Scheduling/Infrastructure/CalendarRules.cs#L11-L18)
+bleibt bestehen. Eine Tagesbuchung ist weder eine durchgehende Schicht noch
+eine Freigabe für weitere Tage oder Teammitglieder.
+
+**Fall A · Illustratives synthetisches Beispiel für P06-02/05/17, noch nicht
+durchgeführt.** Für die Heizungsstörung `A-01` in Berlin (MEZ, UTC+01:00)
+sind am 04., 05. und 06.01.2027 jeweils acht Stunden von 08:00 bis 16:00
+gebucht. Vor der Netztrennung persönlich online autorisieren und für jeden
+Termin Zuordnung, Paketgeneration, Listenrevision und Pflichtunterlagen
+prüfen. Bei fehlendem Tagespaket bleibt der vollständige Durchlauf offen.
+Die [Grenzen für Tagespakete und Nachlieferung](../testing/P06-02-OFFLINE-DOWNLOAD.md#tagespakete-und-nachlieferung)
+gelten für jeden Termin gesondert.
+
+| Berliner Zeit ab Netztrennung T0 | Beobachtbares Soll auf Android und iOS |
+| --- | --- |
+| 04.01., 08:00 (T0) | Nach vollständigem Download vor dem ersten Detailaufruf das Netz trennen und die App kalt öffnen. Am ersten Tag 08:00–09:30 und 09:45–10:15 Arbeit sowie 09:30–09:45 Pause erfassen. Erwartet sind 120 Minuten Arbeit und 15 Minuten Pause. Aus der übrigen Buchungszeit entsteht keine Zeitbuchung. |
+| 05.01., 09:00 (T+25 h) | Im zweiten Termin Material und Foto erfassen. Nur den App-Prozess beenden und bei gleichem Gerätestart neu öffnen. Den zweiten Termin eindeutig auswählen. Offene Vorgänge bleiben unverändert. Kein Zeitübertrag über Nacht und kein neues Fristende. |
+| 06.01., 15:30 (T+55:30, nach 55 Stunden und 30 Minuten) | Innerhalb der dritten Buchung die lokale Erfassung mit Checkliste, Fotos und Bericht samt synthetischer Unterschrift abschließen. Vorgangs-IDs, Anzahl und Prüfsummen der noch ausstehenden Einträge festhalten. Ohne vollständige Funktion bleibt der Schritt offen. Eine Vorschau oder lokale Speicherung bestätigt keinen Büroeingang. |
+| 06.01., 16:00 (T+56 h) | Das letzte Tagespaket ist ab dem regulären Terminende gesperrt, sofern Geräte- und Paketfrist später liegen. Kein Widerruf. Die verschlüsselte Warteschlange bleibt unverändert. |
+| 07.01., 08:00 (T+72 h) | Noch offline die Sperre am Geräteprofil unabhängig vom Auftrag prüfen. Das seit T+56 h gesperrte Tagespaket belegt keine Gerätesperre. Offene Einträge bleiben verschlüsselt erhalten. |
+
+**Zwei Zeitnachweise.** Im [Geräteprüfblatt](https://github.com/rygos/CraftOS/blob/d1a03e07c8855e0ac7547dd07b6b6c65015500d8/docs/testing/P06-17-GERAETEPRUEFUNG.md)
+je Gerät und Build die tatsächlichen UTC-Zeitpunkte getrennt erfassen.
+Im Beispiel endet die Gerätefrist 72 Stunden nach Ausgabe der Gerätefreigabe.
+Unmittelbar vor und genau ab diesem Zeitpunkt den Wechsel von gültig zu
+gesperrt am Geräteprofil belegen. Liegt die Ausgabe vor T0, tritt die
+Sperre entsprechend früher ein. Die Kontrolle bei T+72 h allein belegt
+dann nur die fortbestehende Sperre. Das Netz bleibt ab T0 mindestens
+72 Stunden getrennt. Weder Download noch Prozessneustart setzen die Frist zurück.
+
+**Nach Wiederverbindung** persönlich neu anmelden und online autorisieren.
+Zuerst den unveränderten Bestand der Warteschlange mit den festgehaltenen
+Einträgen vergleichen. Den Abgleich später nur für ausdrücklich und
+gesondert freigegebene Vorgänge prüfen. Eine Medienübertragung unterbrechen
+und fortsetzen. In einer weiteren Probe nach verlorener Antwort den bereits
+vom Server angenommenen Vorgang mit derselben ID wiederholen.
+Zeiten, Mengen, Prüfsummen und Quittungen müssen genau eine
+fachliche Wirkung je Vorgang und einen eindeutigen Büroabschluss belegen.
+Solange die historische auftragsbezogene Abgabe offen ist, bleibt auch
+dieser Gesamtnachweis offen.
+
+**Getrennte [Gegenproben B und C](../testing/P06-04-GERAET.md#abnahmegrenzen)**
+
+- **B · Betriebssystemneustart.** Gerät früh vollständig neu starten. Bei
+  gewechselter oder unklarer Startkontinuität bleibt die Offline-Nutzung
+  bis zur erneuten Online-Autorisierung gesperrt.
+- **C · Ausdrücklicher Entzug.** Im zweiten Termin nach der Erfassung und
+  vor dem ersten Abgleich die Zuordnung ausdrücklich entziehen. Bei bekanntem
+  Entzug sofort sperren. Ein offline noch unbekannter Entzug ist spätestens
+  vor der ersten Anwendung zu prüfen. Keine Verbuchung oder Erfolgsquittung
+  für den entzogenen Stand.
+
+In beiden Fällen bleiben ungesendete Originale verschlüsselt erhalten.
+Ein Profilwechsel darf keinem anderen Nutzer Einblick geben.
+
 ## Nachweise und Entscheidung danach
 
 [Flutter 3.50.3 und Dart 3.14.3](../operations/LOCAL-MOBILE.md) liefern eine

@@ -71,6 +71,21 @@ eine laufende Engine noch die ursprünglichen Downloads benötigt.
   --revision "$EXPECTED_REVISION" --expected-index-sha256 "$EXPECTED_INDEX_SHA256"
 ```
 
+### Ergebnis für die Übergabe
+
+Bei Exitcode 0 zeigt `verify-stage` die geprüfte Revision und die vorgesehene
+Engine aus dem Abgleich mit den Sollwerten. Im Übergabeprotokoll darf damit
+nur **„Kandidatenkopie geprüft“** vermerkt werden. Die Engine wurde dabei
+nicht abgefragt. Für die Kopie gibt es keinen Start- oder Stoppbefehl.
+
+Bei einem Fehler fehlt diese Zusammenfassung. Die Übergabe anhalten und
+die Abweichung anhand der unabhängigen Sollwerte klären. Auch eine spätere
+erfolgreiche Leseprüfung hebt einen Schreibfehler bei `stage` nicht auf.
+
+Dienststatus und Sicherungsalter bleiben offen. Das [lokale Wiederanlaufprofil](RECOVERY.md#geltungsbereich-und-rollen)
+prüft das Alter mit `backup status` separat. Die Kandidatenkopie enthält
+weder eine laufende Installation noch diesen Sicherungsnachweis.
+
 ## Daten, Grenzen und Abbruch
 
 - Im Ordner steht ausschließlich `candidate/` mit `backend/`, `web/`,

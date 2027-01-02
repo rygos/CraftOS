@@ -84,6 +84,65 @@ Stand oder Entzug werden keinerlei Entwürfe oder ungesendete Queue-Einträge
 verworfen. Die 72-Stunden-Regel, Boot-Kontinuität und vollständige
 Online-Wiederanmeldung bleiben unverändert.
 
+## Tagespakete und Nachlieferung
+
+Zum [Drei-Tage-Fall P06-02/05/17](../project/P06-MEILENSTEIN.md#mehrtägiger-einsatz-mit-tagesbuchungen)
+gilt die Entscheidung vom 01.01.2027 für mehrere vorab zugewiesene Tagesbuchungen.
+Die folgenden Prüffälle beschreiben den Entwurf für [#267](https://github.com/rygos/CraftOS/issues/267).
+
+- **Tage unterscheiden.** Der [Online-Vertrag](../api/MOBILE-AUFTRAEGE-V1.md)
+  führt mehrere Einsätze zum selben Auftrag getrennt. Für den Prüffall
+  gehören Projekt, Aufgabe, Arbeitspaket, Auftrag und Baustelle zusammen.
+  Jeweils Termin, Person, Niederlassung, Besetzung, Zuordnung und Revisionen
+  einzeln prüfen. Weder die Nummer `A-01` noch die Listenreihenfolge belegt
+  den Buchungstag. Die [heutige Detailansicht](../../apps/mobile/lib/orders/assigned_orders_page.dart#L301-L305)
+  zeigt keine Besuchszeit. Die eindeutige mobile Tagesauswahl ist offen.
+- **Paket je Termin.** Die persönliche Zuordnung allein veröffentlicht keine
+  [Unterlagen](P06-02-BUERO-PUBLIKATION.md). Jede Generation braucht einen
+  eigenen vollständigen Rücklesenachweis und [lesbare Metadaten](P06-02-METADATEN-V1.md).
+  Fehlt beim zweiten Download eine Pflichtdatei, kann kein anderer Tag sie
+  ersetzen. Der [isolierte Speicher](../../apps/mobile/lib/offline/order_package_storage.dart#L406-L421)
+  zählt derzeit höchstens zwei Generationen je Datenbank. Bei zwei belegten
+  Plätzen muss der dritte neue Stand scheitern, ohne einen der ersten beiden
+  zu verdrängen. Drei gleichzeitig verfügbare Tagespakete sind damit offen.
+- **Unterbrechung und Ende.** Die früheste Grenze aus Gerätefreigabe,
+  Terminende und Paketfrist gilt [exklusiv](../../src/Modules/FieldService/Application/OfflineOrderPacket.cs#L89).
+  Endet die Paketfrist um 14:00, ist das Paket schon ab 14:00 gesperrt.
+  Liegen beide anderen Grenzen später, sperrt das Terminende um 16:00
+  genau dieses Tagespaket. Eine Pause startet keine Frist neu. Eine Lücke zwischen Terminen
+  erzeugt weder Arbeit noch automatisch Pause. Der [Auftragsindex](../../src/Modules/Scheduling/Infrastructure/MobileOrderIndex.cs#L54-L61)
+  kann künftige Buchungen schon anzeigen. Daraus folgt keine Erlaubnis,
+  vorab Arbeit für den Folgetag zu buchen.
+- **Nachlieferung.** Die [Warteschlange](P06-05-OFFLINE-QUEUE.md) bewahrt
+  offene Originale mit ihrer Vorgangs-ID. Abgelaufene Termine sind im
+  aktuellen Auftragsindex nicht mehr sichtbar. Erneute Anmeldung macht sie
+  nicht wieder aktuell. Vor Anwendung und Wiederholung sind die persönliche
+  Berechtigung und der genaue ursprüngliche Zuordnungsstand erneut zu prüfen.
+  Bei fehlendem Nachweis, Änderung oder Entzug bleibt der Vorgang geschützt
+  zur Klärung offen. Kein Umschreiben auf den Folgetermin, kein Löschen und
+  keine Erfolgsmeldung. Der heutige Online-Leseweg quittiert keine Arbeit.
+
+**Reguläres Terminende und Entzug getrennt prüfen.** Ein planmäßig
+beendeter Termin ist kein Widerruf. Der [Abgleich eigener Anwesenheit](P06-05-MOBILE-ABGLEICH-KERN.md#eng-begrenzte-serverseitige-anwendung)
+prüft unter engen Voraussetzungen eine frühere Erfassung nach gewöhnlichem
+Ablauf der Gerätefreigabe. Daraus folgt keine Erlaubnis, nach Terminende
+auftragsbezogene Arbeit abzugeben. Auch eine neue Gerätefreigabe erteilt
+diese Erlaubnis nicht. Bis zur gesonderten Entscheidung und zum tatsächlichen
+Nachweis bleibt die Abgabe offen.
+
+**Offene Fachfragen.** Darf das Büro innerhalb des ursprünglichen,
+unveränderten Einsatzfensters erfasste Arbeit nach regulärem Terminende
+entgegennehmen und unter welchen Voraussetzungen? Wie werden
+Tagesbelege mit unterschiedlichen Zuordnungen einem gemeinsamen Abschluss
+zugeordnet, insbesondere wenn ein Tag noch ungeklärt ist? Wer klärt einen
+bei Terminende noch offenen Zeitabschnitt? Der Entwurf nimmt keine Antwort vorweg.
+
+Speicherkapazität und Aufbewahrung, Tagesauswahl, Nachlieferung und
+Abschlussbindung brauchen einen gesondert geprüften technischen Entwurf.
+Neue Zuordnungsregeln, Rechte, API-, Schema- oder Zugriffsänderungen und
+operative Nutzung erfordern eine eigene Freigabe. Diese Entscheidung
+ändert keinen bestehenden Vertrag und belegt keine Geräteabnahme.
+
 ## Prüfnachweis und offene Abnahme
 
 `flutter test --no-pub test/order_package_test.dart` prüft sieben gezielte

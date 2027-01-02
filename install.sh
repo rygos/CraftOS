@@ -662,6 +662,8 @@ if $offline; then
     fi
     verify_stage candidate
     printf '%s\n' 'Private Kandidatenkopie und Installationszuordnung stimmen. Keine Engine- oder Portprüfung.' \
+        "Geprüfte Revision: $revision" "Vorgesehene Engine: $engine_choice" \
+        'Dienststatus und Sicherungsalter ungeprüft. Keine Startfreigabe.' \
         'Keine Signatur, keine Installation, keine Restore- oder Produktionsfreigabe.'
     exit 0
 fi

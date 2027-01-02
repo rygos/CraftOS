@@ -30,9 +30,11 @@ In PR #247 begann der Job um 18:21:38 UTC und der Hosttest um 18:50:21 UTC. Komb
 
 In [PR #262](https://github.com/rygos/CraftOS/actions/runs/51195754007/job/158126270992) dauerten 82 Chromium-Fälle bereits 5,9 Minuten. Auf [`main` nach #263](https://github.com/rygos/CraftOS/actions/runs/51207844634/job/158167023940) endete die Suite nach 360 Sekunden mit 81 bestandenen Fällen. Ein Fall lief nicht mehr an und auch der Abschluss überschritt das Limit. Der Lauf gilt als fehlgeschlagen.
 
-Im [ersten Backend-Lauf von PR #492](https://github.com/rygos/CraftOS/actions/runs/52660108558/job/162966556192) dauerten 101 Chromium-Fälle nach der Migration 7,3 Minuten (rund 438 Sekunden). Die 36 zusätzlichen Fälle aus #488 liefen lokal mit simulierten API-Antworten in 1,3 Minuten (rund 78 Sekunden). Die Summe von etwa 516 Sekunden übersteigt das bisherige Limit von 480 Sekunden. Die tatsächliche Laufzeit aller 137 Fälle mit dem Host muss die CI noch bestätigen.
+[PR #526](https://github.com/rygos/CraftOS/actions/runs/53219285152/job/164806265654) und [`main` nach dem Merge](https://github.com/rygos/CraftOS/actions/runs/53223860180/job/164821200999) prüften denselben Git-Baum. Im PR bestanden alle 153 Fälle in 8,3 Minuten. Auf `main` brach Playwright nach 600 Sekunden ab. 146 Fälle bestanden, für die letzten sieben fehlt das Ergebnis. Vom Start der Testliste bis zum 146. Ergebnis vergingen im PR 472 Sekunden und auf `main` 593 Sekunden. 135 der 146 Fälle dauerten laut Reporter länger, die größte einzelne Zunahme betrug 3,6 Sekunden.
 
-Nur für `after` begrenzt [Playwright](../../tests/e2e/playwright.config.ts) die gesamte Suite auf 600 Sekunden. Damit bleiben gegenüber der Schätzung rund 84 Sekunden Reserve. Der [Hosttest](../../tests/integration/host_smoke.py) wartet höchstens 630 Sekunden auf den Prozess, einschließlich der bisherigen 30 Sekunden für den Abschluss. Für `before` und `providers` gelten weiterhin 60 Sekunden für die Suite und 90 Sekunden für den Prozess. Designlauf, Einzeltestlimits, ein Worker, null Wiederholungen und das Zeitlimit des Backend-Jobs bleiben unverändert.
+Im PR vergingen danach bis zur Erfolgsmeldung weitere 26,8 Sekunden. Mit dem beobachteten Zeitverhältnis ergibt das geschätzt 593 + 26,8 × 593 / 472 ≈ 627 Sekunden. Nur für `after` begrenzt [Playwright](../../tests/e2e/playwright.config.ts) die Suite auf 720 Sekunden, rund 93 Sekunden über dieser Schätzung. Der [Hosttest](../../tests/integration/host_smoke.py) wartet höchstens 750 Sekunden auf den Prozess, einschließlich der bisherigen 30 Sekunden für den Abschluss. Für `before` und `providers` gelten weiterhin 60 und 90 Sekunden. Designlauf, Einzeltestlimits, ein Worker und null Wiederholungen bleiben unverändert.
+
+Bis zur Testliste vergingen auf `main` 37:14 Minuten. Vom Suite-Ergebnis bis zum Jobende benötigte der PR 05:06 und der [vorige erfolgreiche Main-Lauf](https://github.com/rygos/CraftOS/actions/runs/53097273997/job/164422363370) einschließlich Bundle-Upload 06:00 Minuten. Selbst mit dem doppelten längeren Nachlauf ergibt die Beispielrechnung 37:14 + 12:30 + 12:00 = 61:44 Minuten bei unverändert 70 Minuten Joblimit. Die reguläre CI muss alle 153 Fälle, Provider, Recovery und sämtliche Folgeprüfungen erfolgreich abschließen.
 
 ## Sicherheits- und Lizenznachweise
 
@@ -45,6 +47,12 @@ Nur für `after` begrenzt [Playwright](../../tests/e2e/playwright.config.ts) die
 - Für Routing enthält `backend-reports/routing/` nach erfolgreicher Prüfung ausschließlich `routing-proof.json` und `routing-build.cdx.json`. Die Rohberichte, Header, Archive und Programme bleiben außerhalb des Uploads. Der CI-Runner benötigt auch `readelf`, `curl`, `gpg`, `patch` und `dpkg`. Der normale Laborstart bleibt davon unabhängig.
 - Client-SBOMs beschreiben aufgelöste Eingaben, nicht exakt die nach Bundling bzw. AOT-Kompilierung enthaltenen Komponenten. Für Web gibt es getrennte Build- und Laufzeitgraphen. Bei Flutter ergänzen der tatsächlich eingebettete `NOTICES.Z` und native ELF-/Linker-Daten den Pub-Graphen; Systembibliotheken des Zielsystems sind nicht Bestandteil des Tarballs. Die vollständige Zuordnung zu Distributionsdateien und Ziellaufzeiten sowie Freigabe und Notices aller Drittanbieter bleiben offen. Scannerbefunde sind keine pauschale Lizenzfreigabe.
 - Alle Jobs verwenden GitHub-hosted Ubuntu 24.04, vollständige First-Party-Action-SHAs, keine persistierten Git-Credentials und `contents: read`. Es gibt kein `pull_request_target`, keine expliziten Repository-Secrets, keinen SDK-Cache und keinen kostenpflichtigen Runner. Zeitlimits, Abbruch älterer Läufe je Ref und drei Tage Aufbewahrung begrenzen Verbrauch; das verbleibende Kontingent ist im GitHub-Billing zu prüfen. Runnerpakete und die Schwachstellendatenbank ändern sich unabhängig vom Git-Stand; die Trivy-Version und der Datenbankstand werden im Bericht erfasst.
+
+## Datenstand der regulären Trivy-Scans
+
+[ci_trivy.py](../../tools/ci_trivy.py) prüft pro Job vor und nach den Scans die öffentlichen Manifeste von `ghcr.io/aquasecurity/trivy-db:2` und `mirror.gcr.io/aquasec/trivy-db:2` über HTTPS. Stimmen Typ, Größe und SHA-256 des Layers überein, genügt ein Download von GHCR. Nur bei abweichendem Digest wird auch der Mirror-Layer geprüft. Der Herausgeber muss mindestens ebenso aktuell sein. Bei gleichem `UpdatedAt` müssen die entpackten Dateien übereinstimmen. Ein Wechsel während der Prüfung, fehlende Belege oder ein Fehler beim Abruf stoppen den Job.
+
+Der Job bindet alle Scans an die geprüften Dateien in einem leeren privaten Cache. `--skip-db-update` verhindert einen zweiten, unabhängigen DB-Wechsel durch Trivy. Der tatsächliche Download darf höchstens sechs Stunden zurückliegen. Bei mehr als 24 Stunden seit `UpdatedAt` oder erreichtem `NextUpdate` meldet die CI eine Warnung mit dem Alter des nachgewiesenen aktuellen Stands. Die Routing-Zusammenfassung enthält unter `trivyDatabase` die Identitäten, Zeiten und den Warnstatus. Getrennte historische Messungen behalten ihre bisherigen Zeitgrenzen.
 
 ## Artefakte und lokale Prüfung
 
@@ -62,15 +70,14 @@ export PATH="$ci_tmp/bin:$PATH"
 actionlint .github/workflows/ci.yml
 bash tools/ci_scan.sh source "$ci_tmp/source-reports"
 bash tools/ci_bundle.sh backend-linux-amd64 "$ci_tmp/backend-bundle"
-bash tools/ci_scan.sh backend "$ci_tmp/backend-reports" "$ci_tmp/backend-bundle/"*.oci.tar
-bash tools/ci_scan.sh dev-images "$ci_tmp/backend-reports" # nach host_smoke.py
+# Nach host_smoke.py mit den dort gezogenen Entwicklungsimages.
 # Mit eingerichtetem CI-Chromium. Für Standard-Docker in den folgenden drei Zeilen podman durch docker ersetzen.
 bash tools/probes/p05-11/build_stage.sh podman "$ci_tmp/routing.stage"
 CRAFTOS_ROUTING_IMAGE_RECORD="$ci_tmp/routing.json" python3 -B tests/integration/local_lab_smoke.py --engine podman --browser
-bash tools/ci_scan.sh routing-images "$ci_tmp/backend-reports" podman "$ci_tmp/routing.json"
-bash tools/ci_scan.sh web "$ci_tmp/web-reports"
+python3 -B tools/ci_trivy.py backend "$ci_tmp/backend-reports" podman "$ci_tmp/routing.json" "$ci_tmp/backend-bundle/"*.oci.tar
+python3 -B tools/ci_trivy.py web "$ci_tmp/web-reports"
 bash tools/ci_bundle.sh web "$ci_tmp/web-bundle"
-bash tools/ci_scan.sh flutter "$ci_tmp/flutter-reports"
+python3 -B tools/ci_trivy.py flutter "$ci_tmp/flutter-reports"
 bash tools/ci_bundle.sh flutter-linux-amd64 "$ci_tmp/flutter-bundle"
 ```
 
