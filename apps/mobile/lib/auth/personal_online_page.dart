@@ -460,7 +460,9 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
                         session: session,
                         onPrepared: () {
                           if (!_current(epoch, session) ||
-                              !identical(_orders, orders)) return;
+                              !identical(_orders, orders)) {
+                            return;
+                          }
                           unawaited(_loadTenants());
                         },
                       )

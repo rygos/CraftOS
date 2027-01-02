@@ -105,13 +105,17 @@ final class _Lab {
     marker.createSync(exclusive: true);
     marker.writeAsBytesSync(digest, flush: true);
     binding = marker.readAsBytesSync();
-    if (fault == 'stale') binding = firstBinding({
-      ...args, 'challenge': [id(7), requestId, 0],
-    });
+    if (fault == 'stale') {
+      binding = firstBinding({
+        ...args, 'challenge': [id(7), requestId, 0],
+      });
+    }
     if (fault == 'damaged') binding![0] ^= 1;
-    if (fault == 'version') binding = firstBinding({
-      ...args, 'challenge': [challenge.first, requestId, 1],
-    });
+    if (fault == 'version') {
+      binding = firstBinding({
+        ...args, 'challenge': [challenge.first, requestId, 1],
+      });
+    }
     if (fault == 'hold') {
       waiting!.complete();
       await release!.future;

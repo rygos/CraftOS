@@ -79,7 +79,9 @@ final class OfflineDevice {
       Uri origin, {bool discard = false}) async {
     try {
       if (challenge.revision != 0 || !_valid(challenge.session) ||
-          !_valid(challenge.request) || origin.scheme != 'https') return false;
+          !_valid(challenge.request) || origin.scheme != 'https') {
+        return false;
+      }
       final reply = await _channel.invokeMethod<bool>(
         discard ? 'discardFirst' : 'confirmFirst', {
           'profile': _scope(scope),
@@ -123,7 +125,7 @@ final class OfflineDevice {
       final raw = await _channel.invokeMapMethod<Object?, Object?>('access', {
         'profile': ids,
         'create': create,
-        if (originHash != null) 'firstOrigin': originHash,
+        'firstOrigin': ?originHash,
         if (challenge != null)
           'challenge': [
             challenge.session,
