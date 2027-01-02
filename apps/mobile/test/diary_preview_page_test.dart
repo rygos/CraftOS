@@ -74,6 +74,91 @@ Future<void> noObstructions(WidgetTester t) async {
 }
 
 void main() {
+  final startWeather = find.text('Wetter für diese Baustelle erfassen');
+  final time = find.byKey(const ValueKey('diary-weather-observedUtc'));
+  final description = find.byKey(const ValueKey('diary-weather-description'));
+  const manual = 'Wetter: manuell beobachtet, unbestätigt.';
+
+  testWidgets('320 px at 150 percent: optional unconfirmed weather and live semantics', (t) async {
+    t.view.physicalSize = const Size(320, 760);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final semantics = t.ensureSemantics();
+    try {
+      final d = fixture.definition();
+      await show(t, d, fixture.basis(d));
+      expect(status('Wetter: unbekannt'), findsOneWidget);
+      expect(find.text('Baustelle: ${d.assignment.scope.siteId}'), findsOneWidget);
+      expect(time, findsNothing);
+      await noObstructions(t);
+      await tap(t, startWeather);
+      expect(textOf(t, time), isEmpty);
+      expect(textOf(t, description), isEmpty);
+      expect(status('Quelle: manuelle Beobachtung (unbestätigt)'), findsOneWidget);
+      await enter(t, description, 'Leichter Regen');
+      expect(status('Wetter: unbekannt'), findsOneWidget);
+      expect(status('Lokal prüfbereit'), findsOneWidget);
+      await enter(t, time, d.window.end.wire);
+      expect(find.text(manual), findsNothing);
+      await enter(t, time, d.window.start.wire);
+      expect(find.text(manual), findsOneWidget);
+      final named = find.bySemanticsIdentifier('craftos.diary.weather.observedUtc');
+      await t.ensureVisible(time);
+      await t.pumpAndSettle();
+      expect(t.getSemantics(named), isSemantics(isTextField: true, value: d.window.start.wire));
+      await t.ensureVisible(find.text(manual));
+      await t.pumpAndSettle();
+      expect(t.getSemantics(find.bySemanticsLabel(manual)), isSemantics(isLiveRegion: true));
+      await enter(t, time, '2026-12-24T07:30:00.00000010Z');
+      expect(status('Zu lange Eingabe verworfen'), findsOneWidget);
+      expect(status('Wetter: unbekannt'), findsOneWidget);
+      await enter(t, time, '2026-12-24T07:30:00.0000001Z');
+      expect(find.text(manual), findsOneWidget);
+      final stale = t.widget<TextField>(description).onChanged!;
+      await tap(t, find.text('Beobachtung entfernen'));
+      expect(status('Wetter: unbekannt'), findsOneWidget);
+      expect(textOf(t, summary), 'Synthetische Heizungsstörung');
+      await tap(t, startWeather);
+      stale('Alte Beobachtung');
+      await enter(t, time, d.window.start.wire);
+      expect(status('Wetter: unbekannt'), findsOneWidget);
+      expect(textOf(t, description), isEmpty);
+      await tap(t, find.text('Eingaben zurücksetzen'));
+      expect(description, findsNothing);
+      expect(t.takeException(), isNull);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('missing or replaced basis never exposes or moves manual weather', (t) async {
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final d = fixture.definition();
+    await show(t, d, fixture.basis(d));
+    await tap(t, startWeather);
+    await enter(t, time, d.window.start.wire);
+    await enter(t, description, 'Schnee');
+    expect(find.text(manual), findsOneWidget);
+    final stale = t.widget<TextField>(description).onChanged!;
+    for (final denied in [null, fixture.basis(d, owner: fixture.assignment(site: 99))]) {
+      await show(t, d, denied);
+      expect(find.text(manual), findsNothing);
+      expect(status('Baustelle:'), findsNothing);
+      expect(status('Wetter: unbekannt'), findsOneWidget);
+      expect(startWeather, findsNothing);
+      expect(description, findsNothing);
+    }
+    final other = fixture.definition(owner: fixture.assignment(site: 99));
+    await show(t, other, fixture.basis(other));
+    await tap(t, startWeather);
+    stale('Schnee');
+    await enter(t, time, other.window.start.wire);
+    expect(status('Wetter: unbekannt'), findsOneWidget);
+    expect(textOf(t, description), isEmpty);
+  });
+
   testWidgets('390 px at 150 percent: keyboard, accessible fields, overlapping rows, no save',
       (t) async {
     t.view.physicalSize = const Size(390, 844);

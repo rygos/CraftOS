@@ -1,6 +1,6 @@
 # P06-13 · Interner Bautagebuch-/Tagesberichtskern
 
-**Abgrenzung:** [#422](https://github.com/rygos/CraftOS/issues/422), [M14 L735/L746](../requirements/MASTER-PROMPT.md#L735-L746). [Interner Fachkern](../../src/Modules/FieldService/Application/ConstructionDiary.cs). Erste reine interne Fachgrundlage für den späteren mobilen Entwurf. Keine neue API, Datenbank, Berechtigung, Offline-Speicherung, Übertragung, Zustellung oder fachliche bzw. rechtliche Bestätigung; keine Abnahme von P06-13.
+**Abgrenzung:** [#422](https://github.com/rygos/CraftOS/issues/422), [M14 L735/L746/L747](../requirements/MASTER-PROMPT.md#L735-L747). [Interner Fachkern](../../src/Modules/FieldService/Application/ConstructionDiary.cs). Erste reine interne Fachgrundlage für den späteren mobilen Entwurf. Keine neue API, Datenbank, Berechtigung, Offline-Speicherung, Übertragung, Zustellung oder fachliche bzw. rechtliche Bestätigung; keine Abnahme von P06-13.
 
 ## Fachlicher Umfang
 
@@ -8,7 +8,8 @@
 - Der hier isolierte deutsche Pilot verwendet dieselbe Berliner Mitternachtskonvention und Datumsspanne (2000 bis 2199) wie die vorhandene Arbeitszeitauswertung. Die UTC-Grenzen müssen zum angegebenen Kalenderdatum genau passen und werden im Kandidaten festgehalten. Ein Tag kann bei Zeitumstellung 23 oder 25 Stunden umfassen. Andere Baustellenzeitzonen sind keine implizite Annahme dieser Grundlage.
 - Ein Tagesbericht enthält eine nicht leere Zusammenfassung (maximal 4096 UTF-8-Bytes) und ausdrücklich keine oder bis zu 64 Behinderungsbeobachtungen mit eindeutiger ID, Ursache (512 Bytes), Auswirkung (1024 Bytes) und exaktem halboffenem UTC-Intervall `[Beginn, Ende)` innerhalb des Tages. Fehlende Dauer, lokaler/undefinierter Zeittyp, leeres oder über Tagesgrenzen hinausragendes Intervall wird nicht als gültig übernommen. Für mehrere Tage muss später ein ausdrücklicher Erfassungsweg definiert werden; hier keine automatische Teilung. Noch nicht beendete Behinderungen werden in diesem Modell nicht als abgeschlossene Zeitspanne erfunden. Die eingegebenen Beobachtungszeiten sind damit noch keine bestätigten Geräte-/Serverzeiten oder Nachweise des tatsächlichen Ereignisses.
 - Überlappende einzelne Beobachtungen sind möglich, z. B. blockierter Zugang und fehlender Baustrom zur selben Zeit. Keine Summierung, Vergütung, Mehrarbeitsberechnung, Projekt-Istzeit, Rechnung oder automatische Folgeterminplanung. Chronologische Anzeigeordnung: UTC-Beginn, UTC-Ende, ID. Eingabereihenfolge ändert den Kandidatendigest nicht.
-- Wetter ist ausdrücklich **unbekannt**. Es werden weder Wetterdaten erfunden noch Kundendaten an Wetterdienste gesendet; die unbekannte Wetterlage verhindert allein keinen vorbereiteten Kandidaten. Wetter mit belegtem Ort, Zeitpunkt und Quelle (M14 L747), Räume/Bauteile/verdeckte Leitungen, Dokument-/Planrevisionen und Medien bleiben separate Integrationsaufgaben.
+- Optional kann der Entwurf eine **manuelle, unbestätigte** Wetterbeobachtung enthalten (M14 L747). Die Quelle ist durch den Eingabetyp festgelegt. Der erwartete Kopf und der vollständige Tages- und Auftragskontext einschließlich Baustelle müssen übereinstimmen. Der ausdrücklich eingegebene UTC-Zeitpunkt liegt ab Tagesbeginn bis ausschließlich Tagesende. Der Beschreibungstext verwendet die vorhandene Textprüfung mit 512 UTF-8-Bytes.
+- Ohne passende vollständige Beobachtung bleibt das Wetter **unbekannt**. Das allein sperrt den Bericht nicht. Die bisherige Kodierung für unbekanntes Wetter bleibt identisch. Bei einer manuellen Angabe gehen zusätzlich zum Status die UTC-Ticks und der unveränderte Beschreibungstext in den Digest ein. Bei einer Korrektur gilt eine alte Beobachtung mit altem Kopf nicht für die neue Revision. Weder Geräteuhr noch Standortdienste, Dispositionsdaten oder Wetterdienste liefern Angaben. Räume, Bauteile, verdeckte Leitungen, Dokument- und Planrevisionen sowie Medien bleiben separat.
 - Korrekturen erzeugen einen neuen unveränderlichen Kandidaten mit genau erwarteter Revision und Vorgängerdigest. Alte Kandidaten bleiben erhalten; die interne SHA-256-Kodierung dient nur der Integritätsprüfung, nie als Signatur, Zeiterfassungsnachweis oder Beleg der Zustellung.
 
 ## Synthetische Prüfungen
@@ -21,6 +22,7 @@
 4. Fehlende/abweichende Basis für jede vorhandene Kontext-ID und Revision, falsche Tagesgrenzen, ungültige Zuordnung; keine akteurs- oder baustellenübergreifende Korrektur.
 5. Leere/fehlende Sammlung, UTF-8-Bytegrenzen und Unicode-/Steuerzeichen, fehlende Ursache/Auswirkung, doppelte IDs, Mengenbegrenzung, Wetter unbekannt und explizit ohne Behinderung.
 6. Ungültige Referenz, Revision und Digest.
+7. Manuelle Quelle, Tagesgrenzen, Fehlzuordnung, ungültige Zeit und Texte, unveränderter v1-Digest ohne Wetter, Korrektur und Erhalt des Originals.
 
 Gezielter Testlauf in der vorgesehenen .NET-Entwicklungsumgebung:
 

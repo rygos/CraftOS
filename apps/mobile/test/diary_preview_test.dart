@@ -126,6 +126,71 @@ DiaryPreviewDraft heating(
 }
 
 void main() {
+  test('manual weather requires the displayed site, exact instant and description', () {
+    final d = definition();
+    final a = basis(d);
+    final ready = heating(d, a);
+    const time = DiaryWeatherField.observedUtc;
+    const text = DiaryWeatherField.description;
+    expect(ready.weather, DiaryWeather.unknown);
+    expect(ready.beginWeather(d.assignment.scope.branchId), same(ready));
+    expect(ready.editWeather(text, 'Wind').weatherInput.description, isEmpty);
+    final started = ready.beginWeather(d.assignment.scope.siteId);
+    expect(started.weatherInput.observedUtc, isEmpty);
+    expect(started.weatherInput.description, isEmpty);
+    final timed = started.editWeather(time, d.window.start.wire);
+    final valid = timed.editWeather(text, 'Leichter Regen');
+    expect(valid.weather, DiaryWeather.manualUnconfirmed);
+    expect(valid.weatherInput.siteId, d.assignment.scope.siteId);
+    expect(valid.weatherInput.observedUtc, d.window.start.wire);
+    expect(valid.weatherInput.description, 'Leichter Regen');
+    expect(valid.editSummary('Neu').choose(DiaryObstructionChoice.none).weather,
+        DiaryWeather.manualUnconfirmed);
+    expect(valid.clearWeather().weatherInput.siteId, isNull);
+    expect(valid.clearWeather().weather, DiaryWeather.unknown);
+    expect(valid.weather, DiaryWeather.manualUnconfirmed);
+    expect(ready.weatherInput.siteId, isNull);
+    expect(previewDiary(d, a, valid), DiaryPreviewStatus.provisional);
+    expect(previewDiary(d, null, valid), DiaryPreviewStatus.blocked);
+    expect(previewDiary(d, basis(d), valid), DiaryPreviewStatus.blocked);
+    expect(previewDiary(d, basis(d, owner: assignment(site: 90)), valid),
+        DiaryPreviewStatus.blocked);
+  });
+
+  test('unusable weather leaves the draft editable and unknown without stale values', () {
+    final d = definition();
+    final a = basis(d);
+    const time = DiaryWeatherField.observedUtc;
+    const text = DiaryWeatherField.description;
+    final started = heating(d, a).beginWeather(d.assignment.scope.siteId);
+    final valid = started
+        .editWeather(time, '2026-12-24T22:59:59.9999999Z')
+        .editWeather(text, 'ä' * 256);
+    expect(valid.weather, DiaryWeather.manualUnconfirmed);
+    for (final rejected in [
+      started,
+      started.editWeather(text, 'Sonne'),
+      started.editWeather(time, d.window.start.wire),
+      for (final value in [
+        '2026-12-23T22:59:59.9999999Z',
+        d.window.end.wire,
+        '2026-12-24T10:00:00',
+        '2026-12-24T10:00:00.000000Z',
+        '2026-12-24T10:00:00.00000000Z',
+      ]) valid.editWeather(time, value),
+      for (final value in ['', ' ', 'Wind\u0000', '\ud800', 'ä' * 257, 'a' * 513])
+        valid.editWeather(text, value),
+      valid.rejectWeather(time).editWeather(text, 'Sonne'),
+      valid.rejectWeather(text).editWeather(time, d.window.start.wire),
+    ]) {
+      expect(rejected.weather, DiaryWeather.unknown);
+      expect(previewDiary(d, a, rejected.editSummary('Weiter')),
+          DiaryPreviewStatus.provisional);
+    }
+    expect(valid.rejectWeather(time).editWeather(time, d.window.start.wire).weather,
+        DiaryWeather.manualUnconfirmed);
+  });
+
   test('UTC7 preserves one 100 ns tick; rejects rounding, normalization and local time', () {
     final a = DiaryUtcInstant.tryParse('2026-12-24T07:00:00.0000000Z')!;
     final b = DiaryUtcInstant.tryParse('2026-12-24T07:00:00.0000001Z')!;
