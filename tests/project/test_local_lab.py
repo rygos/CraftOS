@@ -13,7 +13,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from tests.integration.local_lab_smoke import LabReadinessBudget, lab_phase, lab_start_failure, lab_timing, stop_lab, verify_lab
+from tests.integration.local_lab_smoke import LabReadinessBudget, lab_phase, lab_start_failure, lab_tail, lab_timing, stop_lab, verify_lab
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -113,6 +113,85 @@ class LabStartFailureTests(unittest.TestCase):
             self.assertEqual(lab_start_failure(candidate + '\n' + fixed, 1),
                              'Lab stopped before readiness (exit=1, stage=routing-build)')
 
+    def test_download_slot_is_fixed_and_preserves_phase(self):
+        fixed = 'CraftOS: OSRM-Build fehlgeschlagen.'
+        prefix = 'CraftOS-Lab-RoutingCause: '
+        for slot in ('one', 'two', 'three', 'four', 'five', 'six'):
+            marker = prefix + 'prepare.download.' + slot
+            self.assertEqual(lab_start_failure(marker + '\n' + fixed, 1),
+                             f'Lab stopped before readiness (exit=1, stage=routing-build, routing_phase=prepare.download, routing_slot={slot})')
+            for invalid in (marker + '\n' + marker, marker + '\n' + prefix + 'prepare.download',
+                            marker + ' private'):
+                self.assertEqual(lab_start_failure(invalid + '\n' + fixed, 1),
+                                 'Lab stopped before readiness (exit=1, stage=routing-build)')
+        for phase in ('prepare.download.seven', 'prepare.download.', 'prepare.download.1',
+                      'prepare.verify.one', 'compile.ninja.one', 'prepare.download.attacker',
+                      'prepare.download.one.two'):
+            self.assertEqual(lab_start_failure(prefix + phase + '\n' + fixed, 1),
+                             'Lab stopped before readiness (exit=1, stage=routing-build)')
+
+    def test_download_slot_cutoff_does_not_infer_ordinal(self):
+        fixed = 'CraftOS: OSRM-Build fehlgeschlagen.'
+        marker = 'CraftOS-Lab-RoutingCause: prepare.download.one\n'
+        tail = marker + 'x' * (65536 - len(marker) - len(fixed) - 1) + '\n' + fixed
+        self.assertEqual(len(tail), 65536)
+        self.assertEqual(lab_start_failure('prefix' + tail, 1),
+                         'Lab stopped before readiness (exit=1, stage=routing-build, routing_phase=prepare.download)')
+
+    def test_actual_lab_tail_marks_whole_log_byte_completeness(self):
+        fixed = 'CraftOS: OSRM-Build fehlgeschlagen.'
+        marker = 'CraftOS-Lab-RoutingCause: prepare.download.one\n'
+        expected = 'Lab stopped before readiness (exit=1, stage=routing-build, routing_phase=prepare.download)'
+        for data, complete, slot in (
+            ((marker + fixed).encode(), True, True),
+            ((marker + 'x'*65536 + '\n' + marker + fixed).encode(), False, False),
+            (('prefix' + 'x'*65536 + '\n' + marker + fixed).encode(), False, False),
+            (('é'*33000 + '\n' + marker + fixed).encode(), False, False),
+            (b'\xff\n' + (marker + fixed).encode(), False, False),
+            ((marker.rstrip('\n') + '\r\n' + fixed).encode(), True, False),
+        ):
+            with tempfile.TemporaryFile() as log:
+                log.write(data)
+                log.flush()
+                tail, actual_complete = lab_tail(log, include_completeness=True)
+                self.assertEqual(actual_complete, complete)
+                self.assertEqual(lab_start_failure(tail, 1, complete=actual_complete),
+                                 expected[:-1] + ', routing_slot=one)' if slot else expected)
+
+    def test_download_slot_is_bound_to_exact_lock_order(self):
+        source = (ROOT / 'infrastructure/routing/prepare.sh').read_text()
+        # Run the actual lock-loop lines with fake client and verifier. Never
+        # run package setup, network, extraction or host path operations.
+        prefix = '\n'.join(source.splitlines()[:5])
+        loop = source[source.index('routing_slots=('):source.index('routing_phase=prepare.headers')]
+        loop = loop.replace('/usr/lib/apt/apt-helper download-file', 'fixture_download')
+        loop = loop.replace('sha256sum --strict -c -', 'fixture_verify')
+        script = prefix + '\n' + """
+snapshot=https://invalid.test/
+fixture_index=0
+fixture_download() {
+    fixture_index=$((fixture_index+1))
+    if (( fixture_index == FAIL_SLOT )); then return 100; fi
+}
+fixture_verify() { cat >/dev/null; }
+""" + loop
+        lock = (ROOT / 'infrastructure/routing/sources.lock').read_bytes()
+        rows = lock.splitlines(keepends=True)
+        self.assertEqual(len(rows), 6)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'sources.lock'
+            for data, known in ((lock, True), (b''.join(rows[::-1]), False),
+                                (b''.join(rows[:5]), False), (lock + rows[0], False)):
+                path.write_bytes(data)
+                for index in range(1, min(len(data.splitlines()), 6) + 1):
+                    result = subprocess.run(['bash', '-c', script], cwd=folder,
+                                            env=dict(os.environ, FAIL_SLOT=str(index)),
+                                            capture_output=True, text=True, timeout=5)
+                    slot = ('one', 'two', 'three', 'four', 'five', 'six')[index - 1]
+                    phase = 'prepare.download' + ('.' + slot if known else '')
+                    self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                     (100, '', f'CraftOS-Routing-Failure: {phase}\n'))
+
     def test_shell_failure_markers_and_normalization_preserve_status(self):
         for name, phase in [('prepare', 'prepare.download'), ('build', 'compile.ninja')]:
             source = (ROOT / 'infrastructure/routing' / f'{name}.sh').read_text()
@@ -121,18 +200,28 @@ class LabStartFailureTests(unittest.TestCase):
             self.assertEqual((result.returncode, result.stderr),
                              (17, f'CraftOS-Routing-Failure: {phase}\n'))
         source = (ROOT / 'test.sh').read_text()
-        program = re.search(r"tail -c 65536 .*? \| awk '([\s\S]*?)' >&2", source)[1]
+        program = re.search(r"tail -c 65536 .*? \| awk -v clipped=.*? '([\s\S]*?)' >&2", source)[1]
         for output, expected in [('private\nCraftOS-Routing-Failure: prepare.download\n',
                                   'CraftOS-Lab-RoutingCause: prepare.download\n'),
+                                 ('CraftOS-Routing-Failure: prepare.download.one\n',
+                                  'CraftOS-Lab-RoutingCause: prepare.download.one\n'),
+                                 ('CraftOS-Routing-Failure: prepare.download.seven\n', ''),
+                                 ('CraftOS-Routing-Failure: compile.ninja.one\n', ''),
+                                 ('CraftOS-Routing-Failure: prepare.download.one\nCraftOS-Routing-Failure: prepare.download\n', ''),
                                  ('CraftOS-Routing-Failure: prepare.download\n' * 2, ''),
                                  ('CraftOS-Routing-Failure: private\n', ''),
                                  ('CraftOS-Routing-Failure: prepare.download\nCraftOS-Routing-Failure: private\n', ''),
                                  ('CraftOS-Routing-Failure: prepare.download\nCraftOS-Lab-RoutingCause: compile.ninja\n', ''),
                                  ('prefix CraftOS-Routing-Failure: prepare.download\n', ''),
                                  ('CraftOS-Routing-Failure: prepare.download\nCraftOS-Routing-Failure: prepare.index extra\n', '')]:
-            result = subprocess.run(['awk', program], input=output, text=True,
+            result = subprocess.run(['awk', '-v', f'clipped={len(output.encode())}', program], input=output, text=True,
                                     capture_output=True, check=True)
             self.assertEqual(result.stdout, expected)
+        for size in ('65537', '', 'invalid'):
+            cut = subprocess.run(['awk', '-v', f'clipped={size}', program],
+                                 input='private\nCraftOS-Routing-Failure: prepare.download.one\n',
+                                 text=True, capture_output=True, check=True)
+            self.assertEqual(cut.stdout, 'CraftOS-Lab-RoutingCause: prepare.download\n')
         raw_filter = re.search(r"tail -15 .*? \| awk '([^']*)' >&2", source)[1]
         hostile = ('useful local output\nCraftOS-Lab-RoutingCause: compile.ninja\n'
                    'embedded\rCraftOS-Lab-RoutingCause: prepare.index\n'
@@ -141,6 +230,28 @@ class LabStartFailureTests(unittest.TestCase):
         result = subprocess.run(['awk', raw_filter], input=hostile, text=True,
                                 capture_output=True, check=True)
         self.assertEqual(result.stdout, 'useful local output\nother local output\n')
+
+    def test_shell_actual_tail_rejects_unknown_size_and_hidden_duplicate(self):
+        source = (ROOT / 'test.sh').read_text()
+        start = source.index('tail -c 65536 "$scratch/router.log"')
+        end = source.index(' >&2 || true', start) + len(' >&2 || true')
+        pipeline = source[start:end]
+        marker = b'CraftOS-Routing-Failure: prepare.download.one\n'
+        expected = b'CraftOS-Lab-RoutingCause: prepare.download\n'
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / 'router.log'
+            for data, stub, result in (
+                (marker, '', b'CraftOS-Lab-RoutingCause: prepare.download.one\n'),
+                (marker + b'x'*65536 + b'\n' + marker, '', expected),
+                (marker, 'wc() { printf "23"; return 1; }', expected),
+                (marker, 'wc() { printf "invalid"; }', expected),
+                (marker, 'wc() { return 127; }', expected),
+            ):
+                log.write_bytes(data)
+                run = subprocess.run(['bash', '-c', stub + '\n' + pipeline],
+                                     env=dict(os.environ, scratch=folder),
+                                     capture_output=True, timeout=5)
+                self.assertEqual((run.returncode, run.stdout, run.stderr), (0, b'', result))
 
     def test_only_bounded_tail_is_classified(self):
         fixed = 'CraftOS: OSRM-Build fehlgeschlagen.'
@@ -275,7 +386,7 @@ class LabShutdownTests(unittest.TestCase):
              patch('tests.integration.local_lab_smoke.subprocess.Popen', return_value=process), \
              patch('tests.integration.local_lab_smoke.tempfile.TemporaryFile'), \
              patch('tests.integration.local_lab_smoke.os.pread', return_value=b''), \
-             patch('tests.integration.local_lab_smoke.lab_tail', return_value=tail), \
+             patch('tests.integration.local_lab_smoke.lab_tail', return_value=(tail, True)), \
              patch('tests.integration.lab_build.BuildObservation.report') as build, \
              patch('tests.integration.routing_build.RoutingObservation.failure_report') as routing, \
              patch('tests.integration.local_lab_smoke.stop_lab'):

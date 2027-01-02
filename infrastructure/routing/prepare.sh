@@ -20,6 +20,15 @@ apt-get -o Dir::Etc::sourceparts=- install -y --no-install-recommends \
     g++ cmake ninja-build patch pkgconf xz-utils flatbuffers-compiler libflatbuffers-dev \
     libboost-date-time-dev libboost-iostreams-dev libboost-program-options-dev libboost-test-dev \
     libboost-thread-dev libarchive-dev libfmt-dev liblua5.4-dev libprotozero-dev sol2-dev libtbb-dev zlib1g-dev
+# Ordinals are diagnostic only. If the exact committed lock changes (including
+# order or length), keep the legacy phase and do not infer a source slot.
+routing_slots=(one two three four five six)
+routing_slot_index=0
+routing_slots_known=false
+if printf '%s  %s\n' b393e7b2664d7a87623ff5bbabdcb53edf928e3ac2df755d88146a6ff93b6a1d sources.lock |
+    sha256sum --status --strict -c - 2>/dev/null; then
+    routing_slots_known=true
+fi
 while read -r hash source path; do
     routing_phase=prepare.sources
     [[ "$hash" =~ ^[0-9a-f]{64}$ && "$path" =~ ^pool/[a-zA-Z0-9_+./~-]+$ && "$path" != *..* ]]
@@ -29,6 +38,10 @@ while read -r hash source path; do
         *) exit 1 ;;
     esac
     routing_phase=prepare.download
+    if "$routing_slots_known" && (( routing_slot_index < ${#routing_slots[@]} )); then
+        routing_phase="prepare.download.${routing_slots[routing_slot_index]}"
+    fi
+    routing_slot_index=$((routing_slot_index + 1))
     /usr/lib/apt/apt-helper download-file "$mirror/$path" "${path##*/}" "SHA256:$hash"
     routing_phase=prepare.verify
     printf '%s  %s\n' "$hash" "${path##*/}" | sha256sum --strict -c -

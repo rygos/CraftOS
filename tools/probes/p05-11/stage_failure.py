@@ -7,7 +7,7 @@ import stat
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from tests.integration.local_lab_smoke import routing_failure_cause
+from tests.integration.local_lab_smoke import routing_failure_cause, routing_failure_parts
 
 
 def reported_phase(log):
@@ -19,7 +19,7 @@ def reported_phase(log):
         return None
     match = re.search(rb'(?m)^CraftOS-Routing-Failure: ([a-z.]{1,32})\n', log)
     if match and match.start() >= len(log) - 65536:
-        return routing_failure_cause('CraftOS-Lab-RoutingCause: ' + match[1].decode('ascii'))
+        return routing_failure_cause('CraftOS-Lab-RoutingCause: ' + match[1].decode('ascii') + '\n')
     return None
 
 
@@ -35,8 +35,10 @@ def main(path):
             return
     finally:
         os.close(fd)
-    if phase := reported_phase(log):
-        print(f'CraftOS-Routing-Stage: reported_phase={phase}')
+    if cause := reported_phase(log):
+        phase, slot = routing_failure_parts(cause)
+        suffix = f' reported_slot={slot}' if slot else ''
+        print(f'CraftOS-Routing-Stage: reported_phase={phase}{suffix}')
 
 
 if __name__ == '__main__':
