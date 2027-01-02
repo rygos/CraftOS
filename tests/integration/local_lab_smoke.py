@@ -166,6 +166,43 @@ def inspect_project_times(call, access, tenant):
             raise RuntimeError('Unexpected project hours or source assignment')
     if expected or values:
         raise RuntimeError('Expected exactly three packages with two time sources each')
+    return project, orders
+
+
+def inspect_invoice_draft(call, access, tenant, project, orders, first):
+    # Resolve the same seeded order afresh in each disposable database.
+    order_id, = [key for key, number in orders.items() if number == 'AU-207']
+    company, customer = project['companyId'], project['customerId']
+    billing = f'/{tenant}/billing/companies/{company}'
+    path = f'{billing}/customers/{customer}/orders/{order_id}'
+    source = call(None, path, access=access)
+    page = call(None, billing, access=access)
+    order, recipient = source['order'], source['recipient']
+    rule, = page['rules']
+    if (source['fileId'] is not None or page['items'] != [] or page['next'] is not None or page['lastSequence'] != 0
+            or order['orderId'] != order_id or order['number'] != 'AU-207' or order['edition'] != 1
+            or order['net'] != '120.00' or not recipient['current'] or not recipient['route']
+            or recipient['route']['buyerReference'] != 'KAI-207'
+            or rule['taxBasisPoints'] != 1900 or not rule['approvalRequired'] or rule['autoDispatch']):
+        raise RuntimeError('Expected AU-207 ready for its first draft in a fresh lab')
+    if not first:
+        return
+
+    draft = {'customerId': customer, 'orderId': order_id, 'contractId': order['contractId'],
+             'recipientRevision': recipient['route']['revision'], 'ruleRevision': rule['revision'],
+             'serviceDate': order['agreedDate'], 'subject': order['title'], 'months': 0, 'propertyService': False}
+    saved = call(None, billing + '/files', access=access, method='POST',
+                 body={'requestId': str(uuid4()), 'draft': draft})
+    page = call(None, billing, access=access)
+    if (not saved['id'] or saved['status'] != 'draft' or saved['revision'] != 1
+            or saved['invoices'] != [] or saved['approval'] is not None
+            or page['lastSequence'] != 0 or page['next'] is not None or len(page['items']) != 1):
+        raise RuntimeError('Expected exactly one unissued draft in the first lab')
+    item = page['items'][0]
+    if (item['id'] != saved['id'] or item['status'] != 'draft' or item['orderNumber'] != 'AU-207'
+            or item['gross'] != '142.80' or item['lastNumber'] is not None
+            or call(None, path, access=access)['fileId'] != saved['id']):
+        raise RuntimeError('AU-207 did not retain the saved draft')
 
 
 def inspect_planning_review(call, access, tenant, company, person, first):
@@ -490,7 +527,8 @@ def inspect_lab(output, engine, first, browser):
         if result['customers'] != 1:
             raise RuntimeError('Missing sample customer')
         if row['name'] == 'Elbwerk · Einkauf und Lager':
-            inspect_project_times(call, access, row['id'])
+            project, orders = inspect_project_times(call, access, row['id'])
+            inspect_invoice_draft(call, access, row['id'], project, orders, first)
         elif row['name'] == 'Nordhafen · Einsatzplanung':
             if __package__:
                 from .local_routing_smoke import inspect_routing
