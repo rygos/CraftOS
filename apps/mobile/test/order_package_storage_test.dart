@@ -17,13 +17,15 @@ Uint8List bytes(String value) => Uint8List.fromList(utf8.encode(value));
 OfflineContentReference reference(Uint8List data) =>
     (size: data.length, digest: sha256.convert(data).toString());
 
-OfflineDownloadScope scope({String? branch, String? member}) => (
+OfflineDownloadScope scope({
+  String? branch, String? member, int appointment = 8, int assignment = 10,
+}) => (
   origin: 'https://synthetic.invalid',
   tenant: id(1), company: id(2), user: id(3),
   membership: member ?? id(4), device: id(5),
   branch: branch ?? id(6), employee: id(7), employeeRevision: 2,
-  appointment: id(8), allocationRevision: 3, team: id(9),
-  assignment: id(10), assignmentRevision: 7, customer: id(11),
+  appointment: id(appointment), allocationRevision: 3, team: id(9),
+  assignment: id(assignment), assignmentRevision: 7, customer: id(11),
   project: id(12), projectRevision: 5, task: id(13),
   package: id(14), order: id(15), site: id(16),
 );
@@ -65,6 +67,7 @@ final class Fixture {
     int generation = 20,
     int revision = 4,
     int checklistRevision = 3,
+    List<OfflineRequiredDocument>? documents,
     OfflineDownloadScope? assignment,
   }) => OfflineOrderManifest(
     scope: assignment ?? scope(),
@@ -76,7 +79,7 @@ final class Fixture {
     ),
     orderContent: reference(order),
     checklistContent: reference(checklist),
-    documents: [
+    documents: documents ?? [
       (
         document: id(30), versionId: id(31), version: 1,
         content: reference(document),
@@ -437,7 +440,6 @@ with sqlite3.connect(sys.argv[1] + "?mode=ro&immutable=1", uri=True) as db:
   test('exact replay consumes no quota; collision, quota and no fallback preserve old generation', () {
     final old = f.manifest();
     final next = f.manifest(generation: 25);
-    final third = f.manifest(generation: 26);
     final collision = f.manifest(checklistRevision: 9);
     f.transaction((db) => f.stage(db, old));
     f.transaction((db) => f.stage(db, old, supplied: f.contents(old).reversed.toList()));
@@ -452,14 +454,112 @@ with sqlite3.connect(sys.argv[1] + "?mode=ro&immutable=1", uri=True) as db:
       notReady(f.inspect(db, next), OfflinePackageState.incomplete);
     });
     f.transaction((db) => f.stage(db, next));
+    f.replaceSyntheticGrant();
+    final third = f.manifest(generation: 26, revision: 5);
+    final fourth = f.manifest(generation: 27, revision: 5);
+    f.transaction((db) => f.stage(db, third), commit: false);
     f.transaction((db) {
-      expect(() => f.stage(db, third), denied);
       expect(f.count(db), 2);
-    });
-    f.transaction((db) {
       ready(f.inspect(db, old), old);
       ready(f.inspect(db, next), next);
       notReady(f.inspect(db, third), OfflinePackageState.incomplete);
+      f.unchangedPending(db);
+    });
+    f.transaction((db) => f.stage(db, third));
+    final damaged = f.contents(third);
+    damaged.last = f.item(third, damaged.last.key, Uint8List(f.document.length));
+    expect(() => f.transaction((db) => f.stage(db, third, supplied: damaged)), denied);
+    f.transaction((db) {
+      f.stage(db, third, supplied: f.contents(third).reversed.toList());
+      expect(db.select('SELECT total_changes() AS n').single['n'], 0);
+      expect(() => f.stage(db, fourth), denied);
+      expect(f.count(db), 3);
+    });
+    f.transaction((db) {
+      for (final m in [old, next, third]) {
+        ready(f.inspect(db, m), m);
+      }
+      notReady(f.inspect(db, fourth), OfflinePackageState.incomplete);
+      f.unchangedPending(db);
+    });
+  });
+
+  test('three separate bookings retain exactly 48 MiB across reopen', () {
+    const mib = 1024 * 1024;
+    final block = Uint8List(4 * mib);
+    final full = reference(block);
+    final tail = Uint8List.sublistView(
+      block, f.order.length + f.checklist.length,
+    );
+    final documents = [
+      for (var i = 0; i < 4; i++)
+        (document: id(30 + i), versionId: id(40 + i), version: 1,
+         content: i == 3 ? reference(tail) : full),
+    ];
+    // One extra byte still fits the individual document, but not the package.
+    expect(() => f.manifest(documents: [
+      ...documents.take(3),
+      (document: id(33), versionId: id(43), version: 1,
+       content: reference(Uint8List.sublistView(block, 0, tail.length + 1))),
+    ]), denied);
+    final bookings = [
+      for (var day = 0; day < 3; day++)
+        f.manifest(
+          generation: 60 + day, documents: documents,
+          assignment: scope(appointment: 70 + day, assignment: 80 + day),
+        ),
+    ];
+    for (final m in bookings) {
+      f.transaction((db) => f.stage(db, m, supplied: [
+        f.item(m, 'order', f.order),
+        f.item(m, 'checklist', f.checklist),
+        for (var i = 0; i < documents.length; i++)
+          f.item(m, OfflineOrderManifest.documentKey(documents[i].document),
+              i == 3 ? tail : block),
+      ]));
+    }
+    final fourth = f.manifest(generation: 63);
+    expect(() => f.transaction((db) => f.stage(db, fourth)), denied);
+    f.transaction((db) {
+      expect(f.count(db), 3);
+      final sizes = db.select(
+        'SELECT sum(length(bytes)) AS n FROM offline_package_object GROUP BY generation',
+      );
+      expect(sizes.map((row) => row['n']), List.filled(3, 16 * mib));
+      for (final m in bookings) {
+        ready(f.inspect(db, m), m);
+      }
+      notReady(f.inspect(db, fourth), OfflinePackageState.incomplete);
+      f.unchangedPending(db);
+    });
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('incomplete stored objects count toward the byte limit before slot three', () {
+    final old = f.manifest();
+    final next = f.manifest(generation: 25);
+    f.transaction((db) => f.stage(db, old));
+    // An inconsistent, uncommitted generation in this disposable fixture
+    // makes the byte check independent of the three-manifest count check.
+    const block = 4 * 1024 * 1024;
+    final size = f.contents(old).fold<int>(0, (sum, item) => sum + item.bytes.length);
+    f.transaction((db) {
+      db.execute('''
+        INSERT INTO offline_package_manifest
+        SELECT ?,manifest_digest,identity_json,object_count,expected_bytes
+        FROM offline_package_manifest WHERE generation=?
+      ''', [id(90), old.generation]);
+      for (var i = 0; i < 12; i++) {
+        db.execute('INSERT INTO offline_package_object VALUES(?,?,?,zeroblob(?))',
+            [id(90), old.digest, 'partial-$i', i == 11 ? block - 2 * size + 1 : block]);
+      }
+    });
+    expect(() => f.transaction((db) => f.stage(db, next)), denied);
+    f.transaction((db) {
+      expect(f.count(db), 2);
+      expect(db.select('SELECT sum(length(bytes)) AS n FROM offline_package_object')
+          .single['n'], 48 * 1024 * 1024 - size + 1);
+      ready(f.inspect(db, old), old);
+      notReady(f.inspect(db, next), OfflinePackageState.incomplete);
       f.unchangedPending(db);
     });
   });

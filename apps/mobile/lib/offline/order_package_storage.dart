@@ -25,9 +25,9 @@ Never _storageInvalid() =>
     throw const FormatException('Offline package storage unavailable');
 
 const _identityLimit = 65536;
-// Conservative limits for this isolated storage kernel/test. Product retention
-// and storage quotas need their own review; never evict a prior generation.
-const _retainedGenerations = 2;
+// Per profile database, across all bookings and grant revisions. Count all
+// stored package bytes (3 × 16 MiB) and never evict a previous generation.
+const _retainedGenerations = 3;
 const _retainedBytes = _maxPackage * _retainedGenerations;
 const _maxGrantMicros = 720 * 60 * 60 * 1000000;
 // A connection that staged a generation is never readback evidence, even
