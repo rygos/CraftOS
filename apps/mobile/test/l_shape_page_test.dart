@@ -47,7 +47,7 @@ void main() {
     await fill(tester, ['4', '3', '2,5']);
     await tap(tester, find.text('Kontur schließen'));
     expect(find.text('30 m³'), findsOneWidget);
-    await tap(tester, button('L-förmigen Raum ausmessen'));
+    await tap(tester, button('L-Form'));
     expect(values(tester), ['', '', '', '', '']);
     expect(tester.widget<TextField>(field(0)).enabled, isFalse);
     noTotals();
@@ -67,22 +67,22 @@ void main() {
     await tap(tester, button('mm'));
     expect(values(tester), ['5000', '4000', '2000', '1000', '2500']);
     expect(find.text('45 m³'), findsOneWidget);
-    await tap(tester, button('Zum Rechteck'));
+    await tap(tester, button('Rechteck'));
     expect(values(tester), ['4', '3', '2,5']);
     expect(find.text('30 m³'), findsOneWidget);
-    await tap(tester, button('L-förmigen Raum ausmessen'));
+    await tap(tester, button('L-Form'));
     expect(values(tester), ['5000', '4000', '2000', '1000', '2500']);
     expect(find.text('45 m³'), findsOneWidget);
     await tap(tester, button('L-Form zurücksetzen'));
     noTotals();
     expect(values(tester), ['', '', '', '', '']);
-    await tap(tester, button('Zum Rechteck'));
+    await tap(tester, button('Rechteck'));
     expect(values(tester), ['4', '3', '2,5']);
     expect(find.text('30 m³'), findsOneWidget);
     await tap(tester, find.byTooltip('Zurück'));
     await tap(tester, button('Manuelles Aufmaß'));
     expect(values(tester), ['', '', '']);
-    await tap(tester, button('L-förmigen Raum ausmessen'));
+    await tap(tester, button('L-Form'));
     expect(values(tester), ['', '', '', '', '']);
   });
 
@@ -90,7 +90,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     try {
       await openMeasurement(tester);
-      await tap(tester, button('L-förmigen Raum ausmessen'));
+      await tap(tester, button('L-Form'));
       await tap(tester, button('m'));
       await fill(tester, ['5', '4', '2', '1', '2,5']);
       await tap(tester, find.text('Kontur schließen'));
@@ -151,7 +151,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await openMeasurement(tester);
-    await tap(tester, button('L-förmigen Raum ausmessen'));
+    await tap(tester, button('L-Form'));
     for (final unit in ['m', 'cm', 'mm']) {
       expect(
         tester.getSize(button(unit)).shortestSide,

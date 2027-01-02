@@ -284,7 +284,7 @@ void main() {
     await tab(3); // Theme, connection check, measurement
     await key(LogicalKeyboardKey.enter);
     expect(find.text('Aufmaß'), findsOneWidget);
-    await tab(3); // Back, theme, metres
+    await tab(5); // Back, theme, rectangle, L-shape, metres
     await key(LogicalKeyboardKey.space);
     await tab(3); // Centimetres, millimetres, length
     for (final value in ['4', '3', '2,5']) {

@@ -63,7 +63,7 @@ Die [Ansicht](../../apps/mobile/lib/measurement/measurement_page.dart) verwendet
 
 ## Ergänzung: L-förmiger Raum (#438)
 
-Im manuellen Aufmaß unter den Rechteck-Eingaben **L-förmigen Raum ausmessen** wählen. Das Rechteck bleibt als separater Entwurf erhalten. Beim Rückwechsel bleiben auch die L-Maße erhalten; **L-Form zurücksetzen** betrifft nur die L-Form. Beim Verlassen des Aufmaßes werden beide Entwürfe verworfen.
+Auf der Statusseite **Manuelles Aufmaß** öffnen. Oben vor den Eingaben stehen **Rechteck** und **L-Form**. Das Rechteck ist anfangs ausgewählt. **L-Form** öffnet den zweiten Entwurf, **Rechteck** führt zurück. Der markierte Kreis zeigt die aktive Form. Die Auswahl einer Form übernimmt keine Maße aus der anderen. Beide Entwürfe behalten ihre eigenen Eingaben, Einheiten und den Zustand der Kontur. **L-Form zurücksetzen** leert nur die L-Form. **Zurück** verlässt das Aufmaß und verwirft beide Entwürfe.
 
 Das fest rechtwinklige Schema stellt einen Ausschnitt oben rechts dar. Außenlänge verläuft waagerecht, Außenbreite senkrecht. Beide Außenmaße schließen den Ausschnitt mit ein. Die Ausschnittslänge und -breite müssen jeweils strikt positiv und kleiner als das gleichgerichtete Außenmaß sein. Es gibt keine automatische Erkennung, Drehung oder aus Bildpunkten abgeleitete Maßangabe.
 
@@ -79,4 +79,12 @@ Die sechs Kanten ab oben links im Uhrzeigersinn betragen 3 / 1 / 2 / 3 / 5 / 4 m
 
 Der Rechner nutzt wie das Rechteck ganzzahlige Millimeter und exakte `BigInt`-Produkte. Die Skizze ist ausschließlich schematisch und nicht kalibriert. Kein Auftrags-/Personenbezug, keine Speicherung, keine Belege, kein Gerätezugriff oder externe Datei.
 
-Für den Quellstand der Ergänzung vorgesehen: gepinnter Flutter-Analyzer, die bestehenden Rechteck-Domain-/Widgettests sowie `test/l_shape_sketch_test.dart` und `test/l_shape_page_test.dart`. Erfolgsnachweise sind separat mit exaktem Runner und Commit zu dokumentieren; native Android-/iOS-/physische Geräteabnahme bleiben eigene Prüftore.
+### Formwahl prüfen ([#483](https://github.com/rygos/CraftOS/issues/483), [#267](https://github.com/rygos/CraftOS/issues/267))
+
+- Bei nicht erreichbarem Server das Aufmaß öffnen. Bisher lagen die Wechselknöpfe hinter den jeweiligen Feldern beim Zurücksetzen. Jetzt müssen bei 320 × 480 logischen Pixeln und 200 % Schrift beide Ziele direkt nach dem Öffnen ohne Scrollen erreichbar sein. Den Einstieg auf der Statusseite separat prüfen.
+- Per Tab zu **L-Form** wechseln. Erst Eingabe oder Leertaste wählt die Form. Der Fokus bleibt auf der Taste. Ein weiterer Druck auf dieselbe Taste behält den Entwurf bei. Mit Tab folgt die Einheit. Im Rechteck sind es vom Seitenanfang bis zur ersten Einheit nun fünf statt drei Tabstopps.
+- Eine ungültige Länge eingeben, zur anderen Form und zurück wechseln. Eingabe und Fehlermeldung müssen erhalten bleiben. Die Verbindungsprüfung darf durch den Wechsel nicht erneut starten.
+
+Der [Navigationstest](../../apps/mobile/test/measurement_navigation_test.dart) prüft den Weg ab `MainApp` mit synthetischen Verbindungszuständen. In `apps/mobile` zusätzlich `flutter --suppress-analytics test --no-pub test/measurement_navigation_test.dart test/l_shape_page_test.dart test/measurement_page_test.dart test/l_shape_sketch_test.dart` ausführen. Die Semantikprüfung im Widgettest deckt keine native Screenreader-Abnahme ab.
+
+Im synthetischen Flutter-Vergleich mit dem Ausgangsstand `7e654341` bei 320 × 480 logischen Pixeln brauchte der Weg vom frisch geöffneten Rechteck zur L-Form und wieder zurück bei 100 % Schrift zwei und drei Wischgesten, bei 200 % sechs und acht. Mit der Formwahl am Anfang waren es jeweils null. Gemessen wurde bis zur antippbaren Tastenmitte mit Wischgesten von 240 logischen Pixeln in 700 ms. Der eine Tipp je Wechsel blieb gleich. Der Weg von der Statusseite zum Aufmaß ist darin nicht enthalten und blieb unverändert. Bei 390 × 844 und 100 % war der Hinweg schon vorher direkt möglich. Das sind Werte aus dem Widgettest, keine Mindestzahlen oder Messungen am Gerät.
