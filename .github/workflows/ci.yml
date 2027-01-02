@@ -164,9 +164,8 @@ jobs:
       - name: Scan dev services and the built OCI archive
         run: |
           export PATH="$RUNNER_TEMP/ci-bin:$PATH"
-          bash tools/ci_scan.sh dev-images "$RUNNER_TEMP/backend-reports"
-          bash tools/ci_scan.sh routing-images "$RUNNER_TEMP/backend-reports" podman "$RUNNER_TEMP/craftos-routing.json"
-          bash tools/ci_scan.sh backend "$RUNNER_TEMP/backend-reports" "$RUNNER_TEMP/backend-bundle/craftos-backend-linux-amd64-$GITHUB_SHA.oci.tar"
+          python3 -B tools/ci_trivy.py backend "$RUNNER_TEMP/backend-reports" podman "$RUNNER_TEMP/craftos-routing.json" \
+            "$RUNNER_TEMP/backend-bundle/craftos-backend-linux-amd64-$GITHUB_SHA.oci.tar"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: ${{ !cancelled() }}
         with:
@@ -205,7 +204,7 @@ jobs:
         working-directory: apps/web
       - run: python3 tests/integration/web_dev_proxy.py
       - run: bash tools/ci_install.sh trivy "$RUNNER_TEMP/ci-bin"
-      - run: PATH="$RUNNER_TEMP/ci-bin:$PATH" bash tools/ci_scan.sh web "$RUNNER_TEMP/web-reports"
+      - run: PATH="$RUNNER_TEMP/ci-bin:$PATH" python3 -B tools/ci_trivy.py web "$RUNNER_TEMP/web-reports"
       - run: npm audit --registry=https://registry.npmjs.org --audit-level=moderate
         working-directory: apps/web
       - run: bash tools/ci_bundle.sh web "$RUNNER_TEMP/web-bundle"
@@ -250,7 +249,7 @@ jobs:
       - run: flutter --suppress-analytics build linux --release --no-pub
         working-directory: apps/mobile
       - run: bash tools/ci_install.sh trivy "$RUNNER_TEMP/ci-bin"
-      - run: PATH="$RUNNER_TEMP/ci-bin:$PATH" bash tools/ci_scan.sh flutter "$RUNNER_TEMP/flutter-reports"
+      - run: PATH="$RUNNER_TEMP/ci-bin:$PATH" python3 -B tools/ci_trivy.py flutter "$RUNNER_TEMP/flutter-reports"
       - run: bash tools/ci_bundle.sh flutter-linux-amd64 "$RUNNER_TEMP/flutter-bundle"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: ${{ !cancelled() }}

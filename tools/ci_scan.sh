@@ -3,20 +3,46 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
 
+cache=
+pinned=()
+if [[ $1 == --regular ]]; then
+  cache=${2:?missing private cache}
+  identity=${3:?missing database identity}
+  db_hash=${4:?missing database digest}
+  metadata_hash=${5:?missing metadata digest}
+  shift 5
+  # ci_trivy.py already downloaded and verified this job's DB. Pin it across all scans.
+  pinned=(--skip-db-update)
+fi
+
+check_cache() {
+  if [[ -n $cache ]]; then
+    python3 -B tools/ci_trivy.py --check-cache "$cache" "$identity" "$db_hash" "$metadata_hash"
+  fi
+}
+
 kind=${1:?missing scan kind}
 reports=${2:?missing reports directory}
 mkdir -p -- "$reports"
 reports=$(realpath -- "$reports")
-scan=(trivy --config '' --cache-dir "$reports/../trivy-cache" --timeout 5m)
+scan=(trivy --config '' --cache-dir "${cache:-$reports/../trivy-cache}" --timeout 5m)
 options=(--disable-telemetry --skip-version-check --ignorefile '' --no-progress)
 
 report() {
   local name=$1
   shift
-  "${scan[@]}" "$@" "${options[@]}" --scanners vuln,license --license-full \
+  check_cache
+  if [[ -n $cache ]]; then
+    [[ ! -e "$reports/$name.scan.json" && ! -e "$reports/$name.cdx.json" ]]
+  fi
+  "${scan[@]}" "$@" "${options[@]}" "${pinned[@]}" --scanners vuln,license --license-full \
     --format json --output "$reports/$name.scan.json"
+  check_cache
   "${scan[@]}" convert --format cyclonedx --output "$reports/$name.cdx.json" "$reports/$name.scan.json"
   "${scan[@]}" version --format json > "$reports/trivy-version.json"
+  if [[ -n $cache && $name != routing-* ]]; then
+    cp -- "$reports/trivy-version.json" "$cache/$name.version.json"
+  fi
 }
 
 secrets() {
@@ -60,7 +86,12 @@ case "$kind" in
       rm -rf -- "$temp/image"
     done
     ;;
-  routing-images)
+  routing-images|collect-routing)
+    if [[ $kind == collect-routing ]]; then
+      [[ -n $cache ]]
+    else
+      [[ -z $cache ]]
+    fi
     engine=${3:?missing routing engine}
     record=${4:?missing tested routing image record}
     base=$(awk '$1 == "FROM" && $4 == "runtime" {print $2}' infrastructure/routing/Containerfile)
@@ -72,8 +103,13 @@ case "$kind" in
     umask 077
     public="$reports/routing"
     [[ ! -e "$public" && ! -L "$public" ]]
-    temp=$(mktemp -d "$reports/../routing-private.XXXXXXXX")
-    trap 'rm -rf -- "$temp"' EXIT
+    if [[ -n $cache ]]; then
+      temp="$cache/routing"
+      mkdir "$temp"
+    else
+      temp=$(mktemp -d "$reports/../routing-private.XXXXXXXX")
+      trap 'rm -rf -- "$temp"' EXIT
+    fi
     reports="$temp/reports"
     mkdir "$reports"
     date -u +%Y-%m-%dT%H:%M:%SZ > "$reports/routing-started.utc"
@@ -126,10 +162,19 @@ case "$kind" in
     unexpected=$(find "$reports" ! -type d ! -type f -print -quit)
     [[ -z "$unexpected" ]]
     secrets fs "$reports"
+    # Only the parent with live publication evidence may qualify the regular job.
+    if [[ -n $cache ]]; then
+      exit 0
+    fi
     python3 -B tools/probes/p05-11/qualify.py "$temp" "$engine"
     secrets fs "$temp/public"
     mkdir "$public"
     mv -- "$temp/public/routing-proof.json" "$temp/public/routing-build.cdx.json" "$public/"
+    ;;
+  verify-public)
+    [[ -n $cache ]]
+    secrets fs "$cache/routing/public"
+    check_cache
     ;;
   web)
     report web-inputs fs apps/web --include-dev-deps --skip-dirs dist
