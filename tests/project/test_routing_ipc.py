@@ -1,4 +1,7 @@
 import json
+import os
+import subprocess
+import sys
 from decimal import Decimal
 from pathlib import Path
 import socket
@@ -8,11 +11,20 @@ import time
 import unittest
 
 from tools.routing_activation import Activation, Lookup, Matrix, RegionInfo, RegionStatus
-from tools.routing_ipc import MAX_FRAME, decode, dispatch, serve_connected
+from tools.routing_ipc import MAX_FRAME, RegionalPeer, decode, dispatch, serve_connected
 from tools.routing_region import RegionError
 
 VECTORS = json.loads((Path(__file__).with_name("routing_ipc_vectors.json")).read_text(encoding="utf-8"))
 HANDLE = Activation("region-test", "a" * 64, "b" * 32)
+
+
+PEER = RegionalPeer(os.geteuid(), os.getegid())
+
+
+def connected_pair():
+    client, server = socket.socketpair()
+    server.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+    return client, server
 
 
 class SyntheticRuntime:
@@ -57,14 +69,85 @@ def drain(sock):
     return bytes(result)
 
 
+class PeerTests(unittest.TestCase):
+    @staticmethod
+    def rejected(client, server, peer):
+        class NeverRead:
+            def status(self):
+                raise AssertionError("unauthenticated request reached the runtime")
+        serve_connected(server, NeverRead(), threading.Event(), peer)
+        if server.fileno() != -1:
+            raise AssertionError("receiver retained")
+        client.settimeout(1)
+        try:
+            if client.recv(1):
+                raise AssertionError("unauthenticated reply")
+        except ConnectionResetError:
+            pass
+
+    def test_wrong_missing_or_unsafe_operator_pin_never_reaches_status(self):
+        for peer in (None, RegionalPeer(PEER.uid + 1, PEER.gid), RegionalPeer(PEER.uid, PEER.gid + 1),
+                     RegionalPeer(0, PEER.gid), RegionalPeer(PEER.uid, 65534),
+                     RegionalPeer(True, PEER.gid), RegionalPeer(PEER.uid, -1)):
+            client, server = connected_pair()
+            with self.subTest(peer=peer), client, server:
+                client.sendall(frame(raw(VECTORS[0]["request"])))
+                client.shutdown(socket.SHUT_WR)
+                self.rejected(client, server, peer)
+
+    def test_wire_cannot_supply_identity_or_replace_an_address_with_an_assignment(self):
+        lookup = VECTORS[1]["request"]
+        for extra in ({"uid": PEER.uid, "gid": PEER.gid}, {"assignmentId": "synthetic"},
+                      {"tenant": "synthetic", "company": "foreign", "branch": "other"}):
+            client, server = connected_pair()
+            with self.subTest(extra=extra), client, server:
+                client.sendall(frame(raw({**lookup, **extra})))
+                client.shutdown(socket.SHUT_WR)
+                self.rejected(client, server, PEER)
+
+    def test_no_implicit_trust_for_unarmed_or_already_queued_bytes(self):
+        for late in (False, True):
+            client, server = socket.socketpair()
+            with self.subTest(late=late), client, server:
+                client.sendall(frame(raw(VECTORS[1]["request"])))
+                client.shutdown(socket.SHUT_WR)
+                if late:
+                    server.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+                self.rejected(client, server, PEER)
+
+    def test_inherited_sender_after_header_is_not_the_connected_process(self):
+        client, server = connected_pair()
+        with client, server:
+            request = raw(VECTORS[1]["request"])
+            client.sendall(struct.pack("!I", len(request)))
+            # Same uid/gid as the parent. Only the per-fragment PID differs.
+            subprocess.run([sys.executable, "-B", "-c",
+                            "import os,sys; data=sys.stdin.buffer.read(); "
+                            "assert os.write(int(sys.argv[1]), data)==len(data)", str(client.fileno())],
+                           input=request, pass_fds=(client.fileno(),), check=True, timeout=3)
+            client.shutdown(socket.SHUT_WR)
+            self.rejected(client, server, PEER)
+
+    def test_unexpected_descriptors_fail_closed_without_leak(self):
+        client, server = connected_pair()
+        with client, server, open(os.devnull, "rb") as unused:
+            body = frame(raw(VECTORS[0]["request"]))
+            rights = struct.pack("=i", unused.fileno()) * 8
+            self.assertEqual(len(body), client.sendmsg([body], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, rights)]))
+            client.shutdown(socket.SHUT_WR)
+            count = len(os.listdir("/proc/self/fd"))
+            self.rejected(client, server, PEER)
+            self.assertEqual(count - 1, len(os.listdir("/proc/self/fd")))
+
+
 class RoutingIpcTests(unittest.TestCase):
     def exchange(self, data, runtime=None, cancel=None):
         runtime = runtime or SyntheticRuntime()
         cancel = cancel or threading.Event()
-        client, server = socket.socketpair()
+        client, server = connected_pair()
         with client:
             client.settimeout(6)
-            worker = threading.Thread(target=serve_connected, args=(server, runtime, cancel))
+            worker = threading.Thread(target=serve_connected, args=(server, runtime, cancel, PEER))
             worker.start()
             try:
                 # A hostile request may be closed before its final byte is sent.
@@ -157,8 +240,8 @@ class RoutingIpcTests(unittest.TestCase):
                 return super().lookup(handle, address)
 
         runtime = Held()
-        client, server = socket.socketpair()
-        worker = threading.Thread(target=serve_connected, args=(server, runtime, cancelled))
+        client, server = connected_pair()
+        worker = threading.Thread(target=serve_connected, args=(server, runtime, cancelled, PEER))
         worker.start()
         with client:
             client.settimeout(5)
@@ -177,9 +260,9 @@ class RoutingIpcTests(unittest.TestCase):
         self.assertEqual(1, len(runtime.calls))
 
     def test_slow_drip_cannot_renew_deadline(self):
-        client, server = socket.socketpair()
+        client, server = connected_pair()
         runtime = SyntheticRuntime()
-        worker = threading.Thread(target=serve_connected, args=(server, runtime, threading.Event()))
+        worker = threading.Thread(target=serve_connected, args=(server, runtime, threading.Event(), PEER))
         start = time.monotonic()
         worker.start()
         with client:
@@ -199,11 +282,11 @@ class RoutingIpcTests(unittest.TestCase):
         self.assertEqual([], runtime.calls)
 
     def test_missing_eof_has_absolute_deadline_and_cancel_closes(self):
-        client, server = socket.socketpair()
+        client, server = connected_pair()
         runtime = SyntheticRuntime()
         cancelled = threading.Event()
         start = time.monotonic()
-        worker = threading.Thread(target=serve_connected, args=(server, runtime, cancelled))
+        worker = threading.Thread(target=serve_connected, args=(server, runtime, cancelled, PEER))
         worker.start()
         with client:
             client.settimeout(4)
@@ -215,9 +298,9 @@ class RoutingIpcTests(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 4)
         self.assertEqual([], runtime.calls)
 
-        client, server = socket.socketpair()
+        client, server = connected_pair()
         cancelled = threading.Event()
-        worker = threading.Thread(target=serve_connected, args=(server, runtime, cancelled))
+        worker = threading.Thread(target=serve_connected, args=(server, runtime, cancelled, PEER))
         worker.start()
         with client:
             client.settimeout(1)

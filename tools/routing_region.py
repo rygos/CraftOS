@@ -7,6 +7,7 @@ or a claim that arbitrary graph bytes are valid OSRM data.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -245,14 +246,98 @@ def load_region(directory, profile, manifest_sha):
                   source["name"], source["license"])
 
 
+@contextmanager
+def _operator_directory(path):
+    """Pin an absolute Linux directory without following any path symlink."""
+    require(path.is_absolute() and path.anchor == "/" and ".." not in path.parts, "invalid selection directory")
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    directory = os.open("/", flags)
+    try:
+        for part in path.parts[1:]:
+            parent = os.fstat(directory)
+            # A sticky shared parent such as /tmp protects each child entry
+            # only when both parent and child have trusted owners.
+            require(parent.st_uid in (0, os.geteuid()) and
+                    (not parent.st_mode & 0o022 or parent.st_mode & stat.S_ISVTX),
+                    "unprotected selection path")
+            child = os.open(part, flags, dir_fd=directory)
+            os.close(directory)
+            directory = child
+        info = os.fstat(directory)
+        require(info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) in (0o500, 0o700),
+                "private selection directory required")
+        yield directory
+    finally:
+        os.close(directory)
+
+
+def _identity(info):
+    return info.st_dev, info.st_ino, info.st_ctime_ns
+
+
+def _selection(directory):
+    # No user-supplied filenames. The policy must come from the operator,
+    # separately from the graph build. Never learn a pin from the package.
+    name = "selection.json"
+    before = os.stat(name, dir_fd=directory, follow_symlinks=False)
+    require(stat.S_ISREG(before.st_mode) and before.st_uid == os.geteuid()
+            and stat.S_IMODE(before.st_mode) == 0o400 and before.st_nlink == 1,
+            "private read-only selection required")
+    raw, _ = load_bytes(directory, name, 1024, keep=True)
+    require(_identity(before) == _identity(os.stat(name, dir_fd=directory, follow_symlinks=False)),
+            "selection changed")
+    return _identity(os.fstat(directory)), _identity(before), raw
+
+
+@contextmanager
+def selected_package(root: Path):
+    """One explicit operator switch. Keep the directory pinned through admission."""
+    try:
+        with _operator_directory(root) as directory:
+            snapshot = _selection(directory)
+            policy = parse(snapshot[2])
+            require(isinstance(policy, dict) and type(policy.get("schema")) is int and policy["schema"] == 1
+                    and type(policy.get("enabled")) is bool, "invalid selection")
+            if policy["enabled"]:
+                fields(policy, ("schema", "enabled", "profile", "manifest_sha256"))
+                profile, pin = policy["profile"], policy["manifest_sha256"]
+                require(isinstance(profile, str) and PROFILE.fullmatch(profile) and sha(pin),
+                        "invalid operator pin")
+                # open_region and _copy_package open the final component with O_NOFOLLOW.
+                yield Path("/proc/self/fd") / str(directory) / "package", profile, pin
+            else:
+                fields(policy, ("schema", "enabled"))
+                yield None
+            # Re-open the operator path as well, detecting replacement of a parent.
+            with _operator_directory(root) as current:
+                require(_selection(current) == snapshot, "selection changed during admission")
+    except OSError as error:
+        raise RegionError("selection unavailable") from error
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("package", type=Path)
-    parser.add_argument("--profile", required=True)
-    parser.add_argument("--manifest-sha256", required=True)
+    parser.add_argument("package", type=Path, nargs="?")
+    parser.add_argument("--profile")
+    parser.add_argument("--manifest-sha256")
+    parser.add_argument("--selection", type=Path, action="append",
+                        help="Check a private operator directory without starting OSRM")
     args = parser.parse_args()
     try:
-        region = open_region(args.package, args.profile, args.manifest_sha256)
+        if args.selection is not None:
+            if any(value is not None for value in (args.package, args.profile, args.manifest_sha256)):
+                parser.error("--selection cannot be combined with package, profile or digest overrides")
+            if len(args.selection) != 1:
+                parser.error("exactly one selection directory required")
+            with selected_package(args.selection[0]) as selected:
+                region = open_region(*selected) if selected else None
+            if region is None:
+                print("Regional routing disabled by selection. No activation.")
+                return
+        else:
+            if args.package is None or args.profile is None or args.manifest_sha256 is None:
+                parser.error("package, --profile and --manifest-sha256 required")
+            region = open_region(args.package, args.profile, args.manifest_sha256)
     except RegionError as error:
         parser.exit(1, f"Region rejected: {error}\n")
     print(f"Verified package {region.profile} {region.revision} ({region.address_count} address rows); not activated.")
