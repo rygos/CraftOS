@@ -108,10 +108,13 @@ Die MIT- und BSD-3-Clause-Hinweise der Header gelten weiter.
    und Debsecan. Beide Veröffentlichungen stammen von Debian. Bei fehlenden,
    veralteten, zusätzlichen, umbenannten oder geänderten RapidJSON-Einträgen ist
    eine neue Prüfung nötig, auch bei einem neu als behoben gemeldeten Eintrag.
-4. [receipt.py](receipt.py) verlangt bei allen fünf Scans eine höchstens 24
-   Stunden alte, vor höchstens sechs Stunden geladene Trivy-Datenbank.
-   `UpdatedAt` darf nicht nach `DownloadedAt` liegen, `NextUpdate` muss noch
-   ausstehen. [qualify.py](qualify.py) gleicht die Scans mit den Stücklisten,
+4. Die [reguläre CI](../../../docs/operations/CI.md#datenstand-der-regulären-trivy-scans)
+   bindet alle fünf Scans an denselben vor höchstens sechs Stunden geladenen
+   Herausgeberstand. Nur mit diesem aktuellen Nachweis führt ein überschrittener
+   Veröffentlichungstermin oder ein Alter über 24 Stunden zur Warnung.
+   Ohne diesen Nachweis verlangt [receipt.py](receipt.py) weiterhin höchstens
+   24 Stunden seit `UpdatedAt` und einen noch ausstehenden Termin `NextUpdate`.
+   [qualify.py](qualify.py) gleicht die Scans mit den Stücklisten,
    dem realen Prozess, den ELF-Abhängigkeiten und den Buildbelegen ab. Ausschließlich
    die konkret erwartete Zurückweisung der Debian-Originalquelle ist mit diesem
    Profil vereinbar. Diese Zurückweisung bleibt im Bericht als `blocked` sichtbar.

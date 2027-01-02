@@ -27,14 +27,18 @@ def instant(value):
     return datetime.fromisoformat(value)
 
 
-def clock(report, scanner, start, now):
+def clock(report, scanner, start, now, database=None):
     db = scanner['VulnerabilityDB']
     require(scanner['Version'] == report['Trivy']['Version'] == '0.77.0' and db['Version'] == 2,
             'unreviewed scanner version')
     updated, downloaded, due = map(instant, (db['UpdatedAt'], db['DownloadedAt'], db['NextUpdate']))
     created = instant(report['CreatedAt'])
-    require(updated <= downloaded <= created <= now < due and start <= created
-            and now - updated <= timedelta(days=1) and now - downloaded <= timedelta(hours=6),
+    if database is not None:
+        database.validate(report, scanner, start.isoformat().replace('+00:00', 'Z'),
+                          now.isoformat().replace('+00:00', 'Z'))
+    require(updated <= downloaded <= created <= now and start <= created
+            and now - downloaded <= timedelta(hours=6)
+            and (database is not None or (now < due and now - updated <= timedelta(days=1))),
             'stale or inconsistent Trivy timestamps')
 
 
@@ -91,7 +95,7 @@ def provenance(reports, live):
     return reference
 
 
-def measurement(reports, engine, now):
+def measurement(reports, engine, now, database=None):
     require(engine in ('docker', 'podman'), 'unknown engine')
     start = instant(regular(reports / 'routing-started.utc').decode().strip())
     live = decode(regular(reports / 'routing-tested.json'))
@@ -102,7 +106,7 @@ def measurement(reports, engine, now):
         raw = regular(path.with_suffix('.scan.json'))
         report = decode(raw)
         version = decode(regular(path.with_suffix('.version.json')))
-        clock(report, version, start, now)
+        clock(report, version, start, now, database)
         require(not blocking_findings(report, ['ubuntu']), 'unmet image scan gate')
         scans[name] = {'sha256': sha(raw), 'database': version['VulnerabilityDB'],
                        'created': report['CreatedAt'], 'sbomSha256': sha(regular(path.with_suffix('.cdx.json')))}
