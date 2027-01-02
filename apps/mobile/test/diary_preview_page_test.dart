@@ -133,6 +133,44 @@ void main() {
     }
   });
 
+  testWidgets('weather UTC never joins pasted lines into an observation', (t) async {
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final d = fixture.definition();
+    await show(t, d, fixture.basis(d));
+    await noObstructions(t);
+    await tap(t, startWeather);
+    await enter(t, description, 'Leichter Regen');
+    const valid = '2026-12-24T07:30:00.0000000Z';
+    for (final proposed in [
+      '2026-12-24T07:\n30:00.0000000Z',
+      '2026-12-24T07:\r30:00.0000000Z',
+      '2026-12-24T07:\r\n30:00.0000000Z',
+      '$valid\n',
+      '$valid\n$valid',
+    ]) {
+      await enter(t, time, proposed);
+      expect(find.text(manual), findsNothing, reason: 'UTC field: ${textOf(t, time)}');
+      expect(status('Wetter: unbekannt'), findsOneWidget);
+      expect(status('Zu lange Eingabe verworfen'), findsOneWidget);
+      expect(textOf(t, time), isEmpty);
+    }
+
+    // Even an in-limit line break must reach the strict UTC parser unchanged.
+    const malformed = '2026-12-24T07:\n0:00.0000000Z';
+    await enter(t, time, malformed);
+    expect(textOf(t, time), malformed);
+    expect(status('Wetter: unbekannt'), findsOneWidget);
+    await enter(t, time, valid);
+    expect(textOf(t, time), valid);
+    expect(find.text(manual), findsOneWidget);
+    await enter(t, time, '2026-12-24T07:\n30:00.0000000Z');
+    expect(find.text(manual), findsNothing);
+    expect(status('Wetter: unbekannt'), findsOneWidget);
+    expect(status('Lokal prüfbereit'), findsOneWidget);
+    expect(textOf(t, summary), 'Synthetische Heizungsstörung');
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('missing or replaced basis never exposes or moves manual weather', (t) async {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final d = fixture.definition();

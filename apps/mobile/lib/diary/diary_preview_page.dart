@@ -301,7 +301,8 @@ class _DiaryPreviewPageState extends State<DiaryPreviewPage>
               semanticId: 'craftos.diary.weather.${field.name}',
               label: field == DiaryWeatherField.observedUtc ? 'Zeitpunkt (UTC)' : 'Wetter vor Ort',
               limit: field == DiaryWeatherField.observedUtc ? diaryUtc7Limit : diaryWeatherLimit,
-              singleLine: field == DiaryWeatherField.observedUtc,
+              // Keep multiline input even for UTC. Flutter's single-line
+              // formatter would strip LF before length and UTC validation.
               rejected: field == DiaryWeatherField.observedUtc
                   ? input.rejectedTime
                   : input.rejectedDescription,
