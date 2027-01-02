@@ -27,6 +27,7 @@ class _DiaryPreviewPageState extends State<DiaryPreviewPage>
   bool _disposed = false;
   int _epoch = 0;
   int _choiceEpoch = 0;
+  int _weatherEpoch = 0;
   // Weak identity markers: an old fixture must not re-open this mounted view.
   final Expando<bool> _retired = Expando<bool>('retired diary basis');
 
@@ -146,7 +147,7 @@ class _DiaryPreviewPageState extends State<DiaryPreviewPage>
                   const Text(
                     'Nur synthetische, lokale Vorschau. Nichts wird gespeichert, übertragen, unterschrieben oder fachlich bestätigt. Beim Verlassen verfallen die Eingaben.',
                   ),
-                  const Text('Wetter: unbekannt (keine belegte Quelle).'),
+                  if (!allowed) const Text('Wetter: unbekannt.'),
                   if (allowed) ...[
                     const SizedBox(height: CraftDesign.space4),
                     Text('Tag: ${definition.window.day} (Berlin, vorgegebene Grenzen)'),
@@ -175,6 +176,8 @@ class _DiaryPreviewPageState extends State<DiaryPreviewPage>
                         ),
                       ),
                     ),
+                    const SizedBox(height: CraftDesign.space4),
+                    _weather(epoch, _weatherEpoch, definition.assignment.scope.siteId, draft),
                     const SizedBox(height: CraftDesign.space4),
                     const Text('Behinderungen (Pflichtentscheidung)'),
                     Wrap(
@@ -268,6 +271,62 @@ class _DiaryPreviewPageState extends State<DiaryPreviewPage>
           ),
         ),
       ),
+    );
+  }
+
+  Widget _weather(int epoch, int generation, String siteId, DiaryPreviewDraft? draft) {
+    final input = draft?.weatherInput;
+    final editing = input?.siteId != null;
+    final manual = draft?.weather == DiaryWeather.manualUnconfirmed;
+    void change(DiaryPreviewDraft Function(DiaryPreviewDraft) update) {
+      if (generation == _weatherEpoch) _change(epoch, update);
+    }
+
+    return Column(
+      key: ValueKey('weather-$epoch-$generation'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(header: true, child: const Text('Wetter (optional)')),
+        Text('Baustelle: $siteId'),
+        const SizedBox(height: CraftDesign.space2),
+        if (input != null && input.siteId != null) ...[
+          const Text('Quelle: manuelle Beobachtung (unbestätigt).'),
+          const Text(
+            'Datum und Uhrzeit wie beim UTC-Beginn eingeben, mit sieben Nachkommastellen und Z am Ende. '
+            'Die Beschreibung darf bis zu 512 UTF-8-Bytes enthalten.',
+          ),
+          for (final field in DiaryWeatherField.values)
+            _input(
+              key: ValueKey('diary-weather-${field.name}'),
+              semanticId: 'craftos.diary.weather.${field.name}',
+              label: field == DiaryWeatherField.observedUtc ? 'Zeitpunkt (UTC)' : 'Wetter vor Ort',
+              limit: field == DiaryWeatherField.observedUtc ? diaryUtc7Limit : diaryWeatherLimit,
+              // Keep multiline input even for UTC. Flutter's single-line
+              // formatter would strip LF before length and UTC validation.
+              rejected: field == DiaryWeatherField.observedUtc
+                  ? input.rejectedTime
+                  : input.rejectedDescription,
+              onEdit: (value) => change((d) => d.editWeather(field, value)),
+              onReject: () => change((d) => d.rejectWeather(field)),
+            ),
+        ],
+        Semantics(
+          liveRegion: true,
+          child: Text(manual
+              ? 'Wetter: manuell beobachtet, unbestätigt.'
+              : editing
+                  ? 'Wetter: unbekannt. Zeitpunkt und Beschreibung prüfen. Unvollständige oder ungültige Angaben bleiben unberücksichtigt.'
+                  : 'Wetter: unbekannt.'),
+        ),
+        const SizedBox(height: CraftDesign.space2),
+        OutlinedButton(
+          onPressed: () => change((d) {
+            _weatherEpoch++;
+            return editing ? d.clearWeather() : d.beginWeather(siteId);
+          }),
+          child: Text(editing ? 'Beobachtung entfernen' : 'Wetter für diese Baustelle erfassen'),
+        ),
+      ],
     );
   }
 

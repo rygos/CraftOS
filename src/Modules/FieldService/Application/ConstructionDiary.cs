@@ -48,15 +48,27 @@ internal readonly record struct DiaryHead(Guid Id, long Revision, string? Digest
 internal readonly record struct DiaryObstruction(Guid Id, DateTime StartUtc, DateTime EndUtc,
     string Cause, string Impact);
 
+// A manual statement tied to this exact edit, never a verified measurement.
+internal sealed record ManualDiaryWeather(DiaryHead Expected, DiaryDayScope Scope,
+    DateTime ObservedUtc, string Description)
+{
+    internal bool Matches(DiaryDraft draft) =>
+        Expected == draft.Expected && Scope.Valid && Scope == draft.Scope &&
+        ObservedUtc.Kind == DateTimeKind.Utc && Scope.StartUtc <= ObservedUtc && ObservedUtc < Scope.EndUtc &&
+        ReportDigest.Text(Description, 512) &&
+        // Dart trim also treats BOM as whitespace. Keep the original text for the digest.
+        Description.Any(c => c != '\uFEFF' && !char.IsWhiteSpace(c));
+}
+
 internal sealed record DiaryDraft(DiaryHead Expected, DiaryDayScope Scope, string Summary,
-    ImmutableArray<DiaryObstruction> Obstructions);
+    ImmutableArray<DiaryObstruction> Obstructions, ManualDiaryWeather? Observation = null);
 
 // Independently resolved facts for this exact attempt, never a draft echo.
 // The future adapter is responsible for current authority and persistence;
 // this model deliberately defines no new authorization or lookup path.
 internal sealed record DiaryPreparationBasis(DiaryHead Head, DiaryDayScope Scope);
 
-internal enum DiaryWeather { Unknown }
+internal enum DiaryWeather { Unknown = 0, ManualUnconfirmed = 1 }
 internal enum DiaryStatus { Blocked, Conflict, Invalid, Incomplete, Provisional }
 internal sealed record DiaryPreparation(DiaryStatus Status, ConstructionDiary? Candidate = null);
 
@@ -69,7 +81,8 @@ internal sealed class DiaryDayVersion
     internal DiaryDayScope Scope { get; }
     internal string Summary { get; }
     internal ImmutableArray<DiaryObstruction> Obstructions { get; }
-    internal DiaryWeather Weather => DiaryWeather.Unknown;
+    internal ManualDiaryWeather? Observation { get; }
+    internal DiaryWeather Weather => Observation is null ? DiaryWeather.Unknown : DiaryWeather.ManualUnconfirmed;
 
     internal DiaryDayVersion(DiaryDraft draft)
     {
@@ -77,6 +90,7 @@ internal sealed class DiaryDayVersion
         PreviousDigest = previous;
         Scope = draft.Scope;
         Summary = draft.Summary;
+        Observation = draft.Observation is { } manual && manual.Matches(draft) ? manual : null;
         Obstructions = [.. draft.Obstructions.OrderBy(o => o.StartUtc)
             .ThenBy(o => o.EndUtc).ThenBy(o => o.Id)];
         var revision = checked(draft.Expected.Revision + 1);
@@ -92,7 +106,14 @@ internal sealed class DiaryDayVersion
             writer.Write(Scope.StartUtc.Ticks);
             writer.Write(Scope.EndUtc.Ticks);
             writer.Write(Summary);
+            // Preserve every v1 byte for Unknown. Scope (including SiteId)
+            // and the predecessor are already part of this revision.
             writer.Write((int)Weather);
+            if (Observation is { } weather)
+            {
+                writer.Write(weather.ObservedUtc.Ticks);
+                writer.Write(weather.Description);
+            }
             writer.Write(Obstructions.Length);
             foreach (var obstruction in Obstructions)
             {

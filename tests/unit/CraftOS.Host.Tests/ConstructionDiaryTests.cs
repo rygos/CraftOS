@@ -286,6 +286,85 @@ public sealed class ConstructionDiaryTests
     }
 
     [Fact]
+    public void ManualWeatherIsUnconfirmedAndBoundToAnImmutableRevision()
+    {
+        var diary = new ConstructionDiary(DiaryId);
+        var draft = Draft();
+        var manual = new ManualDiaryWeather(draft.Expected, draft.Scope, draft.Scope.StartUtc, "Leichter Regen");
+        var input = draft with { Observation = manual };
+        var candidate = Prepared(diary.Prepare(input, Basis(input)));
+        var first = Assert.Single(candidate.History);
+        Assert.Equal(DiaryWeather.ManualUnconfirmed, first.Weather);
+        Assert.Equal(manual, first.Observation);
+        Assert.Equal(Context.SiteId, first.Observation!.Scope.Assignment.Context.SiteId);
+        Assert.Empty(diary.History);
+        foreach (var other in new ManualDiaryWeather?[]
+        {
+            null, manual with { ObservedUtc = manual.ObservedUtc.AddTicks(1) },
+            manual with { Description = "Schnee" }
+        })
+        {
+            var changed = Prepared(diary.Prepare(input with { Observation = other }, Basis(input)));
+            Assert.NotEqual(first.Head.Digest, changed.Head.Digest);
+        }
+
+        var correction = input with { Expected = first.Head };
+        var stale = Prepared(candidate.Prepare(correction, Basis(correction)));
+        Assert.Equal(DiaryWeather.Unknown, stale.Latest!.Weather);
+        Assert.Null(stale.Latest.Observation);
+        var revised = manual with { Expected = first.Head, Description = "Nieselregen" };
+        var second = Prepared(candidate.Prepare(correction with { Observation = revised }, Basis(correction)));
+        Assert.Equal(revised, second.Latest!.Observation);
+        Assert.Equal(first.Head.Digest, second.Latest.PreviousDigest);
+        Assert.Same(first, second.History[0]);
+        Assert.Equal("Leichter Regen", first.Observation.Description);
+        Refused(DiaryStatus.Blocked, diary, input, null);
+        Refused(DiaryStatus.Blocked, diary, input, Basis(input) with { Scope = Scope(date: Day.AddDays(1)) });
+    }
+
+    [Fact]
+    public void UnusableManualWeatherLeavesTheReportProvisionalAndUnknown()
+    {
+        var diary = new ConstructionDiary(DiaryId);
+        var draft = Draft();
+        var original = Prepared(diary.Prepare(draft, Basis(draft))).Head;
+        // Original v1 encoding of the synthetic Draft() without weather.
+        Assert.Equal("8e56dab23f8094c57dc1e22c8c995c52053adc78d14c12d8c12724fa0da3f83e", original.Digest);
+        var day = draft.Scope;
+        var manual = new ManualDiaryWeather(draft.Expected, day, day.StartUtc, "Wind");
+        foreach (var unusable in new[]
+        {
+            manual with { Scope = Scope(Assignment with { Context = Context with { SiteId = Context.BranchId } }) },
+            manual with { Scope = Scope(Assignment with { AssignmentRevision = 20 }) },
+            manual with { Scope = Scope(date: Day.AddDays(1)) },
+            manual with { Scope = day with { StartUtc = DateTime.SpecifyKind(day.StartUtc, DateTimeKind.Local) } },
+            manual with { ObservedUtc = day.StartUtc.AddTicks(-1) },
+            manual with { ObservedUtc = day.EndUtc },
+            manual with { ObservedUtc = DateTime.SpecifyKind(day.StartUtc, DateTimeKind.Unspecified) },
+            manual with { ObservedUtc = DateTime.SpecifyKind(day.StartUtc, DateTimeKind.Local) },
+            manual with { Description = "" },
+            manual with { Description = " " },
+            manual with { Description = "\uFEFF" },
+            manual with { Description = " \uFEFF " },
+            manual with { Description = "\u00A0\uFEFF\t\uFEFF\u3000" },
+            manual with { Description = null! },
+            manual with { Description = "Wind\0" },
+            manual with { Description = "\uD800" },
+            manual with { Description = new string('ä', 257) }
+        })
+        {
+            var result = Prepared(diary.Prepare(draft with { Observation = unusable }, Basis(draft)));
+            Assert.Equal(original, result.Head);
+            Assert.Equal(DiaryWeather.Unknown, result.Latest!.Weather);
+            Assert.Null(result.Latest.Observation);
+        }
+        var padded = manual with { Description = " \uFEFFWind\uFEFF " };
+        Assert.Equal(padded, Prepared(diary.Prepare(draft with { Observation = padded }, Basis(draft))).Latest!.Observation);
+        var last = manual with { ObservedUtc = day.EndUtc.AddTicks(-1), Description = new string('ä', 256) };
+        Assert.Equal(last, Prepared(diary.Prepare(draft with { Observation = last }, Basis(draft))).Latest!.Observation);
+    }
+
+    [Fact]
     public void InvalidHeadAndMissingIdentityCannotBecomeRevision()
     {
         Assert.Throws<ArgumentException>(() => new ConstructionDiary(Guid.Empty));

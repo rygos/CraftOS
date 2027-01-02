@@ -193,7 +193,54 @@ final class DiaryDayWindow {
       until.compareTo(end) <= 0;
 }
 
-enum DiaryWeather { unknown }
+enum DiaryWeather { unknown, manualUnconfirmed }
+
+const diaryWeatherLimit = 512;
+
+enum DiaryWeatherField { observedUtc, description }
+
+/// Transient inputs only. The source is always manual and unconfirmed.
+final class DiaryWeatherInput {
+  const DiaryWeatherInput._({
+    this.siteId,
+    this.observedUtc = '',
+    this.description = '',
+    this.rejectedTime = false,
+    this.rejectedDescription = false,
+  });
+
+  final String? siteId;
+  final String observedUtc;
+  final String description;
+  final bool rejectedTime;
+  final bool rejectedDescription;
+
+  DiaryWeatherInput _edit(DiaryWeatherField field, String? value) {
+    if (siteId == null) return this;
+    final time = field == DiaryWeatherField.observedUtc;
+    final rejected = value == null ||
+        value.length > (time ? diaryUtc7Limit : diaryWeatherLimit);
+    return DiaryWeatherInput._(
+      siteId: siteId,
+      observedUtc: time && !rejected ? value : observedUtc,
+      description: !time && !rejected ? value : description,
+      rejectedTime: time ? rejected : rejectedTime,
+      rejectedDescription: time ? rejectedDescription : rejected,
+    );
+  }
+
+  bool _matches(DiaryPreviewDefinition definition) {
+    final instant = DiaryUtcInstant.tryParse(observedUtc);
+    return siteId == definition.assignment.scope.siteId &&
+        !rejectedTime &&
+        !rejectedDescription &&
+        instant != null &&
+        definition.window.start.compareTo(instant) <= 0 &&
+        instant.compareTo(definition.window.end) < 0 &&
+        validReportText(description, diaryWeatherLimit);
+  }
+}
+
 enum DiaryPreviewStatus { blocked, invalid, incomplete, provisional }
 enum DiaryObstructionChoice { unspecified, none, observations }
 enum DiaryObservationInput { start, end, cause, impact }
@@ -280,6 +327,7 @@ final class DiaryPreviewDraft {
     this.basis,
     this.summary,
     this.rejectedSummary,
+    this.weatherInput,
     this.choice,
     List<DiaryObservationDraft> rows,
     this._nextKey,
@@ -297,6 +345,7 @@ final class DiaryPreviewDraft {
       basis,
       '',
       false,
+      const DiaryWeatherInput._(),
       DiaryObstructionChoice.unspecified,
       [],
       0,
@@ -306,6 +355,26 @@ final class DiaryPreviewDraft {
   final DiaryPreviewBasis basis;
   final String summary;
   final bool rejectedSummary;
+  final DiaryWeatherInput weatherInput;
+
+  DiaryWeather get weather => weatherInput._matches(definition)
+      ? DiaryWeather.manualUnconfirmed
+      : definition.weather;
+
+  DiaryPreviewDraft beginWeather(String siteId) =>
+      weatherInput.siteId == null && siteId == definition.assignment.scope.siteId
+          ? _copy(weatherInput: DiaryWeatherInput._(siteId: siteId))
+          : this;
+
+  DiaryPreviewDraft editWeather(DiaryWeatherField field, String value) =>
+      _copy(weatherInput: weatherInput._edit(field, value));
+
+  DiaryPreviewDraft rejectWeather(DiaryWeatherField field) =>
+      _copy(weatherInput: weatherInput._edit(field, null));
+
+  DiaryPreviewDraft clearWeather() =>
+      _copy(weatherInput: const DiaryWeatherInput._());
+
   final DiaryObstructionChoice choice;
   final List<DiaryObservationDraft> rows;
   final int _nextKey;
@@ -313,6 +382,7 @@ final class DiaryPreviewDraft {
   DiaryPreviewDraft _copy({
     String? summary,
     bool? rejectedSummary,
+    DiaryWeatherInput? weatherInput,
     DiaryObstructionChoice? choice,
     List<DiaryObservationDraft>? rows,
     int? nextKey,
@@ -321,6 +391,7 @@ final class DiaryPreviewDraft {
     basis,
     summary ?? this.summary,
     rejectedSummary ?? this.rejectedSummary,
+    weatherInput ?? this.weatherInput,
     choice ?? this.choice,
     rows ?? this.rows,
     nextKey ?? _nextKey,
