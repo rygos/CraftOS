@@ -143,6 +143,32 @@ void _assessmentTests() {
     });
   }
 
+  for (final (count, length, expected) in [
+    (100, 200, readable),
+    (101, 200, OfflinePackageMetadataState.uninterpretable),
+    (100, 201, OfflinePackageMetadataState.uninterpretable),
+  ]) {
+    test('reopened V1 with $count fields and $length UTF-16 units', () {
+      final title = 'Ä' * length;
+      final bytes = _change(_checklist, (c) {
+        c[6] = List.generate(count, (i) => [id(100 + i), title, 1, true]);
+      });
+      final next = _manifest(_order, bytes, generation: 40);
+      if (expected == readable) {
+        // Same bytes as MobileV1BoundaryPreservesEveryFieldAndRequiredDocument.
+        expect(next.checklistContent.digest,
+            '7c778bbe57fd617a173c3e775353dd03f2c0fab886d70527c3a752470fb5517d');
+        expect(_read(checklist: bytes, pinned: next).checklist.fields, [
+          for (var i = 0; i < count; i++)
+            (id: id(100 + i), title: title, kind: ChecklistFieldKind.step, required: true),
+        ]);
+      }
+      f.transaction((db) => f.stage(db, next, supplied: _objects(f, next, bytes)));
+      f.transaction((db) => storage.ready(f.inspect(db, next), next));
+      check(next, expected);
+    });
+  }
+
   test('one sample pair on reopen, no fallback or semantic byte downgrade', () {
     final calls = <String>[];
     check(m, readable,

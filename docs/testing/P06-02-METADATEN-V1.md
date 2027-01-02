@@ -7,12 +7,16 @@ vor dem Dekodieren. Der V1-Auftrag wiederholt nur einen Teil des Kontexts.
 Weitere Angaben wie die Geräteidentität stammen ausschließlich aus dem
 Manifest. Daraus entsteht kein Berechtigungsnachweis.
 
-Der [Server](../../src/Modules/FieldService/Application/OfflineOrderPacket.cs)
-kann bis zu 1024 Felder mit Titeln bis 512 UTF-16-Codeeinheiten liefern.
-Die mobile Definition unterstützt höchstens 100 Felder und 200 Einheiten.
-Darüber verweigert der Decoder das gesamte Ergebnis ohne Kürzung. Die
-Pflichtunterlagen müssen in derselben Reihenfolge und Fassung referenziert
-sein. Ihre Nutzdaten werden hier weder gelesen noch als geprüft bestätigt.
+Die interne [Paketvorbereitung](../../src/Modules/FieldService/Application/OfflineOrderPacket.cs)
+prüft die Grenzen der mobilen V1-Definition vor der Serialisierung.
+Bei mehr als 100 Feldern oder mehr als 200 UTF-16-Codeeinheiten pro
+Feldtitel liefert `Compose` kein Paket (`null`). Das gilt auch für ungültige
+UTF-16-Folgen, Steuerzeichen und Titel, die nach mobilem `trim()` leer sind.
+Die ursprüngliche Checkliste und ihre Unterlagen bleiben unverändert.
+Der Decoder prüft eingehende Pakete weiterhin selbst und lehnt unlesbare
+Metadaten vollständig ab. Die Pflichtunterlagen müssen in derselben
+Reihenfolge und Fassung referenziert sein. Der Decoder liest ihre Nutzdaten
+nicht und bestätigt keine Prüfung dieser Daten.
 
 Die unregistrierte [Speicherprüfung](../../apps/mobile/lib/offline/order_package_storage.dart)
 `assessStoredOfflineOrderMetadata` benötigt eine neue geschützte Transaktion

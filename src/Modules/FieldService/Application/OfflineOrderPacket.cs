@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
@@ -42,6 +43,8 @@ internal static class OfflineOrderPacket
     internal const int MaxDocument = 4 * 1024 * 1024;
     internal const int MaxPackage = 16 * 1024 * 1024;
     internal const int MaxDocuments = 32;
+    private const int MaxMobileV1Fields = 100;
+    private const int MaxMobileV1TitleCodeUnits = 200;
     private static readonly JsonSerializerOptions Encoding = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private static bool Revision(long value) => value is > 0 and <= MaxExactRevision;
@@ -60,6 +63,22 @@ internal static class OfflineOrderPacket
     private static bool Text(string? value, int limit) =>
         value is { Length: > 0 } && value.Length <= limit && !string.IsNullOrWhiteSpace(value)
         && !value.Any(char.IsControl);
+
+    // Match decodeOfflineOrderMetadata and ChecklistDefinition before JSON
+    // serialization can replace unpaired surrogates. Dart trim includes BOM.
+    private static bool MobileV1Title(string title)
+    {
+        if (title.Length > MaxMobileV1TitleCodeUnits) return false;
+        var hasText = false;
+        for (var i = 0; i < title.Length;)
+        {
+            if (!Rune.TryGetRuneAt(title, i, out var rune) || Rune.IsControl(rune)) return false;
+            if (rune.Value != 0xFEFF && !Rune.IsWhiteSpace(rune)) hasText = true;
+            i += rune.Utf16SequenceLength;
+        }
+        return hasText;
+    }
+
     private static bool Utc(DateTime value) => value.Kind == DateTimeKind.Utc;
     private static byte[] Json(object?[] value) => JsonSerializer.SerializeToUtf8Bytes(value, Encoding);
     private static string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
@@ -79,8 +98,8 @@ internal static class OfflineOrderPacket
             || evidence.GrantExpiresUtc - serverNowUtc > TimeSpan.FromHours(720)
             || checklist is null || checklist.Version.Context != scope.Context
             || !Revision(checklist.Version.Revision) || !Revision(checklist.Version.TemplateRevision)
-            || checklist.Sheets.Length > MaxDocuments || checklist.Fields.Length > 1024
-            || checklist.Fields.Any(f => !Text(f.Title, 512))
+            || checklist.Sheets.Length > MaxDocuments || checklist.Fields.Length > MaxMobileV1Fields
+            || checklist.Fields.Any(f => !MobileV1Title(f.Title))
             || checklist.Sheets.Any(s => !Revision(s.Version))
             || released is not { Assigned: true } || released.For != checklist.Version
             || released.Sheets.IsDefault || released.Sheets.Length != checklist.Sheets.Length)

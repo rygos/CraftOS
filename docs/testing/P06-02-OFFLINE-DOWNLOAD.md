@@ -107,7 +107,7 @@ Die folgenden Prüffälle beschreiben den Entwurf für [#267](https://github.com
   Generation wird abgewiesen. Ob drei Tagespakete auf dem Gerät tatsächlich
   gleichzeitig verfügbar sind, bleibt gesondert nachzuweisen.
 - **Unterbrechung und Ende.** Die früheste Grenze aus Gerätefreigabe,
-  Terminende und Paketfrist gilt [exklusiv](../../src/Modules/FieldService/Application/OfflineOrderPacket.cs#L89).
+  Terminende und Paketfrist gilt [exklusiv](../../src/Modules/FieldService/Application/OfflineOrderPacket.cs#L108).
   Endet die Paketfrist um 14:00, ist das Paket schon ab 14:00 gesperrt.
   Liegen beide anderen Grenzen später, sperrt das Terminende um 16:00
   genau dieses Tagespaket. Eine Pause startet keine Frist neu. Eine Lücke zwischen Terminen
