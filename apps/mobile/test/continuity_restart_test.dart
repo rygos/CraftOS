@@ -11,6 +11,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'first_binding_fixture.dart';
+
 class _DirectHttp extends HttpOverrides {}
 
 String _id(int value) => '00000000-0000-0000-0000-00000000000$value';
@@ -56,7 +58,11 @@ void main() {
       if (call.method != 'access') throw PlatformException(code:'unexpected');
       accesses++;
       if (denyKey) throw PlatformException(code:'device-confirmation-denied');
-      return {'directory':directory.path,'key':key,'publicKey':Uint8List(91),'signature':Uint8List(8)};
+      final args = call.arguments as Map;
+      return {
+        if (args.containsKey('firstOrigin')) 'firstBinding': firstBinding(args),
+        'directory':directory.path,'key':key,'publicKey':Uint8List(91),'signature':Uint8List(8),
+      };
     });
 
     try {

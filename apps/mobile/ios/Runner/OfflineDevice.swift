@@ -8,6 +8,34 @@ final class OfflineDevice {
   // on all supported iOS versions. Its different marker forces online reauth.
   private static let process = UUID().uuidString
   private var busy = false
+  private final class First {
+    let record: Data
+    let vault: OfflineVault
+    init(_ request: OfflineRequest, _ record: Data) {
+      self.record = record
+      vault = OfflineVault(request)
+    }
+  }
+  private var pending: First?
+  private var confirmed: First?
+  private var pause: NSObjectProtocol?
+
+  init() {
+    pause = NotificationCenter.default.addObserver(
+      forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+    ) { [weak self] _ in self?.clearConfirmed() }
+  }
+
+  private func clearConfirmed() {
+    confirmed?.vault.discardFirst()
+    confirmed = nil
+  }
+
+  deinit {
+    if let pause { NotificationCenter.default.removeObserver(pause) }
+    pending?.vault.discardFirst()
+    clearConfirmed()
+  }
   private static let continuityQueue = DispatchQueue(label: "de.craftos.offline.continuity")
 
   static func uptime(ticks: UInt64, numerator: UInt32, denominator: UInt32) throws -> Int64 {
@@ -122,13 +150,70 @@ final class OfflineDevice {
           result(proof.mapValues { FlutterStandardTypedData(bytes: $0) })
         }
       }
+    case "discardFirst":
+      guard let parameters = call.arguments as? [String: Any],
+            let request = try? OfflineRequest(parameters),
+            let record = request.firstRecord else { return result(unavailable) }
+      if pending?.record == record {
+        pending?.vault.discardFirst()
+        pending = nil
+      }
+      if confirmed?.record == record { clearConfirmed() }
+      result(nil)
+    case "confirmFirst":
+      guard !busy, ready, UIApplication.shared.applicationState == .active,
+            let parameters = call.arguments as? [String: Any],
+            let request = try? OfflineRequest(parameters),
+            let record = request.firstRecord else { return result(unavailable) }
+      clearConfirmed()
+      let first = First(request, record)
+      pending = first
+      busy = true
+      do {
+        try first.vault.confirmFirst { ok in
+          DispatchQueue.main.async {
+            self.busy = false
+            let current = self.pending === first
+            self.pending = nil
+            guard current, ok, self.ready else {
+              first.vault.discardFirst()
+              return result(unavailable)
+            }
+            self.confirmed = first
+            result(true)
+          }
+        }
+      } catch {
+        busy = false
+        pending = nil
+        first.vault.discardFirst()
+        result(unavailable)
+      }
     case "access":
       guard !busy, ready, (try? Self.sample()) != nil,
             let parameters = call.arguments as? [String: Any],
             let request = try? OfflineRequest(parameters) else { return result(unavailable) }
+      let first: First?
+      if let record = request.firstRecord {
+        guard let match = confirmed, match.record == record,
+              UIApplication.shared.applicationState == .active else {
+          clearConfirmed()
+          return result(unavailable)
+        }
+        first = match
+        confirmed = nil
+      } else {
+        clearConfirmed()
+        first = nil
+      }
       busy = true
       DispatchQueue.global(qos: .userInitiated).async {
-        let material = try? OfflineVault(request).open()
+        let material: (URL, [String: Data])?
+        if let first {
+          material = try? first.vault.openConfirmedFirst()
+        } else {
+          material = try? OfflineVault(request).open()
+        }
         DispatchQueue.main.async {
           self.busy = false
           guard let (dir, bytes) = material, self.ready else { return result(unavailable) }

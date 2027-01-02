@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import '../orders/assigned_orders.dart';
 import '../offline/own_attendance.dart';
@@ -231,8 +232,33 @@ final class PersonalOnlineSession {
   AssignedOrderSession? _orders;
   int _generation = 0;
   final _offlineQueues = <DeviceProfile,DeviceQueue>{};
+  _FirstAttempt? _firstAttempt;
+  _FirstPreparation? _preparation;
   Future<bool>? _knownLossTask;
 
+  bool get awaitingFirstCheck => _preparation?.selected == _generation &&
+      _preparation?.confirmed == true && _freshForFirst;
+
+  bool get _freshForFirst =>
+      isValid && _elapsed.elapsed < const Duration(minutes: 30);
+
+  void cancelFirstPreparation() {
+    final current = _preparation;
+    _preparation = null;
+    if (current != null) unawaited(current.discard());
+  }
+
+  // The OS prompt can interrupt the page once. Always tear down the entire
+  // selection. Only the immutable input of an unfinished prompt may remain.
+  void leaveForeground() {
+    final current = _preparation;
+    if (current != null && !current.confirmed && !current.interrupted) {
+      current.interrupted = true;
+      _resetSelection();
+    } else {
+      clearSelection();
+    }
+  }
   static Future<PersonalOnlineSession> signIn(
     Uri origin, {
     required String handle,
@@ -305,6 +331,11 @@ final class PersonalOnlineSession {
   }
 
   void clearSelection() {
+    cancelFirstPreparation();
+    _resetSelection();
+  }
+
+  void _resetSelection() {
     _generation++;
     _cancelRequests();
     _orders?.invalidate();
@@ -410,7 +441,8 @@ final class PersonalOnlineSession {
 
   Future<TenantChoicePage> tenants({String? after}) async {
     _requireActive();
-    clearSelection();
+    if (_preparation?.selected != null) cancelFirstPreparation();
+    _resetSelection();
     final generation = _generation;
     final page = await _get(
       Uri(
@@ -448,6 +480,11 @@ final class PersonalOnlineSession {
     _requireActive();
     final tenant = _uuid(tenantId);
     if (!_choices.contains(tenant)) _invalid();
+    final preparing = _preparation;
+    if (preparing != null && (preparing.scope.tenant != tenant ||
+        !preparing.confirmed || preparing.selected != null)) {
+      cancelFirstPreparation();
+    }
     _generation++;
     _cancelRequests();
     _orders?.invalidate();
@@ -618,6 +655,10 @@ final class PersonalOnlineSession {
     final authority = PersonalOfflineGrantAuthority._(this, queue, _orders!, _generation);
     final first = await authority._read(null, cancellation);
     authority._check(cancellation);
+    if (authority._attempt != null &&
+        (first.devices.isNotEmpty || first.next != null)) {
+      throw const OfflineUnavailable();
+    }
     authority._first = first;
     // Register the exact queue only after the actual server identity matches.
     _offlineQueues[scope] = queue;
@@ -680,6 +721,10 @@ final class PersonalOnlineSession {
       membership: _uuid(identity['membershipId']),
       session: _uuid(identity['sessionId']),
     );
+    if (_preparation != null && _preparation?.scope != scope) {
+      cancelFirstPreparation();
+      _invalid();
+    }
     if (scope.tenant != selected.tenantId ||
         scope.company != selected.companyId ||
         scope.session != sessionId ||
@@ -727,9 +772,13 @@ final class PersonalOnlineSession {
         cancellation.isCancelled) {
       _unavailable();
     }
+    if (heads.isNotEmpty || next != null || previous != null) {
+      cancelFirstPreparation();
+    }
     _directoryScope = scope;
     return _directoryPage = OwnDeviceProfilePage._(
       this, selected, generation, cancellation, scope, heads, next, observedAt,
+      previous == null,
     );
   }
 
@@ -739,6 +788,15 @@ final class PersonalOnlineSession {
     final tenant = _tenant;
     if (tenant == null || !_companies.contains(company)) _invalid();
     _generation++;
+    final preparing = _preparation;
+    if (preparing != null) {
+      if (!preparing.confirmed || !_freshForFirst || preparing.selected != null ||
+          preparing.scope.tenant != tenant || preparing.scope.company != company) {
+        cancelFirstPreparation();
+      } else {
+        preparing.selected = _generation;
+      }
+    }
     _cancelRequests();
     _orders?.invalidate();
     final transport = _ScopedOrders(this, tenant, company, _generation);
@@ -837,6 +895,44 @@ typedef _OwnDirectoryScope = ({
   String session,
 });
 
+enum FirstRegistration { notSent, unconfirmed, confirmed }
+
+String _randomId() {
+  final random = Random.secure();
+  final bytes = List.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  final hex = bytes.map((n) => n.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+      '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
+// No old page, selected orders, native keys, tokens or transport authority.
+final class _FirstPreparation {
+  _FirstPreparation(this.scope, this.queue, this.challenge);
+  final _OwnDirectoryScope scope;
+  final DeviceQueue queue;
+  final DeviceChallenge challenge;
+  bool interrupted = false;
+  bool confirmed = false;
+  int? selected;
+
+  Future<void> discard() async {
+    await OfflineDevice().confirmFirst(
+      queue.scope, challenge, queue.origin, discard: true,
+    );
+  }
+}
+
+// A transient, single-use interaction. It cannot reopen or renew a profile.
+final class _FirstAttempt {
+  _FirstAttempt(this.page, this.queue, this.challenge);
+  final OwnDeviceProfilePage page;
+  final DeviceQueue queue;
+  final DeviceChallenge challenge;
+  bool dispatched = false;
+}
+
 /// A one-page, generation-bound online observation. Account and membership
 /// are pinned from the server, not returned to the view. Display rows are
 /// not authority to unlock or issue a grant.
@@ -844,6 +940,7 @@ final class OwnDeviceProfilePage {
   OwnDeviceProfilePage._(
     this._owner, this._selection, this._generation, this._cancellation,
     this._scope, List<PersonalDeviceHead> heads, this._next, this._observedAt,
+    this._firstPage,
   ) : _heads = List.unmodifiable(heads);
 
   final PersonalOnlineSession _owner;
@@ -854,6 +951,69 @@ final class OwnDeviceProfilePage {
   final List<PersonalDeviceHead> _heads;
   final String? _next;
   final DateTime _observedAt;
+  final bool _firstPage;
+  bool _consumed = false;
+
+  // Never use a selected server row, including an expired or revoked one.
+  bool get _empty => isCurrent && !_consumed && _firstPage && _owner._freshForFirst &&
+      _heads.isEmpty && _next == null && _owner._firstAttempt == null;
+
+  bool get canRegisterFirst => _empty && _owner._preparation == null;
+  bool get canFinishFirst => _empty &&
+      _owner._preparation?.selected == _generation &&
+      _owner._preparation?.scope == _scope &&
+      _owner._preparation?.confirmed == true;
+
+  Future<bool> prepareFirstRegistration() async {
+    if (!canRegisterFirst) return false;
+    _consumed = true;
+    try {
+      final queue = DeviceQueue((
+        profile: (
+          tenant: _scope.tenant,
+          company: _scope.company,
+          user: _scope.account,
+          device: _randomId(),
+        ),
+        membership: _scope.membership,
+      ), _owner.origin);
+      final challenge = (session: _scope.session, request: _randomId(), revision: 0);
+      final input = _FirstPreparation(_scope, queue, challenge);
+      _owner._preparation = input;
+      final ok = await OfflineDevice().confirmFirst(queue.scope, challenge, queue.origin);
+      if (!identical(_owner._preparation, input)) return false;
+      if (!ok || !_owner._freshForFirst || (!input.interrupted && !isCurrent)) {
+        _owner.cancelFirstPreparation();
+        return false;
+      }
+      input.confirmed = true;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<FirstRegistration> confirmFirstRegistration() async {
+    if (!canFinishFirst) return FirstRegistration.notSent;
+    _consumed = true;
+    final input = _owner._preparation!;
+    _owner._preparation = null;
+    final attempt = _FirstAttempt(this, input.queue, input.challenge);
+    _owner._firstAttempt = attempt;
+    try {
+      await input.queue.authorize(_owner, input.challenge, create: true);
+    } catch (_) {
+      return attempt.dispatched
+          ? FirstRegistration.unconfirmed
+          : FirstRegistration.notSent;
+    } finally {
+      await input.discard();
+      if (identical(_owner._firstAttempt, attempt)) _owner._firstAttempt = null;
+    }
+    return isCurrent && attempt.dispatched
+        ? FirstRegistration.confirmed
+        : FirstRegistration.unconfirmed;
+  }
 
   bool get isCurrent => _owner.isValid &&
       identical(_owner._directoryPage, this) &&
@@ -877,7 +1037,12 @@ final class OwnDeviceProfilePage {
 /// No caller-constructible access capability or generic request method.
 /// The first page comes from the same real directory read that binds scope.
 final class PersonalOfflineGrantAuthority {
-  PersonalOfflineGrantAuthority._(this._owner, this._queue, this._selection, this._generation);
+  PersonalOfflineGrantAuthority._(this._owner, this._queue, this._selection, this._generation) {
+    final attempt = _owner._firstAttempt;
+    if (attempt != null && identical(attempt.queue, _queue)) _attempt = attempt;
+  }
+  _FirstAttempt? _attempt;
+  bool get isFirstRegistration => _attempt != null;
   final PersonalOnlineSession _owner;
   final DeviceQueue _queue;
   final AssignedOrderSession _selection;
@@ -890,6 +1055,12 @@ final class PersonalOfflineGrantAuthority {
       '/api/v1/tenants/${scope.profile.tenant}/identity/companies/${scope.profile.company}/offline-access';
 
   void _check(OrderRequest cancellation) {
+    final attempt = _attempt;
+    if (attempt != null &&
+        (!_owner._freshForFirst || !identical(_owner._firstAttempt, attempt) ||
+            !attempt.page.isCurrent)) {
+      throw const OfflineOnlineFailure(authoritative: false);
+    }
     if (!_owner.isValid ||
         _owner._generation != _generation ||
         !identical(_owner._orders, _selection) ||
@@ -1019,6 +1190,16 @@ final class PersonalOfflineGrantAuthority {
     }
     _first = null;
     final cancellation = OrderRequest();
+    final attempt = _attempt;
+    if (attempt != null) {
+      _check(cancellation);
+      if (attempt.dispatched || attempt.challenge != challenge) {
+        throw const OfflineUnavailable();
+      }
+      unawaited(attempt.page._cancellation.cancelled.then((_) => cancellation.cancel()));
+      // Once handed to transport, absence of a receipt is always uncertain.
+      attempt.dispatched = true;
+    }
     final raw = await _request(
       Uri(path:'$_prefix/${scope.profile.device}/authorizations'),
       cancellation,

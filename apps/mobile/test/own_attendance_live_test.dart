@@ -9,6 +9,8 @@ import 'package:craftos_mobile/offline/profile_store.dart';
 import 'package:craftos_mobile/orders/assigned_orders.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'first_binding_fixture.dart';
+
 class _Direct extends HttpOverrides {}
 
 String _uuid() {
@@ -389,6 +391,7 @@ void main() {
       expect(call.method,'access');
       final challenge=args['challenge'];
       final result=<String,Object>{'directory':directory.path,'key':key};
+      if (args.containsKey('firstOrigin')) result['firstBinding'] = firstBinding(args);
       if(challenge is List) {
         final proof=ascii.encode('CraftOS offline v1\n${scope.profile.tenant}/${scope.profile.company}/${scope.profile.user}/${scope.membership}/${scope.profile.device}\n${challenge[0]}/${challenge[1]}/${challenge[2]}');
         final proc=await Process.start('openssl',['dgst','-sha256','-sign',keyPath]);

@@ -246,6 +246,98 @@ jobs:
         working-directory: apps/mobile
       - run: flutter --suppress-analytics test --no-pub
         working-directory: apps/mobile
+      - name: Check first registration across Flutter process restarts
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          umask 077
+          root=$(mktemp -d -- "${RUNNER_TEMP:?}/craftos-first.XXXXXXXXXX")
+          trap 'rm -rf -- "${root:?}"' EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          check_first_registration_report() {
+            python3 -I - "$1" <<'PY'
+          import json, pathlib, sys
+
+          def check(ok):
+              if not ok:
+                  sys.exit("Expected one successful, unskipped first registration cold start")
+
+          def unique(pairs):
+              check(len(dict(pairs)) == len(pairs))
+              return dict(pairs)
+
+          def number(n):
+              check(type(n) is int and n >= 0)
+              return n
+
+          # test_core 0.6.20 JSON 0.1.1 emits one hidden load test before the real test.
+          path = pathlib.Path("test/first_registration_test.dart")
+          paths = {str(path), str(path.absolute()), path.absolute().as_uri()}
+          target = "first registration cold start"
+          with open(sys.argv[1], encoding="utf-8") as report:
+              events = [json.loads(line, object_pairs_hook=unique, parse_constant=number) for line in report]
+          check(events[0]["type"] == "start" and events[0]["protocolVersion"] == "0.1.1")
+          check(number(events[0]["pid"]) > 0)
+          check(events[-1]["type"] == "done" and events[-1]["success"] is True)
+          for event in events:
+              number(event["time"])
+
+          suite = group = None
+          counted = False
+          started, finished = {}, set()
+          for event in events[1:-1]:
+              kind = event["type"]
+              if kind == "allSuites":  # asynchronous
+                  check(not counted and number(event["count"]) == 1)
+                  counted = True
+              elif kind == "suite":
+                  check(suite is None and event["suite"]["path"] in paths)
+                  suite = number(event["suite"]["id"])
+              elif kind == "group":
+                  g = event["group"]
+                  check(group is None and len(started) == 1 and number(g["suiteID"]) == suite and number(g["testCount"]) == 1)
+                  check(g["metadata"]["skip"] is False and g["name"] == "" and g["parentID"] is None)
+                  group = number(g["id"])
+              elif kind == "testStart":
+                  t = event["test"]
+                  tid = number(t["id"])
+                  check(tid not in started and number(t["suiteID"]) == suite and t["metadata"]["skip"] is False)
+                  if not started:
+                      check(t["name"] in {"loading " + p for p in paths} and t["groupIDs"] == [])
+                  else:
+                      check(len(started) == 1 and t["name"] == target and group is not None)
+                      check(isinstance(t["groupIDs"], list) and [number(i) for i in t["groupIDs"]] == [group])
+                  started[tid] = t["name"]
+              elif kind == "testDone":
+                  tid = number(event["testID"])
+                  check(tid in started and tid not in finished and event["result"] == "success")
+                  check(event["skipped"] is False and event["hidden"] is (started[tid] != target))
+                  finished.add(tid)
+              elif kind == "print":
+                  check(number(event["testID"]) in started and event["messageType"] == "print")
+                  check(isinstance(event["message"], str))
+              else:
+                  check(False)  # includes late errors, even after a successful testDone
+          check(counted and len(started) == len(finished) == 2)
+          print("Confirmed one unskipped pass:", target)
+          PY
+          }
+          run_first_registration_pair() {
+            local phase
+            export CRAFTOS_FIRST_DIRECTORY="$root/$1"
+            mkdir -- "$CRAFTOS_FIRST_DIRECTORY"
+            for phase in "$@"; do
+              echo "First registration cold start: $phase"
+              CRAFTOS_FIRST_PHASE="$phase" timeout --kill-after=10s 120s \
+                flutter --suppress-analytics test --no-pub test/first_registration_test.dart \
+                  --plain-name 'first registration cold start' \
+                  --file-reporter "json:$root/$phase.json"
+              check_first_registration_report "$root/$phase.json"
+            done
+          }
+          run_first_registration_pair prompt return
+          run_first_registration_pair prepare verify
       - run: flutter --suppress-analytics build linux --release --no-pub
         working-directory: apps/mobile
       - run: bash tools/ci_install.sh trivy "$RUNNER_TEMP/ci-bin"

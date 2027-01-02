@@ -39,6 +39,8 @@ class Fixture {
   List<String>? rawTypes;
   String? orderNumber;
   Map<String, Object?>? devicesReply;
+  Future<void> Function(HttpRequest)? firstAuthorization;
+  int sessionNumber = 8;
   final deviceMethods = <String>[];
   final deviceQueries = <String?>[];
   final deviceHasQuery = <bool>[];
@@ -48,7 +50,9 @@ class Fixture {
   Completer<void>? logoutArrived, logoutRelease;
   int logoutStatus = 204;
   Uri get origin => Uri.parse('https://127.0.0.1:${server.port}');
-  static Future<Fixture> create() async {
+  static Future<Fixture> create() => createAt(0);
+
+  static Future<Fixture> createAt(int port) async {
     final directory = Directory.systemTemp.createTempSync(
       'craftos-online-test-',
     );
@@ -79,7 +83,7 @@ class Fixture {
       ..setTrustedCertificates(cert.path);
     final server = await HttpServer.bindSecure(
       InternetAddress.loopbackIPv4,
-      0,
+      port,
       tls,
     );
     final fixture = Fixture._(directory, server, trust);
@@ -143,7 +147,7 @@ class Fixture {
         final now = DateTime.now().toUtc();
         final result = {
           'access': wrongToken ? access.replaceFirst('ss_', 'at_') : access,
-          'sessionId': id(8),
+          'sessionId': id(sessionNumber),
           'expiresAt': now.add(lifetime).toIso8601String(),
           'absoluteEnd': now.add(const Duration(hours: 12)).toIso8601String(),
         };
@@ -174,12 +178,17 @@ class Fixture {
         request.headers.value(HttpHeaders.authorizationHeader),
         'Bearer $access',
       );
-      if (path == '/api/v1/sessions/${id(8)}' && request.method == 'DELETE') {
+      if (path == '/api/v1/sessions/${id(sessionNumber)}' && request.method == 'DELETE') {
         logoutArrived?.complete();
         await logoutRelease?.future;
         response.statusCode = logoutStatus;
       } else if (unauthorized) {
         response.statusCode = 401;
+      } else if (firstAuthorization != null && request.method == 'POST' &&
+          path.startsWith('/api/v1/tenants/${id(4)}/identity/companies/${id(6)}/offline-access/') &&
+          path.endsWith('/authorizations')) {
+        await firstAuthorization!(request);
+        return;
       } else if (path == '/api/v1/tenants/choices') {
         response.write(
           jsonEncode({
@@ -625,6 +634,10 @@ void main() {
           await tester.pumpWidget(MaterialApp(
             home: Scaffold(body: OwnDeviceProfilesPage(session: session)),
           ));
+          final unconfirmed = find.textContaining(
+            'Die Registrierung auf diesem Gerät bleibt hier unbestätigt.',
+          );
+          expect(unconfirmed, findsOneWidget);
           expect(fixture.deviceMethods, isEmpty);
           await tester.runAsync(() async {
             await tester.tap(find.text('Geräteprofile laden'));
@@ -640,18 +653,38 @@ void main() {
             });
             await tester.pump();
           }
+          expect(unconfirmed, findsOneWidget);
+          final reads = List<String>.of(fixture.paths);
           await tester.tap(row);
           await tester.pump();
+          expect(unconfirmed, findsOneWidget);
+          expect(
+            find.textContaining('Die Auswahl erteilt keine Offline-Freigabe.'),
+            findsOneWidget,
+          );
           expect(find.textContaining('Lokaler Schlüssel nicht geprüft'), findsOneWidget);
           expect(find.textContaining('Beim Laden serverseitig aktiv'), findsOneWidget);
           expect(find.textContaining('Serverstand (UTC): 2026-12-01T10:00:00.000Z'), findsOneWidget);
           expect(find.textContaining('Gemeldeter Ablauf (UTC): 2026-12-04T09:00:00.000Z'), findsOneWidget);
+          expect(fixture.paths, reads);
           expect(fixture.deviceMethods, ['GET']);
           session.selectCompany(id(6));
           await tester.pump();
           expect(find.textContaining(id(20)), findsNothing);
           expect(find.textContaining('Serverstand (UTC)'), findsNothing);
+          expect(find.textContaining('Die Auswahl erteilt'), findsNothing);
           expect(find.text('Geräteauswahl geschlossen.'), findsOneWidget);
+          await tester.pumpWidget(const SizedBox.shrink());
+          // Reopen the view only. This does not simulate a process restart.
+          await tester.pumpWidget(MaterialApp(
+            home: Scaffold(body: OwnDeviceProfilesPage(session: session)),
+          ));
+          await tester.pumpAndSettle();
+          expect(unconfirmed, findsOneWidget);
+          expect(row, findsNothing);
+          expect(find.textContaining('Ausgewählt:'), findsNothing);
+          expect(fixture.paths, reads);
+          expect(fixture.deviceMethods, ['GET']);
           await tester.pumpWidget(const SizedBox.shrink());
         } finally {
           await tester.runAsync(session.logout);

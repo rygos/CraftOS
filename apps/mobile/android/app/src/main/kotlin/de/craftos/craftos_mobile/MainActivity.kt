@@ -18,6 +18,11 @@ class MainActivity : FlutterActivity() {
         if (!device.confirmed(requestCode, resultCode)) super.onActivityResult(requestCode, resultCode, data)
     }
 
+    override fun onPause() {
+        device.paused()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         device.close()
         super.onDestroy()

@@ -12,6 +12,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'first_binding_fixture.dart';
+
 String id(int n) => '00000000-0000-4000-8000-${n.toString().padLeft(12, '0')}';
 final scope = (profile:(tenant:id(1),company:id(2),user:id(3),device:id(5)),membership:id(4));
 final denied = throwsA(isA<OfflineUnavailable>());
@@ -120,6 +122,7 @@ final class _DeliveryFixture {
     }
     if(call.method=='access') {
       final result=<String,Object>{'directory':directory.path,'key':key};
+      if (args.containsKey('firstOrigin')) result['firstBinding'] = firstBinding(args);
       final challenge=args['challenge'];
       if(challenge is List) {
         final domain='CraftOS offline v1\n${profile.join('/')}\n${challenge[0]}/${challenge[1]}/${challenge[2]}';

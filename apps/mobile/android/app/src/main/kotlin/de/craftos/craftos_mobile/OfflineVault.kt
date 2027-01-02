@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.system.Os
+import android.system.OsConstants
 import java.io.File
 import java.io.FileOutputStream
 import java.security.KeyPairGenerator
@@ -39,11 +41,15 @@ internal class OfflineRequest(args: Map<*, *>) {
         .joinToString("") { "%02x".format(it) }
     val create = args["create"] as Boolean
     val proof: ByteArray?
+    val firstSlot: String?
+    val firstRecord: ByteArray?
 
     init {
         val challenge = args["challenge"] as List<*>?
         if (challenge == null) {
-            require(!create)
+            require(!create && !args.containsKey("firstOrigin"))
+            firstSlot = null
+            firstRecord = null
             proof = null
         } else {
             require(challenge.size == 3)
@@ -53,6 +59,17 @@ internal class OfflineRequest(args: Map<*, *>) {
             require(revision is Int || revision is Long)
             val version = (revision as Number).toLong()
             require(version >= 0 && (!create || version == 0L))
+            if (args.containsKey("firstOrigin")) {
+                val origin = args["firstOrigin"] as String
+                require(create && version == 0L && origin.matches(Regex("[0-9a-f]{64}")))
+                val owner = "CraftOS first v1\n$origin\n" + profile.substringBeforeLast('/')
+                firstSlot = MessageDigest.getInstance("SHA-256").digest(owner.toByteArray())
+                    .joinToString("") { "%02x".format(it) }
+                firstRecord = "CraftOS first v1\n$origin\n$profile\n$session/$request/0".toByteArray()
+            } else {
+                firstSlot = null
+                firstRecord = null
+            }
             proof = "CraftOS offline v1\n$profile\n$session/$request/$version".toByteArray()
         }
     }
@@ -136,13 +153,67 @@ internal class OfflineVault(context: Context, private val request: OfflineReques
         return mapOf("publicKey" to publicKey, "signature" to signature)
     }
 
+    private fun syncDirectory(root: File) {
+        check(root.canonicalFile == root)
+        val before = Os.lstat(root.path)
+        check(OsConstants.S_ISDIR(before.st_mode))
+        val fd = Os.open(root.path, OsConstants.O_RDONLY, 0)
+        try {
+            val actual = Os.fstat(fd)
+            val after = Os.lstat(root.path)
+            check(OsConstants.S_ISDIR(actual.st_mode) &&
+                OsConstants.S_ISDIR(after.st_mode) &&
+                before.st_dev == actual.st_dev && before.st_ino == actual.st_ino &&
+                after.st_dev == actual.st_dev && after.st_ino == actual.st_ino &&
+                root.canonicalFile == root)
+            Os.fsync(fd)
+        } finally {
+            Os.close(fd)
+        }
+    }
+
+    // One app-private slot per server and personal scope. Even an incomplete
+    // or unreadable slot blocks another attempt. No key lookup by directory row.
+    private fun sealFirst(slot: File, record: ByteArray): ByteArray {
+        val key = keys.getKey(name, null) as SecretKey
+        val domain = slot.name.toByteArray()
+        val enc = Cipher.getInstance(CIPHER)
+        enc.init(Cipher.ENCRYPT_MODE, key)
+        enc.updateAAD(domain)
+        val encryptedRecord = enc.doFinal(record)
+        check(enc.iv.size == 12 && encryptedRecord.size == record.size + 16)
+        val file = File(slot, "attempt")
+        check(file.createNewFile() && file.canonicalFile == file)
+        FileOutputStream(file).use {
+            it.write(enc.iv)
+            it.write(encryptedRecord)
+            it.fd.sync()
+        }
+        syncDirectory(slot)
+        check(file.isFile && file.canonicalFile == file && file.length() == 12L + encryptedRecord.size)
+        val stored = file.readBytes()
+        val dec = Cipher.getInstance(CIPHER)
+        dec.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, stored, 0, 12))
+        dec.updateAAD(domain)
+        val verified = dec.doFinal(stored, 12, stored.size - 12)
+        check(MessageDigest.isEqual(verified, record))
+        return MessageDigest.getInstance("SHA-256").digest(verified)
+    }
+
     fun open(): Map<String, Any> {
+        val slot = request.firstSlot?.let {
+            val dir = File(storage, "craftos.first.$it")
+            check(dir.mkdir() && dir.canonicalFile == dir)
+            syncDirectory(storage)
+            dir
+        }
         if (request.create) provision()
         // Never replace a missing key or a partially written profile.
         check(keys.containsAlias(signing))
         check(directory.isDirectory && directory.canonicalFile == directory)
         check(wrapped.isFile && wrapped.canonicalFile == wrapped && wrapped.length() == 60L)
         val result = mutableMapOf<String, Any>("directory" to directory.path)
+        if (slot != null) result["firstBinding"] = sealFirst(slot, checkNotNull(request.firstRecord))
         request.proof?.let {
             val signer = Signature.getInstance("SHA256withECDSA")
             signer.initSign(keys.getKey(signing, null) as PrivateKey)

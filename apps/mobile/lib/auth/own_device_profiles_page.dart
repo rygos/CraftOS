@@ -6,11 +6,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'personal_session.dart';
 
-/// Explicit online directory observation only. Selecting a server row does
-/// not verify its native key or its original local issuing session.
+/// Selecting a server row is always read-only. First registration requires
+/// an empty first page, a separate preview and an explicit confirmation.
 class OwnDeviceProfilesPage extends StatefulWidget {
-  const OwnDeviceProfilesPage({required this.session, super.key});
+  const OwnDeviceProfilesPage({required this.session, this.onPrepared, super.key});
   final PersonalOnlineSession session;
+  final VoidCallback? onPrepared;
 
   @override
   State<OwnDeviceProfilesPage> createState() => _OwnDeviceProfilesPageState();
@@ -26,6 +27,9 @@ class _OwnDeviceProfilesPageState extends State<OwnDeviceProfilesPage> {
   bool _busy = false;
   bool _failed = false;
   bool _closed = false;
+  bool _preview = false;
+  bool _registering = false;
+  FirstRegistration? _result;
 
   @override
   void initState() {
@@ -56,6 +60,9 @@ class _OwnDeviceProfilesPageState extends State<OwnDeviceProfilesPage> {
 
   void _cancel() {
     _generation++;
+    _preview = false;
+    _registering = false;
+    _result = null;
     _request?.cancel();
     _pageRequest?.cancel();
     _request = null;
@@ -84,6 +91,8 @@ class _OwnDeviceProfilesPageState extends State<OwnDeviceProfilesPage> {
       // current just long enough for the transport to verify its cursor.
       _generation++;
       _busy = true;
+      _preview = false;
+      _result = null;
       _failed = false;
       _chosenDevice = null;
     });
@@ -104,6 +113,7 @@ class _OwnDeviceProfilesPageState extends State<OwnDeviceProfilesPage> {
       });
     } catch (_) {
       if (mounted && identical(_request, request)) {
+        widget.session.cancelFirstPreparation();
         setState(() {
           _pageRequest?.cancel();
           _pageRequest = null;
@@ -115,6 +125,39 @@ class _OwnDeviceProfilesPageState extends State<OwnDeviceProfilesPage> {
     } finally {
       if (identical(_request, request)) _request = null;
     }
+  }
+
+  Future<void> _prepare(OwnDeviceProfilePage page) async {
+    if (!_preview || _busy || !page.canRegisterFirst) return;
+    final generation = ++_generation;
+    setState(() {
+      _preview = false;
+      _busy = true;
+    });
+    final ready = await page.prepareFirstRegistration();
+    if (!mounted || generation != _generation) return;
+    setState(() {
+      _busy = false;
+      if (!ready && page.isCurrent) _result = FirstRegistration.notSent;
+    });
+    if (ready && page.isCurrent) widget.onPrepared?.call();
+  }
+
+  Future<void> _confirm(OwnDeviceProfilePage page) async {
+    if (_busy || !page.canFinishFirst) return;
+    final generation = ++_generation;
+    setState(() {
+      _preview = false;
+      _busy = true;
+      _registering = true;
+    });
+    final result = await page.confirmFirstRegistration();
+    if (!mounted || generation != _generation) return;
+    setState(() {
+      _busy = false;
+      _registering = false;
+      if (page.isCurrent) _result = result;
+    });
   }
 
   String _state(String state) => switch (state) {
@@ -148,25 +191,91 @@ class _OwnDeviceProfilesPageState extends State<OwnDeviceProfilesPage> {
           child: Text('Eigene Geräteprofile',
               style: Theme.of(context).textTheme.titleLarge),
         ),
-        const Text('Die Liste zeigt nur eine frühere Serverbeobachtung. '
-            'Der aktuelle Status kann sich geändert haben. '
-            'Sie bestätigt nicht, dass dieses Gerät den passenden lokalen '
-            'Schlüssel oder eine gültige Offline-Freigabe besitzt.'),
+        if (_result != FirstRegistration.confirmed || page?.isCurrent != true)
+          const Text('Die Liste zeigt die zuletzt vom Server geladenen Angaben. '
+              'Die Registrierung auf diesem Gerät bleibt hier unbestätigt. '
+              'Auch ein aktives Profil belegt weder einen lokalen Schlüssel '
+              'noch eine gültige Offline-Freigabe.'),
         if (_closed)
           const Text('Geräteauswahl geschlossen.')
         else ...[
+          if (widget.session.awaitingFirstCheck && page == null)
+            const Text('Gesellschaft erneut gewählt. Bitte den Serverstand laden, '
+                'um die Erstregistrierung zu prüfen.'),
           OutlinedButton(
             onPressed: current(() => _load()),
             child: const Text('Geräteprofile laden'),
           ),
-          if (_busy)
+          if (_registering)
+            Semantics(liveRegion: true, child: const Text('Registrierung läuft.'))
+          else if (_busy && _request == null)
+            Semantics(liveRegion: true, child: const Text('Gerätecode wird geprüft.'))
+          else if (_busy)
             Semantics(liveRegion: true, child: const Text('Profile werden geladen.'))
           else if (_failed)
             Semantics(liveRegion: true, child: const Text('Geräteprofile nicht verfügbar.'))
           else if (page != null && page.isCurrent) ...[
             if (page.observedAt case final observed?)
               Text('Serverstand (UTC): ${observed.toIso8601String()}'),
-            if (page.count == 0) const Text('Beim Laden keine Geräteprofile vorhanden.'),
+            if (_result case final result?)
+              Semantics(
+                liveRegion: true,
+                child: Text(switch (result) {
+                  FirstRegistration.notSent =>
+                    'Keine neue Registrierungsanfrage versendet.',
+                  FirstRegistration.unconfirmed =>
+                    'Ausgang der Anfrage unbestätigt. Keine automatische Wiederholung.',
+                  FirstRegistration.confirmed =>
+                    'Bei der Einrichtung wurde die Registrierung auf diesem Gerät bestätigt.',
+                }),
+              )
+            else if (page.count == 0) ...[
+              const Text('Beim Laden keine Geräteprofile vorhanden.'),
+              if (page.canRegisterFirst && !_preview)
+                OutlinedButton(
+                  onPressed: current(() => setState(() {
+                    _generation++;
+                    _preview = true;
+                  })),
+                  child: const Text('Dieses Gerät registrieren'),
+                ),
+              if (_preview && page.canRegisterFirst) ...[
+                const Text('Zuerst den Gerätecode bestätigen. Es wird noch nichts '
+                    'registriert. Danach denselben Mandanten und dieselbe Gesellschaft '
+                    'erneut wählen und die Geräteprofile laden. Die Bestätigung '
+                    'gilt nur kurz. Bei Ablauf wird nichts gesendet.'),
+                OutlinedButton(
+                  onPressed: current(() => setState(() {
+                    _generation++;
+                    _preview = false;
+                  })),
+                  child: const Text('Abbrechen'),
+                ),
+                OutlinedButton(
+                  onPressed: current(() => _prepare(page)),
+                  child: const Text('Gerätecode bestätigen'),
+                ),
+              ],
+              if (page.canFinishFirst) ...[
+                const Text('Jetzt dieses Gerät für die erneut gewählte Gesellschaft '
+                    'registrieren? Vor dem Versand wird der Versuch geschützt '
+                    'gespeichert. Bei unklarem Ausgang bleibt ein zweiter Versuch gesperrt.'),
+                OutlinedButton(
+                  onPressed: current(() {
+                    widget.session.cancelFirstPreparation();
+                    setState(() {
+                      _generation++;
+                      _result = FirstRegistration.notSent;
+                    });
+                  }),
+                  child: const Text('Abbrechen'),
+                ),
+                OutlinedButton(
+                  onPressed: current(() => _confirm(page)),
+                  child: const Text('Erstregistrierung bestätigen'),
+                ),
+              ],
+            ],
             for (var index = 0; index < page.count; index++)
               if (page.displayAt(index) case final row?) ...[
                 Semantics(
@@ -184,7 +293,7 @@ class _OwnDeviceProfilesPageState extends State<OwnDeviceProfilesPage> {
                     liveRegion: true,
                     child: Text(
                       'Ausgewählt: ${row.device}. Lokaler Schlüssel nicht geprüft. '
-                      'Keine Offline-Freigabe erteilt.',
+                      'Die Auswahl erteilt keine Offline-Freigabe.',
                     ),
                   ),
                   OutlinedButton(
