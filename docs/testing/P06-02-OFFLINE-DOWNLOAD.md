@@ -102,9 +102,10 @@ Die folgenden Prüffälle beschreiben den Entwurf für [#267](https://github.com
   eigenen vollständigen Rücklesenachweis und [lesbare Metadaten](P06-02-METADATEN-V1.md).
   Fehlt beim zweiten Download eine Pflichtdatei, kann kein anderer Tag sie
   ersetzen. Der [isolierte Speicher](../../apps/mobile/lib/offline/order_package_storage.dart#L406-L421)
-  zählt derzeit höchstens zwei Generationen je Datenbank. Bei zwei belegten
-  Plätzen muss der dritte neue Stand scheitern, ohne einen der ersten beiden
-  zu verdrängen. Drei gleichzeitig verfügbare Tagespakete sind damit offen.
+  fasst je persönlicher Profildatenbank höchstens drei Generationen mit
+  je maximal 16 MiB Paketinhalt und insgesamt höchstens 48 MiB. Eine vierte
+  Generation wird abgewiesen. Ob drei Tagespakete auf dem Gerät tatsächlich
+  gleichzeitig verfügbar sind, bleibt gesondert nachzuweisen.
 - **Unterbrechung und Ende.** Die früheste Grenze aus Gerätefreigabe,
   Terminende und Paketfrist gilt [exklusiv](../../src/Modules/FieldService/Application/OfflineOrderPacket.cs#L89).
   Endet die Paketfrist um 14:00, ist das Paket schon ab 14:00 gesperrt.
@@ -137,7 +138,7 @@ Tagesbelege mit unterschiedlichen Zuordnungen einem gemeinsamen Abschluss
 zugeordnet, insbesondere wenn ein Tag noch ungeklärt ist? Wer klärt einen
 bei Terminende noch offenen Zeitabschnitt? Der Entwurf nimmt keine Antwort vorweg.
 
-Speicherkapazität und Aufbewahrung, Tagesauswahl, Nachlieferung und
+Gesamtspeicherbedarf auf dem Gerät, Aufbewahrung, Tagesauswahl, Nachlieferung und
 Abschlussbindung brauchen einen gesondert geprüften technischen Entwurf.
 Neue Zuordnungsregeln, Rechte, API-, Schema- oder Zugriffsänderungen und
 operative Nutzung erfordern eine eigene Freigabe. Diese Entscheidung
@@ -301,9 +302,11 @@ Voraussetzungen; hier wird weder ein Grant verändert noch gespeichert.
   und alle SHA-256-Werte. Nur der bestehende neutrale
   Vollständigkeitsstatus wird ausgegeben. Kein Rückgriff auf den
   neuesten oder einen älteren Stand, keine automatische Freigabe.
-- Zwei aufbewahrte Generationen und insgesamt 32 MiB sind eine
-  konservative Grenze dieses isolierten Kerns; dies ist keine neue
-  Produkt-Speicherkonfiguration oder abgestimmte Aufbewahrungspolitik.
+- Jedes gespeicherte Manifest belegt einen der drei Plätze. Für die
+  Grenze von 48 MiB zählt der Kern die Bytes aller gespeicherten
+  Paketobjekte. Auch ältere oder unvollständige Generationen und Pakete
+  anderer Termine oder Aufträge zählen mit. Die Grenze gilt nur für den
+  Paketinhalt. Der Platzbedarf der Datenbankstruktur kommt hinzu.
   Es gibt keine automatische Löschung, Verdrängung, Ersetzung oder
   Wiederverwendung einer Generation. Ein alter vollständiger Stand
   kann nur mit aktueller ausdrücklicher Autorität für genau seine
