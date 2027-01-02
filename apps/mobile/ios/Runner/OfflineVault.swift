@@ -9,6 +9,8 @@ struct OfflineRequest {
   let name: String
   let create: Bool
   let proof: Data?
+  let firstSlot: String?
+  let firstRecord: Data?
 
   init(_ args: [String: Any]) throws {
     func id(_ item: Any) throws -> String {
@@ -27,9 +29,25 @@ struct OfflineRequest {
             !create || revision == 0 else { throw DeviceError.unavailable }
       let session = try id(challenge[0])
       let request = try id(challenge[1])
+      if args["firstOrigin"] != nil {
+        guard create, revision == 0, let origin = args["firstOrigin"] as? String,
+              origin.utf8.count == 64,
+              origin.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+        else { throw DeviceError.unavailable }
+        let prefix = "CraftOS first v1\n\(origin)\n"
+        let owner = prefix + ids.dropLast().joined(separator: "/")
+        firstSlot = SHA256.hash(data: Data(owner.utf8)).map { String(format: "%02x", $0) }.joined()
+        firstRecord = Data("\(prefix)\(profile)\n\(session)/\(request)/0".utf8)
+      } else {
+        firstSlot = nil
+        firstRecord = nil
+      }
       proof = Data("CraftOS offline v1\n\(profile)\n\(session)/\(request)/\(revision)".utf8)
     } else {
-      guard !create, args["challenge"] == nil else { throw DeviceError.unavailable }
+      guard !create, args["challenge"] == nil, args["firstOrigin"] == nil
+      else { throw DeviceError.unavailable }
+      firstSlot = nil
+      firstRecord = nil
       proof = nil
     }
   }
@@ -146,6 +164,28 @@ struct OfflineVault {
     context.localizedReason = "Gerätecode für das Offline-Profil bestätigen"
   }
 
+  // Evaluate the same passcode ACL before adding any item. Keep this
+  // context private to this one immutable request, never a general unlock.
+  func confirmFirst(_ reply: @escaping (Bool) -> Void) throws {
+    guard request.firstRecord != nil,
+          let access = SecAccessControlCreateWithFlags(
+            nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .devicePasscode, nil)
+    else { throw DeviceError.unavailable }
+    context.evaluateAccessControl(access, operation: .useItem,
+      localizedReason: "Gerätecode für die eigene Erstregistrierung bestätigen") { ok, _ in
+      reply(ok)
+    }
+  }
+
+  func discardFirst() { context.invalidate() }
+
+  func openConfirmedFirst() throws -> (URL, [String: Data]) {
+    guard request.firstRecord != nil else { throw DeviceError.unavailable }
+    // A second UI prompt would invalidate the reselected company.
+    context.interactionNotAllowed = true
+    return try open()
+  }
+
   // Application Support is durable. Cache and temporary directories may be purged.
   static func protect(_ url: URL) throws {
     let item = url
@@ -257,10 +297,40 @@ struct OfflineVault {
     return proof
   }
 
+  // Add only. A duplicate, unavailable or invalid item never authorizes a
+  // replacement. This namespace cannot retrieve a grant or a device key.
+  private func sealFirst(_ slot: String, _ record: Data) throws -> Data {
+    let item: [CFString: Any] = [
+      kSecClass: kSecClassGenericPassword,
+      kSecAttrService: service + ".first.v1",
+      kSecAttrAccount: slot, kSecAttrSynchronizable: false
+    ]
+    guard let access = SecAccessControlCreateWithFlags(
+      nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .devicePasscode, nil)
+    else { throw DeviceError.unavailable }
+    var entry = item
+    entry[kSecAttrAccessControl] = access
+    entry[kSecValueData] = record
+    guard SecItemAdd(entry as CFDictionary, nil) == errSecSuccess
+    else { throw DeviceError.unavailable }
+    var query = item
+    query[kSecReturnData] = true
+    query[kSecUseAuthenticationContext] = context
+    var result: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+          let verified = result as? Data, verified == record
+    else { throw DeviceError.unavailable }
+    return Data(SHA256.hash(data: verified))
+  }
+
   func open() throws -> (URL, [String: Data]) {
     defer { context.invalidate() }
     guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
     else { throw DeviceError.unavailable }
+    var firstBinding: Data?
+    if let slot = request.firstSlot, let record = request.firstRecord {
+      firstBinding = try sealFirst(slot, record)
+    }
     let dir = try directory()
     if request.create { try provision() }
     var query = item
@@ -271,6 +341,7 @@ struct OfflineVault {
           let secret = result as? Data, secret.count == 32
     else { throw DeviceError.unavailable }
     var data = try request.proof.map(sign) ?? [:]
+    if let firstBinding { data["firstBinding"] = firstBinding }
     data["key"] = secret
     return (dir, data)
   }

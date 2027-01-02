@@ -108,7 +108,7 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
       _login = null;
       _password.clear();
       _code.clear();
-      _session?.clearSelection();
+      _session?.leaveForeground();
       if (mounted) {
         setState(() {
           _foreground = false;
@@ -268,7 +268,7 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
       final orders = session.selectCompany(choice.id);
       setState(() {
         _orders = orders;
-        _showDevices = false;
+        _showDevices = session.awaitingFirstCheck;
         _notice = null;
       });
     } catch (_) {
@@ -427,6 +427,7 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
               }
               setState(() {
                 _epoch++;
+                if (_showDevices) session.cancelFirstPreparation();
                 _showDevices = !_showDevices;
               });
             },
@@ -457,6 +458,13 @@ class _PersonalOnlinePageState extends State<PersonalOnlinePage>
                     ? OwnDeviceProfilesPage(
                         key: ObjectKey(orders),
                         session: session,
+                        onPrepared: () {
+                          if (!_current(epoch, session) ||
+                              !identical(_orders, orders)) {
+                            return;
+                          }
+                          unawaited(_loadTenants());
+                        },
                       )
                     : AssignedOrdersPage(session: orders),
               ),

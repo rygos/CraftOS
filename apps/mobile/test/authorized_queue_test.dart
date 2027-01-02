@@ -13,6 +13,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'first_binding_fixture.dart';
+
 class _DirectHttp extends HttpOverrides {}
 
 String id(int value) =>
@@ -135,6 +137,7 @@ void main() {
       accesses++;
       if (keyDenied) { throw PlatformException(code:'device-confirmation-denied'); }
       return {
+        if (arguments.containsKey('firstOrigin')) 'firstBinding': firstBinding(arguments),
         'directory': directory.path,
         'key': key,
         'publicKey': Uint8List(91),

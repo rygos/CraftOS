@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data' show Int64List;
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/services.dart';
 
 import '../orders/assigned_orders.dart';
@@ -71,6 +73,29 @@ final class OfflineDevice {
     throw const OfflineUnavailable();
   }
 
+  // No profile creation in this step. Use the identical typed inputs again
+  // for access only after the independent second confirmation.
+  Future<bool> confirmFirst(DeviceProfile scope, DeviceChallenge challenge,
+      Uri origin, {bool discard = false}) async {
+    try {
+      if (challenge.revision != 0 || !_valid(challenge.session) ||
+          !_valid(challenge.request) || origin.scheme != 'https') {
+        return false;
+      }
+      final reply = await _channel.invokeMethod<bool>(
+        discard ? 'discardFirst' : 'confirmFirst', {
+          'profile': _scope(scope),
+          'create': true,
+          'firstOrigin': sha256.convert(utf8.encode(origin.origin)).toString(),
+          'challenge': [challenge.session, challenge.request, 0],
+        },
+      );
+      return !discard && reply == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// [create] is reserved for a new profile during explicit online enrollment.
   /// A read error never falls back to enrollment. The callback must not keep
   /// the raw SQLCipher key. Native signing keys never leave the device.
@@ -79,11 +104,13 @@ final class OfflineDevice {
     Future<T> Function(Directory, Uint8List, DeviceProof?) use, {
     DeviceChallenge? challenge,
     bool create = false,
+    String? firstOrigin,
   }) async {
     final p = scope.profile;
     final ids = [p.tenant, p.company, p.user, scope.membership, p.device];
     if (!ids.every(_valid) ||
         (create && challenge?.revision != 0) ||
+        (firstOrigin != null && !create) ||
         (challenge != null &&
             (!_valid(challenge.session) ||
                 !_valid(challenge.request) ||
@@ -92,9 +119,13 @@ final class OfflineDevice {
     }
     Uint8List? secret;
     try {
+      final originHash = firstOrigin == null
+          ? null
+          : sha256.convert(utf8.encode(firstOrigin)).toString();
       final raw = await _channel.invokeMapMethod<Object?, Object?>('access', {
         'profile': ids,
         'create': create,
+        'firstOrigin': ?originHash,
         if (challenge != null)
           'challenge': [
             challenge.session,
@@ -102,6 +133,20 @@ final class OfflineDevice {
             challenge.revision,
           ],
       });
+      if (originHash != null) {
+        // Never accept an old platform implementation ignoring the new input.
+        if (challenge == null) throw const OfflineUnavailable();
+        final binding = 'CraftOS first v1\n$originHash\n${ids.join('/')}\n'
+            '${challenge.session}/${challenge.request}/0';
+        final expected = sha256.convert(ascii.encode(binding)).bytes;
+        final stored = raw?['firstBinding'];
+        if (stored is! Uint8List || stored.length != expected.length) {
+          throw const OfflineUnavailable();
+        }
+        for (var i = 0; i < expected.length; i++) {
+          if (stored[i] != expected[i]) throw const OfflineUnavailable();
+        }
+      }
       final material = raw?['key'];
       final directory = raw?['directory'];
       if (material is! Uint8List ||

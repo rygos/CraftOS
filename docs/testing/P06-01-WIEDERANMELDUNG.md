@@ -141,6 +141,90 @@ Erstregistrierung zulässig. Keine lokal ungesendeten Daten existieren
 in diesem Fall; die native Identität muss regulär stillgelegt und
 explizit als neue Identität eingerichtet werden.
 
+## Geschützter Erstversuch (#267)
+
+Lokaler Prüfkandidat mit zwei ausdrücklichen Bestätigungen.
+
+1. Auf der aktuellen leeren ersten Seite startet die
+   [Vorschau](P06-03-OWN-DEVICE-DIRECTORY.md) den Gerätecode-Dialog erst
+   auf Wunsch. Gerät und Anfrage erhalten je eine frische zufällige UUID.
+   Der Dialog speichert keinen Versandnachweis, erzeugt keinen
+   Profilschlüssel und sendet keine Registrierung. Nur die flüchtige
+   Zuordnung des einzelnen Dialogs zu diesem Versuch bleibt erhalten.
+   Die alte Auswahl verfällt beim Verlassen des Vordergrunds wie bisher.
+2. In derselben noch frischen persönlichen Sitzung Mandant und Gesellschaft
+   erneut wählen und die Geräteprofile online laden. Die erste Seite muss
+   weiterhin leer sein. Erst **Erstregistrierung bestätigen** veranlasst
+   die erneute Serverprüfung und den einmaligen geschützten Zugriff.
+   Eine andere Sitzung, Gesellschaft, Mitgliedschaft oder ein weiterer
+   Vordergrundverlust verwirft die Vorbereitung. Ein Prozessneustart
+   kann die Gerätecode-Bestätigung nicht wiederherstellen.
+
+Android bindet das Ergebnis der System-Activity einmalig an die exakte
+Anfrage. Die bestehende Keystore-Frist von 15 Sekunden wird nicht
+verlängert. Die erneute Auswahl und die Online-Prüfungen müssen rechtzeitig
+gelingen. iOS prüft den Gerätecode vor der ersten Keychain-Anlage und
+verwendet denselben privaten Authentifizierungskontext nur für diesen
+Versuch. Bei erneutem Dialogbedarf muss der Zugriff ohne Versand scheitern.
+
+Der bestehende native Gerätezugriff reserviert einen Platz pro HTTPS-Ursprung,
+Mandant, Gesellschaft, Konto und Mitgliedschaft. Er speichert diese Bindung
+mit Geräte-, Anfrage- und Sitzungskennung sowie Revision 0, ohne Zugangsdaten.
+Android reserviert exklusiv im privaten No-Backup-Bereich, verschlüsselt
+mit dem vorhandenen Keystore-Verfahren und synchronisiert Datei und
+Verzeichnisse. iOS fügt einen gerätecodegeschützten, nicht synchronisierbaren
+ThisDeviceOnly-Eintrag in der Keychain hinzu. Erst der Vergleich des
+zurückgelesenen Inhalts und seiner Prüfsumme mit dem aktuellen Versuch
+erlaubt die Übergabe an den vorhandenen Ausstellungsweg.
+
+- Abbruch in der Vorschau erzeugt keinen Versuch. Fehlt der Rücklesenachweis
+  oder ist der Platz bereits belegt, erfolgt kein neuer POST. Auch eine
+  unvollständige Reservierung kann dauerhaft sperren. Es gibt hier weder
+  Löschung noch Ersetzung, Stilllegung oder automatische Fortsetzung.
+- Nach Versand ohne sichere lokale Bestätigung bleibt der Ausgang offen.
+  Nach Neustart bleibt die Liste ein Serverstand. Ein belegter Platz sperrt
+  auch bei leerer Liste und neuer Sitzung. Er erteilt keine Freigabe.
+  Vollständiger Verlust sämtlicher lokaler Spuren und zugleich fehlender
+  Servereintrag sind von einer Erstinstallation lokal nicht unterscheidbar.
+- Unmittelbar nach dem Commit müssen dieselbe noch aktuelle Auswahl und
+  Sitzung, die bestehende SQLCipher-Quittung, Profil, Anfrage, R1, Zeitwerte,
+  Sperrstand und Kontinuität übereinstimmen. Ein unklarer Boot oder eine
+  verspätete Antwort liefert keinen Erfolg. Kein POST zum Rücklesen,
+  keine nachträgliche Installation und kein Neustart der Frist.
+
+Prüfplan mit synthetischem Loopback-Server und simuliertem Gerätekanal
+unter `apps/mobile`. Jedes Prozesspaar teilt ein eigenes privates
+Testverzeichnis und den lokalen Port. **prompt / return** prüft den
+Neustart nach dem Gerätecode bei gleicher synthetischer Sitzungskennung
+ohne Marker und ohne POST. **prepare / verify** simuliert eine Annahme
+mit verlorener Antwort. Trotz Sitzungswechsel muss es bei einem POST
+insgesamt und ohne lokale Datenbank bleiben.
+
+```sh
+flutter --suppress-analytics test --no-pub test/first_registration_test.dart
+for pair in 'prompt return' 'prepare verify'; do
+  CRAFTOS_FIRST_DIRECTORY="$(mktemp -d)" || exit 1
+  export CRAFTOS_FIRST_DIRECTORY
+  for phase in $pair; do
+    CRAFTOS_FIRST_PHASE="$phase" flutter --suppress-analytics test --no-pub \
+      test/first_registration_test.dart --plain-name 'first registration cold start' || exit 1
+  done
+done
+unset CRAFTOS_FIRST_DIRECTORY
+```
+
+Offen bleibt die native Abnahme über `lib/main.dart` auf beiden Plattformen.
+Den ersten Dialog abbrechen, separat erfolgreich abschließen, erneut
+auswählen, vor dem Versand abbrechen und die App neu starten. Bis dahin
+darf es weder Reservierung noch POST geben. Im Erfolgsfall muss genau
+eine Annahme mit passendem lokalem Rücklesen gelingen. Android zusätzlich
+mit Wartezeit über 15 Sekunden prüfen. Auf iOS den gerätecodegeschützten
+Zugriff ohne zweiten Dialog und die Secure-Enclave-Signatur nachweisen.
+Speicherfehler und Fokuswechsel vor und nach der zweiten Bestätigung
+getrennt beobachten. Die synthetische Probe ersetzt diese Abnahme nicht.
+
+## Bisherige Grenzen und frühere Prüfergebnisse
+
 Erfolgreiche native Invalidation oder SQLCipher-Siegelung ist ein
 dauerhafter Nachweis. Wenn **alle** unabhängigen nativen Speicher und
 der Datenschlüssel eine Invalidation verweigern, meldet der Client

@@ -65,6 +65,7 @@ final class DeviceQueue {
     scope,
     (directory, key, proof) async {
       final store = ProfileStore(directory);
+      if (create && store._file.existsSync()) throw const OfflineUnavailable();
       if (store._file.existsSync()) gate.seal = () => _lock(store, key);
       try {
         if (store._file.existsSync()) {
@@ -102,6 +103,7 @@ final class DeviceQueue {
     },
     challenge: challenge,
     create: create,
+    firstOrigin: create ? origin.origin : null,
   );
 
   Future<String> _witness({bool rotate=false}) async =>
@@ -184,6 +186,7 @@ final class DeviceQueue {
       });
     }
     final previousOwner=gate.onlineOwner;
+    var committed = false;
     final PersonalOfflineGrantAuthority bound;
     try {
       bound = await _bind(gate, login);
@@ -194,7 +197,6 @@ final class DeviceQueue {
       throw const OfflineUnavailable();
     }
     try {
-      final enrollmentWitness = create ? await _witness(rotate:true) : null;
       _checkPending(gate);
       bound.requireCurrent();
       await _withStore(
@@ -223,10 +225,15 @@ final class DeviceQueue {
           } else {
             // A lost initial response cannot silently re-enroll an existing
             // native device with no committed local binding.
-            if (!create || enrollmentWitness == null || challenge.revision != 0) {
+            if (!create || challenge.revision != 0) {
               throw const OfflineUnavailable();
             }
-            witness = enrollmentWitness;
+            // A competing or already occupied native slot must never rotate
+            // any existing profile's witness. Claim and verify it first.
+            bound.requireCurrent();
+            witness = await _witness(rotate:true);
+            _checkPending(gate);
+            bound.requireCurrent();
           }
           final OnlineReceipt receipt;
           try {
@@ -275,14 +282,44 @@ final class DeviceQueue {
             }
             db.execute('COMMIT');
           }, create: !exists);
+          committed = true;
           if (!exists) gate.seal = () => _lock(store, key);
           _checkPending(gate);
+          if (bound.isFirstRegistration) {
+            // New connection under this exact still-held device callback.
+            // Read only. No replay, renewal, queue access or clock reset.
+            await _matchWitness(gate, witness);
+            final now = await _device.clock();
+            _checkPending(gate);
+            bound.requireCurrent();
+            store._access(scope.profile, key, (db) {
+              db.execute('BEGIN');
+              final installed = _binding(db);
+              final clock = db.select('SELECT * FROM grant_state WHERE id=1').single;
+              if (installed['request'] != challenge.request ||
+                  installed['grant_session'] != login.sessionId ||
+                  installed['continuity'] != witness ||
+                  installed['revision'] != 1 ||
+                  installed['lock_epoch'] != 0 ||
+                  installed['issued'] != receipt.issued.microsecondsSinceEpoch ||
+                  installed['expires'] != receipt.expires.microsecondsSinceEpoch ||
+                  clock['boot'] != receipt.observed.boot ||
+                  clock['last_utc'] != receipt.observed.utc.microsecondsSinceEpoch ||
+                  clock['last_uptime'] != receipt.observed.uptime.inMicroseconds ||
+                  clock['remaining'] != receipt.remaining.inMicroseconds ||
+                  ProfileStore._remaining(clock, now) <= 0) {
+                throw const OfflineUnavailable();
+              }
+              db.execute('COMMIT');
+            }, create: false);
+            bound.requireCurrent();
+          }
         },
         challenge: challenge,
         create: create,
       );
     } catch (_) {
-      if (create && !gate.pending && identical(gate.onlineOwner,login)) {
+      if (create && !committed && !gate.pending && identical(gate.onlineOwner,login)) {
         gate.onlineOwner=previousOwner;
       }
       throw const OfflineUnavailable();
