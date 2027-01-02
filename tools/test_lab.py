@@ -233,6 +233,49 @@ def seed_project_times(shop):
                               'stage': stage, 'amount': amount, 'source': f'{source} {number}-{position}'})
 
 
+def seed_invoice_source(shop):
+    """Prepare AU-207 for the existing order picker. Only the user saves a draft."""
+    addresses = f'{shop.root}/crm/customers/{shop.customer}/addresses'
+    book = shop.call('a', addresses)
+    if book['addresses'] or book['parties']:
+        raise LabError('Für die Laborrechnung wird ein leeres Adressbuch benötigt.')
+    book = shop.post(addresses, {'revision': book['revision'], 'address': {
+        'kind': 'billing', 'street': 'Testkai 7', 'postalCode': '20457', 'city': 'Hamburg', 'country': 'DE'}})
+    address = book['addresses'][0]['id']
+    shop.call('a', addresses + '/selection', method='PUT', body={'revision': book['revision'], 'parties': [],
+              'addresses': [{'kind': 'billing', 'addressId': address}]})
+
+    order = shop.order['orderId']
+    today = shop.today.isoformat()
+    lines = [{'name': 'Außenleuchten montieren', 'quantity': '2', 'unit': 'Stk', 'net': '100.00'},
+             {'name': 'Lichtsteuerung prüfen', 'quantity': '1', 'unit': 'Stk', 'net': '20.00'}]
+    contract = shop.post(f'{shop.orders}/{order}/contract', {'revision': 0, 'base': {
+        'reference': 'Laborauftrag AU-207', 'delivery': today, 'lines': lines, 'confirmed': True}})
+    billing = f'{shop.root}/billing/companies/{shop.company}'
+    shop.post(billing + '/rules', {
+        'revision': 0, 'effective': today, 'version': 'Labor Inland', 'street': 'Testkai 1',
+        'postalCode': '20457', 'city': 'Hamburg', 'vatId': 'DE123456789', 'contact': 'Testbüro',
+        'phone': '+49 40 000000', 'email': 'elbwerk@example.invalid', 'iban': 'DE79000000001234567890',
+        'taxBasisPoints': 1900, 'paymentDays': 14, 'approvalRequired': True, 'autoDispatch': False,
+        'confirmed': True, 'evidence': 'Synthetische Laborvorgabe'})
+
+    customer = f'{billing}/customers/{shop.customer}'
+    path = f'{customer}/orders/{order}'
+    source = shop.call('a', path)
+    party = source['recipient']['party']
+    if (source['fileId'] is not None or source['order']['contractId'] != contract['versions'][0]['id']
+            or party['recipientId'] != shop.customer or party['addressId'] != address):
+        raise LabError('Die Rechnungsgrundlage für AU-207 stimmt nicht.')
+    route = {key: party[key] for key in ('recipientId', 'customerRevision', 'recipientRevision', 'addressId')}
+    shop.post(customer + '/recipient', route | {
+        'revision': 0, 'kind': 'b2b', 'email': 'hafenkontor@example.invalid', 'buyerReference': 'KAI-207',
+        'evidence': 'Laboranschrift abgeglichen', 'confirmed': True})
+    ready = shop.call('a', path)
+    if (not ready['recipient']['current'] or ready['fileId'] is not None
+            or ready['order']['number'] != 'AU-207' or ready['order']['net'] != '120.00'):
+        raise LabError('AU-207 ist nicht für einen ersten Rechnungsentwurf bereit.')
+
+
 def owner_membership(lab):
     # Use the same two ephemeral accounts, with independent memberships in this tenant.
     accounts = lab.call('a', lab.staff)['workplace']['accounts']
@@ -327,6 +370,7 @@ def seed(base, accounts):
     shop.book(cable, command(0, shop.first, 'in', 25))
     shop.price(cable, 1, '2.50')
     seed_project_times(shop)
+    seed_invoice_source(shop)
 
     lab = ResourceLab(base, accounts, 'Nordhafen · Einsatzplanung')
     alex = seed_own_times(lab)

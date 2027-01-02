@@ -6,7 +6,7 @@ CraftOS ist ein modulares ERP-System für Handwerksbetriebe.
 
 Unter Linux mit rootlosem Podman oder Docker ab 28 mit BuildKit im Projektverzeichnis `./test.sh` starten. Das Skript baut den lokalen Checkout und startet mit einer frischen Testdatenbank. **Strg+C** verwirft die Labordaten.
 
-[Anmelden](docs/operations/TESTLABOR.md) · [Wochenmodell und Tagesauswertung vergleichen](docs/operations/TESTLABOR.md#wochenwerk--wochenmodell) · [Monatszeiten mit zwei Testkonten einreichen und genehmigen](docs/operations/TESTLABOR.md#monatswerk--monatsfreigabe) · [Dienstplan, Projektzeiten und Routenvorschau ausprobieren](docs/operations/TESTLABOR.md#drei-beispiele)
+[Anmelden](docs/operations/TESTLABOR.md) · [AU-207 als Rechnungsentwurf speichern](docs/operations/TESTLABOR.md#elbwerk--rechnungsentwurf) · [Wochenmodell und Tagesauswertung vergleichen](docs/operations/TESTLABOR.md#wochenwerk--wochenmodell) · [Monatszeiten mit zwei Testkonten einreichen und genehmigen](docs/operations/TESTLABOR.md#monatswerk--monatsfreigabe) · [Dienstplan, Projektzeiten und Routenvorschau ausprobieren](docs/operations/TESTLABOR.md#drei-beispiele)
 
 [Echte Web- und Android-Bildschirmaufnahmen](docs/screenshots/README.md) zeigen Beispiele aus dem Testlabor. Für die Android-App im Browser im Projektverzeichnis `./test-mobile.sh --engine docker` oder `./test-mobile.sh --engine podman` ausführen. Kein Android-SDK, Java oder Flutter auf dem Host nötig; Linux x86_64, KVM und die unterstützte Container-Engine gemäß [Android-Testlabor-Anleitung](docs/operations/LOCAL-MOBILE.md#container-android-testlabor-linux-x86_64) sind Voraussetzung.
 

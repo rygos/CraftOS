@@ -20,7 +20,7 @@ Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffen
 
 | Betrieb | Zum Ausprobieren |
 | --- | --- |
-| Elbwerk · Einkauf und Lager | Kunde Hafenkontor, Projekt PR-52 mit den Teilaufträgen AU-207 und AU-208, Lieferant Förde Kabeltechnik, zwei offene Lieferpositionen und 25 m Mantelleitung im Werkstattlager |
+| Elbwerk · Einkauf und Lager | Kunde Hafenkontor, Projekt PR-52 mit den Teilaufträgen AU-207 und AU-208, [Rechnungsentwurf für AU-207](#elbwerk--rechnungsentwurf), Lieferant Förde Kabeltechnik, zwei offene Lieferpositionen und 25 m Mantelleitung im Werkstattlager |
 | Nordhafen · Einsatzplanung | Elbbogen Wohnen mit Kontakten, vier Beschäftigte, Team Montage Nord, heute um 09:00 Uhr ein Einsatz mit Fahrzeug und Werkzeug, um 14:00 Uhr Wartung in Kiel (Europe/Berlin), eigene Zeiten vom 15.01.2026, [Auftragszeiten](#nordhafen--auftragszeiten) vom 16.01.2026 und [Prüfeinsatz](#nordhafen--prüfeinsatz) in einer Woche |
 | Zeitwerk · Vier Augen | [Offenen Antrag auf ein früheres Arbeitsende prüfen](#zeitwerk--vier-augen) und die wirksame Zeit mit dem Original vergleichen |
 | Monatswerk · Monatsfreigabe | [Den Vormonat einreichen und mit dem zweiten Konto genehmigen](#monatswerk--monatsfreigabe) |
@@ -30,6 +30,17 @@ Bei einem Netzwerk mit eigenem HTTPS-Proxy kann `CRAFTOS_LAB_CA` auf eine öffen
 Die Beispieldaten entstehen über die lokale API. Die Anwendung enthält die im Checkout verfügbaren Oberflächen. Es gibt keine zusätzlichen Funktionen für noch offene Arbeitspakete. Externe Anbindungen, Dokumentenspeicher und Scanner werden nicht eingerichtet.
 
 **Strg+C** im ersten Terminal beendet beide Testcontainer und entfernt ihr eigenes Netzwerk. PostgreSQL speichert die Labordaten im flüchtigen Speicher. Beim nächsten Start sind die synthetischen Beispiele wieder im Ausgangszustand. Für eine dauerhafte Entwicklungsumgebung siehe [Installation](INSTALLATION.md).
+
+## Elbwerk · Rechnungsentwurf
+
+1. Mit dem ersten Testkonto (`--show-access`) **Elbwerk · Einkauf und Lager** öffnen. Unter **Vertrieb → Rechnungen → Neue Rechnung** nach **AU-207** suchen und bei **Beleuchtung am Kai** auf **Auftrag übernehmen** klicken.
+2. Prüfen Sie **Vertragsstand 1**, den Betreff **Beleuchtung am Kai** und den Empfänger **Hafenkontor**, Testkai 7, Hamburg, Käuferreferenz **KAI-207**. Die beiden Positionen **Außenleuchten montieren** (2 Stück zusammen 100,00 EUR) und **Lichtsteuerung prüfen** (20,00 EUR) ergeben **120,00 EUR netto** und **142,80 EUR brutto**. Die Projektzeiten zählen hier nicht mit.
+3. Bis hierhin ist kein Entwurf gespeichert. Zum Ausprobieren können Sie mit **Alle Rechnungen** abbrechen und den Auftrag erneut übernehmen. Lassen Sie für den Test **Einzelrechnung**, **Einmalig** und das vorgeschlagene Leistungsdatum stehen.
+4. Bestätigen Sie die Prüfung von Vertragsstand, Empfänger und Beträgen. Wählen Sie **Entwurf speichern**. Nach der Meldung **Entwurf gespeichert.** steht der Vorgang auf **Entwurf**. Hier endet der Test. Nichts zur Prüfung einreichen, ausstellen oder versenden.
+
+Bei erneuter Übernahme von AU-207 öffnet sich derselbe Vorgang. Für einen frischen Versuch das Labor mit **Strg+C** beenden und `./test.sh` erneut starten. Dabei verfallen alle Änderungen dieses Laufs.
+
+Das Beispiel beginnt beim vereinbarten Auftrag. **Rechnung vorbereiten** direkt am angenommenen Angebot erfordert eine persönliche Sitzung. Der lokale Testzugang bietet diesen Einstieg nicht an.
 
 ## Nordhafen · Eigene Zeiten ausprobieren
 
