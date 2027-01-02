@@ -78,6 +78,47 @@ public sealed class OfflineOrderPacketTests
     }
 
     [Fact]
+    public void MobileV1BoundaryPreservesEveryFieldAndRequiredDocument()
+    {
+        var f = new Fixture();
+        var fields = Enumerable.Range(100, 100)
+            .Select(i => new ChecklistField(Id(i), new string('Ä', 200), FieldKind.Step, true)).ToImmutableArray();
+        var list = new SiteChecklist(f.Checklist.Version, fields, f.Checklist.Sheets);
+
+        var packet = Assert.IsType<OfflinePacketComposition>(f.Compose(checklist: list));
+        // Same complete V1 bytes as the reopened mobile boundary fixture.
+        Assert.Equal("7c778bbe57fd617a173c3e775353dd03f2c0fab886d70527c3a752470fb5517d", Hash(packet.ChecklistBytes));
+        Assert.Equal(list.Version, packet.Checklist);
+        Assert.Equal(2, packet.Documents.Length);
+        foreach (var sheet in f.Released.Sheets)
+            Assert.Equal(sheet.Content, packet.Documents.Single(d => d.Sheet == sheet.Sheet).Bytes);
+    }
+
+    [Fact]
+    public void IncompatibleMobileV1FieldsPreventCompositionWithoutChangingTheChecklist()
+    {
+        var f = new Fixture();
+        var fields = Enumerable.Range(100, 100)
+            .Select(i => new ChecklistField(Id(i), "Inspect", FieldKind.Step, true)).ToImmutableArray();
+        var title = string.Concat(Enumerable.Repeat("🔧", 100));
+        SiteChecklist WithLastTitle(string value) => new(f.Checklist.Version,
+            fields.SetItem(99, fields[99] with { Title = value }), f.Checklist.Sheets);
+
+        Assert.NotNull(f.Compose(checklist: WithLastTitle(title)));
+        var extra = new SiteChecklist(f.Checklist.Version,
+            fields.Add(new(Id(200), "Note", FieldKind.Text, false)), f.Checklist.Sheets);
+        Assert.Null(f.Compose(checklist: extra));
+        Assert.Equal(101, extra.Fields.Length);
+        foreach (var incompatible in new[] { title + "!", " \uFEFF ", "Note\uD800", "\uDC00" })
+        {
+            var list = WithLastTitle(incompatible);
+            Assert.Null(f.Compose(checklist: list));
+            Assert.Equal(incompatible, list.Fields[^1].Title);
+            Assert.Equal(f.Released.Sheets[0].Content, list.ReadSheet(list.Sheets[0], f.Released));
+        }
+    }
+
+    [Fact]
     public void ExactAssignmentChecklistAndTrustedGrantScopeAreRequired()
     {
         var f = new Fixture();
