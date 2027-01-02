@@ -57,13 +57,11 @@ class LShapeForm extends StatelessWidget {
   const LShapeForm({
     required this.draft,
     required this.onChanged,
-    required this.onRectangle,
     super.key,
   });
 
   final LShapeDraft draft;
   final VoidCallback onChanged;
-  final VoidCallback onRectangle;
 
   @override
   Widget build(BuildContext context) {
@@ -172,10 +170,6 @@ class LShapeForm extends StatelessWidget {
             draft.reset();
             onChanged();
           },
-        ),
-        OutlinedButton(
-          onPressed: onRectangle,
-          child: const Text('Zum Rechteck'),
         ),
         const Text(
           'Beide Entwürfe bleiben getrennt. Beim Verlassen des Aufmaßes '

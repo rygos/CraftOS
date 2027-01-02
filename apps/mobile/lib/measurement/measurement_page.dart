@@ -63,7 +63,7 @@ class _MeasurementPageState extends State<MeasurementPage> {
   }
 
   void _switchShape(bool lShape) {
-    FocusScope.of(context).unfocus();
+    if (lShape == _showLShape) return;
     setState(() => _showLShape = lShape);
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
@@ -80,13 +80,24 @@ class _MeasurementPageState extends State<MeasurementPage> {
     final form = Semantics(
       container: true,
       explicitChildNodes: true,
-      child: _showLShape
-          ? LShapeForm(
-              draft: _lDraft,
-              onChanged: () => setState(() {}),
-              onRectangle: () => _switchShape(false),
-            )
-          : _form(sketch),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: CraftDesign.space2,
+            runSpacing: CraftDesign.space2,
+            children: [
+              _shapeButton('Rechteck', lShape: false),
+              _shapeButton('L-Form', lShape: true),
+            ],
+          ),
+          const SizedBox(height: CraftDesign.space4),
+          if (_showLShape)
+            LShapeForm(draft: _lDraft, onChanged: () => setState(() {}))
+          else
+            _form(sketch),
+        ],
+      ),
     );
     final preview = Semantics(
       container: true,
@@ -142,6 +153,29 @@ class _MeasurementPageState extends State<MeasurementPage> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _shapeButton(String label, {required bool lShape}) {
+    final selected = _showLShape == lShape;
+    return MergeSemantics(
+      child: Semantics(
+        selected: selected,
+        child: OutlinedButton.icon(
+          icon: Icon(
+            selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+            size: 18,
+          ),
+          label: Text(label),
+          onPressed: () => _switchShape(lShape),
+          style: selected
+              ? OutlinedButton.styleFrom(
+                  backgroundColor: CraftDesign.accent,
+                  foregroundColor: CraftDesign.onAccent,
+                )
+              : null,
         ),
       ),
     );
@@ -225,10 +259,6 @@ class _MeasurementPageState extends State<MeasurementPage> {
           icon: const Icon(Icons.restart_alt, size: 20),
           label: const Text('Zurücksetzen'),
           onPressed: _reset,
-        ),
-        OutlinedButton(
-          onPressed: () => _switchShape(true),
-          child: const Text('L-förmigen Raum ausmessen'),
         ),
       ],
     );
