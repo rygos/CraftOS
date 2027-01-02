@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:craftos_mobile/auth/own_device_profiles_page.dart';
 import 'package:craftos_mobile/auth/personal_session.dart';
 import 'package:craftos_mobile/main.dart';
 import 'package:craftos_mobile/orders/assigned_orders.dart';
@@ -231,11 +232,28 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final fixture = (await tester.runAsync(Fixture.create))!;
     final lab = _Lab(fixture, fixture.directory);
+    final profileList = find.descendant(
+      of: find.byType(OwnDeviceProfilesPage),
+      matching: find.byType(ListView),
+    );
 
     Future<void> wait(String text) async {
       final watch = Stopwatch()..start();
       while (find.text(text).evaluate().isEmpty) {
         if (watch.elapsed > const Duration(seconds: 10)) fail('Missing $text');
+        // The empty page must have loaded before looking below the preview.
+        if ((text == _prepare || text == _confirm) &&
+            find.descendant(
+              of: profileList,
+              matching: find.text('Beim Laden keine Geräteprofile vorhanden.'),
+            ).evaluate().isNotEmpty) {
+          await tester.dragUntilVisible(
+            find.descendant(of: profileList, matching: find.text(text)),
+            profileList,
+            const Offset(0, -160),
+            maxIteration: 4,
+          );
+        }
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
         await tester.pump();
       }
