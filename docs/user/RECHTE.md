@@ -17,6 +17,12 @@ Die Fragezeichen in der Rechteverwaltung erklären Rollenbündel, getrennten Ges
 
 Die Suche verändert Ihre Auswahl nicht. Auch ausgeblendete Häkchen, persönliche Erlaubnisse und Sperren werden gespeichert. Mit „Filter löschen“ prüfen Sie vor dem Speichern die gesamte Auswahl. Die Eingabetaste im Suchfeld speichert die Rolle nicht.
 
+## Auftragsunterlagen
+
+Melden Sie sich als Mandantenverwaltung persönlich an. Wählen Sie unter „Rollen und Rechte“ ein anderes Mitglied und filtern Sie nach „Auftragsunterlagen“. Wählen Sie bei „Auftragsunterlagen veröffentlichen und entziehen“ die Option „Persönlich erlauben“ und dann „Rechte speichern“. Prüfen Sie die Anzeige „Zugewiesen“. Zum Entziehen wählen Sie „Nicht erteilt“ und speichern erneut.
+
+Das Einzelrecht ist in keiner Rolle enthalten. Es bereitet die spätere Veröffentlichung vor. Die Zuweisung selbst veröffentlicht keine Unterlagen und erlaubt keinen Download.
+
 ## Eigene Zeiten
 
 Suchen Sie unter **Rollen und Rechte** nach „Zeiterfassung“. **Eigene Zeiten lesen** öffnet die Übersicht und die eigenen Details. **Eigene Zeiten erfassen (Leserecht erforderlich)** ermöglicht zusätzlich das Speichern. Wählen Sie beide Rechte gezielt, wenn ein Mitglied [eigene Zeiten erfassen](EIGENE-ZEITEN.md) soll. Bestehende Rollen bleiben unverändert.

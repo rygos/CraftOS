@@ -751,7 +751,9 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 from properties_smoke import verify_properties
                 verify_properties(base, accounts, sql, require)
                 from activities_smoke import verify_activities
-                login_values += verify_activities(base, accounts, sql, require)
+                # Reuse both personal portal sessions across the independent tenant fixtures.
+                recipients, activity_values = verify_activities(base, accounts, sql, require)
+                login_values += activity_values
                 from catalog_smoke import verify_catalog
                 verify_catalog(base, accounts, sql, require)
                 from pricing_smoke import verify_pricing
@@ -793,8 +795,6 @@ def verify(checkout, artifacts, env, *, browser, flutter, providers, configurati
                 from calculations_smoke import verify_calculations
                 verify_calculations(base, accounts, sql, require)
                 from quotes_smoke import verify_quotes
-                from portal_fixture import portal_accounts
-                recipients = portal_accounts(base, accounts)
                 from draft_rules_smoke import verify_draft_rules
                 draft_case = verify_draft_rules(base, accounts, require, recipients[0], sql, hold_writes, browser=browser)
                 verify_project_document = verify_quotes(base, accounts, sql, require, recipients,

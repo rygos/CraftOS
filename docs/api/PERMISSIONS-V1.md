@@ -17,6 +17,7 @@ Basis `/api/v1/tenants/{tenantId}/permissions`. Nur die Verwaltung dieses Mandan
 
 Sicht mit `revision`, `roles` (jeweils `id`, `name`, `permissions`) und `members` (jeweils `userId`, `membershipId`, `roleIds`, `allow`, `deny`, `effective`). Die Verwaltung selbst fehlt in dieser Liste. Zuordnungen zu früheren Mitgliedschaften sind unwirksam. Für vollständigen Entzug alle drei Listen leer übergeben. Weder doppelte Einträge noch Überschneidungen zwischen Erlaubnis und Sperre sind zulässig.
 
+- `fieldservice.checklists.publish` ist ausschließlich eine [persönliche Zuweisung](../testing/P06-02-BUERO-PUBLIKATION.md). Nur die persönlich angemeldete Mandantenverwaltung darf sie für ein anderes Mitglied in `allow` oder `deny` ändern. Für den Entzug die Kennung bei vollständigem Ersatz weglassen und alle anderen Einträge beibehalten. Rollen akzeptieren sie nicht. Sie erscheint weder in `effective` noch in allgemeinen Modulrechten und erlaubt keine Veröffentlichung oder Dateiausgabe.
 - `tenant.rename` erlaubt das Umbenennen über die [Mandanten-API](TENANCY-V1.md).
 - `groups.edit` erlaubt Anlage und Umbenennung von Gruppen über die [Organisations-API](ORGANIZATION-V1.md).
 - [Eigene Zeiten](EIGENERFASSUNG-V1.md) verlangen `timetracking.self.read` und beim Speichern zusätzlich `timetracking.self.write`. Diese Rechte sind einzeln zuweisbar. Die Navigation meldet das Leserecht als `ownTimes`. Die Zeitabfrage erfordert in der gewählten Gesellschaft auch für Eigentümer genau eine aktive Personalzuordnung zur eigenen Mitgliedschaft.
@@ -43,7 +44,7 @@ Sicht mit `revision`, `roles` (jeweils `id`, `name`, `permissions`) und `members
 - Die [interne Kalkulation](CALCULATIONS-V1.md) verlangt `sales.costs.read` und `catalog.purchase.read`. Vorgaben und Berechnungen verlangen zusätzlich `sales.costs.configure` bzw. `sales.costs.calculate`. `sales.estimates.read` erlaubt nur die separate Kundensicht und deren PDF.
 - [Angebote](QUOTES-V1.md) verlangen `sales.quotes.read`, Lesezugriff auf Kunden, Adressen und Vorlagen sowie Zugriff auf die Gesellschaft und die verwendeten Felder. `sales.quotes.compose` und `sales.quotes.print` erlauben getrennt das Erstellen und Drucken mit `documents.templates.print`. Quellenrechte bestimmen, ob interne Stücklistenbezüge und Voranschlags-IDs sichtbar sind. Das Anlegen einer [Folgefassung](QUOTES-V1.md#versionsverlauf) verlangt zusätzlich Zugriff auf alle übernommenen Quellen. Nur die interne Historie enthält den Änderungsgrund.
 
-Die wirksamen Rechte sind die Vereinigung der Rollen und persönlichen Freigaben abzüglich persönlicher Sperren. Die serverseitige Prüfung erfolgt für die aktuelle Mitgliedschaft. Die Hinweise `canRename` und `canEditGroups` in der Mandantenansicht gelten zum Abrufzeitpunkt.
+Mit Ausnahme der vorbereitenden Zuweisung für Auftragsunterlagen sind die wirksamen Rechte die Vereinigung der Rollen und persönlichen Freigaben abzüglich persönlicher Sperren. Die serverseitige Prüfung erfolgt für die aktuelle Mitgliedschaft. Die Hinweise `canRename` und `canEditGroups` in der Mandantenansicht gelten zum Abrufzeitpunkt.
 
 ## Netzregeln
 

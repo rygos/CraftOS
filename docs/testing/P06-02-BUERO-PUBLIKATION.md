@@ -13,21 +13,14 @@ Checkliste mit ihren Pflichtunterlagen veröffentlichen. Eine gleich berechtigte
 Bürofachkraft darf sie bewusst entziehen. Auch nach einem Entzug braucht jede
 Veröffentlichung eine neue bewusste Bestätigung.
 
-**Stand der Umsetzung.** Die Entscheidung klärt die Zuständigkeit im
-[Vorentwurf](https://github.com/rygos/CraftOS/issues/349#issuecomment-8046077714).
-Die Plantafel kann heute einen Auftrag zuordnen. Eine Veröffentlichung von
-Unterlagen ist dort noch nicht möglich. Der folgende Entwurf beschreibt die
-technische Grenze. Er führt kein Recht ein und genehmigt keine Aktivierung.
+## Persönliche Zuweisung in der Rechteverwaltung
 
-## Nächste Entscheidung zur Rechteverwaltung
-
-Darf die Rechteverwaltung das persönliche Einzelrecht
-„Auftragsunterlagen veröffentlichen und entziehen“ (Kennungsvorschlag
-`fieldservice.checklists.publish`) für die manuelle Vergabe und den Entzug
-vorbereiten, ohne es bereits für eine Fachaktion zu nutzen, Datenbankrechte
-zu erweitern oder jemandem automatisch zuzuweisen?
-
-Dieser technische Schritt ist noch offen. Sein Umfang lässt sich getrennt prüfen.
+**Technischer Umfang vom 01.01.2027.** Die [Mitgliederverwaltung](../user/RECHTE.md#auftragsunterlagen)
+führt „Auftragsunterlagen veröffentlichen und entziehen“
+(`fieldservice.checklists.publish`) als persönliches Einzelrecht. Sie speichert
+die Auswahl und protokolliert Änderungen über den bestehenden Mitgliedervertrag.
+Die Plantafel kann weiterhin nur einen Auftrag zuordnen. Veröffentlichung,
+Entzug von Unterlagen und Download bleiben getrennte, offene Schritte.
 
 - Nur die persönlich angemeldete Mandantenverwaltung darf die Zuweisung
   einer anderen Person ändern. Der [bestehende Mitgliedervertrag](../api/PERMISSIONS-V1.md)

@@ -138,7 +138,9 @@ def verify_permissions(base, call, sql, require, hold_tenant_writes, wait_for_qu
     require(from_network('127.0.0.2', 'users/me') == 200 and
             sql("SELECT count(*) FROM identity.network_audit").stdout.strip() == '3',
             'An authorized administrator can restore network admission with an audit trail')
+    from checklist_publication_permissions_smoke import verify_publication_permissions
+    second_access = verify_publication_permissions(call, require, personal, login, uid, other, matrix)
     from transfer_vote_permissions_smoke import verify_transfer_permissions
     token = verify_transfer_permissions(call, sql, require, hold_tenant_writes, wait_for_queued, personal,
                                         uid, other, assignments + other, bindings[other])
-    return code, access, login['password'], token
+    return code, access, login['password'], token, second_access
