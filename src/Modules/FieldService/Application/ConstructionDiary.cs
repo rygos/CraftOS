@@ -55,7 +55,9 @@ internal sealed record ManualDiaryWeather(DiaryHead Expected, DiaryDayScope Scop
     internal bool Matches(DiaryDraft draft) =>
         Expected == draft.Expected && Scope.Valid && Scope == draft.Scope &&
         ObservedUtc.Kind == DateTimeKind.Utc && Scope.StartUtc <= ObservedUtc && ObservedUtc < Scope.EndUtc &&
-        ReportDigest.Text(Description, 512);
+        ReportDigest.Text(Description, 512) &&
+        // Dart trim also treats BOM as whitespace. Keep the original text for the digest.
+        Description.Any(c => c != '\uFEFF' && !char.IsWhiteSpace(c));
 }
 
 internal sealed record DiaryDraft(DiaryHead Expected, DiaryDayScope Scope, string Summary,

@@ -144,6 +144,10 @@ void main() {
     expect(valid.weatherInput.siteId, d.assignment.scope.siteId);
     expect(valid.weatherInput.observedUtc, d.window.start.wire);
     expect(valid.weatherInput.description, 'Leichter Regen');
+    const padded = ' \uFEFFWind\uFEFF ';
+    final unchanged = timed.editWeather(text, padded);
+    expect(unchanged.weather, DiaryWeather.manualUnconfirmed);
+    expect(unchanged.weatherInput.description, padded);
     expect(valid.editSummary('Neu').choose(DiaryObstructionChoice.none).weather,
         DiaryWeather.manualUnconfirmed);
     expect(valid.clearWeather().weatherInput.siteId, isNull);
@@ -178,7 +182,10 @@ void main() {
         '2026-12-24T10:00:00.000000Z',
         '2026-12-24T10:00:00.00000000Z',
       ]) valid.editWeather(time, value),
-      for (final value in ['', ' ', 'Wind\u0000', '\ud800', 'ä' * 257, 'a' * 513])
+      for (final value in [
+        '', ' ', '\uFEFF', ' \uFEFF ', '\u00A0\uFEFF\t\uFEFF\u3000',
+        'Wind\u0000', '\ud800', 'ä' * 257, 'a' * 513,
+      ])
         valid.editWeather(text, value),
       valid.rejectWeather(time).editWeather(text, 'Sonne'),
       valid.rejectWeather(text).editWeather(time, d.window.start.wire),

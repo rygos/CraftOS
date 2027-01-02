@@ -342,7 +342,11 @@ public sealed class ConstructionDiaryTests
             manual with { ObservedUtc = day.EndUtc },
             manual with { ObservedUtc = DateTime.SpecifyKind(day.StartUtc, DateTimeKind.Unspecified) },
             manual with { ObservedUtc = DateTime.SpecifyKind(day.StartUtc, DateTimeKind.Local) },
+            manual with { Description = "" },
             manual with { Description = " " },
+            manual with { Description = "\uFEFF" },
+            manual with { Description = " \uFEFF " },
+            manual with { Description = "\u00A0\uFEFF\t\uFEFF\u3000" },
             manual with { Description = null! },
             manual with { Description = "Wind\0" },
             manual with { Description = "\uD800" },
@@ -354,6 +358,8 @@ public sealed class ConstructionDiaryTests
             Assert.Equal(DiaryWeather.Unknown, result.Latest!.Weather);
             Assert.Null(result.Latest.Observation);
         }
+        var padded = manual with { Description = " \uFEFFWind\uFEFF " };
+        Assert.Equal(padded, Prepared(diary.Prepare(draft with { Observation = padded }, Basis(draft))).Latest!.Observation);
         var last = manual with { ObservedUtc = day.EndUtc.AddTicks(-1), Description = new string('ä', 256) };
         Assert.Equal(last, Prepared(diary.Prepare(draft with { Observation = last }, Basis(draft))).Latest!.Observation);
     }
